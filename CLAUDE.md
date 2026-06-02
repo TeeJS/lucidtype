@@ -1,150 +1,69 @@
-# FreeWhisper
+# LucidType
 
-A Wispr Flow alternative for Windows. Push-to-talk dictation that captures mic audio, sends it to a self-hosted faster-whisper server, and pastes the transcribed text into the active window.
+A Windows productivity tool with **two push-to-talk modes** sharing one tray app:
+
+1. **Dictation** (inherited from FreeWhisper) — hold a hotkey, speak, release; mic audio goes to a self-hosted faster-whisper server (Wyoming protocol) and the transcript is pasted at the cursor.
+2. **Cleanup** (the new capability) — highlight text in any app, press a *second* hotkey; the selection is sent to a "cleaner" (a local LLM via litellm, behind a pluggable interface) and the cleaned-up text replaces the selection **in place**. A later phase adds a review window (original vs. editable proposed).
+
+LucidType is a fork/superset of **FreeWhisper** (`github.com/TeeJS/freewhisper`). The original FreeWhisper repo stays "just dictation"; LucidType keeps the dictation code and adds the cleanup mode. See `HANDOFF.md` for the origin story and `PROJECT.md` for the charter.
+
+> **Status note:** this repo was seeded from FreeWhisper's full code + history. As of the first session the code is still branded `freewhisper` — rebranding is **Phase 0** (see HANDOFF.md).
 
 ## Goals
-
-- **Single self-contained `.exe`** — no installer, no runtime dependencies, no Python.
-- **Low EDR profile** — the work laptop runs FortiEDR. The keyboard-hook + mic + outbound + paste behavior pattern is unavoidable, but everything else should look as normal as possible. No PyInstaller-style runtime extraction. Native compiled Go.
-- **Talks to a remote whisper endpoint** on the user's home LAN (RFC1918 address). Audio capture happens on the laptop; transcription happens on the home GPU box.
-- **Push-to-talk ergonomics** — hold hotkey, speak, release, text appears at cursor. Same flow as Wispr Flow / WhisperType / SuperWhisper.
+- One self-contained Windows `.exe`, no installer/runtime deps (inherited).
+- **Program-agnostic cleanup** — works in Outlook, Teams, browsers, anywhere Ctrl+C/Ctrl+V work.
+- Use the user's **existing** local LLM via **litellm** (OpenAI-compatible HTTP). No new GPU models (no spare VRAM); CPU/RAM are plentiful.
+- **Hotkey-triggered, not live-as-you-type** (live interception needs a global keyboard hook = EDR/keylogger profile = avoided).
+- Keep dictation working exactly as it does in FreeWhisper.
 
 ## Non-goals
+- Live/inline grammar checking as you type.
+- Cloud services (local only).
+- Bundling/hosting an LLM (uses the user's existing litellm endpoint).
+- Cross-platform (Windows only).
 
-- Local whisper inference on the laptop. Server does all the ML work.
-- Cross-platform. Windows only. macOS/Linux are out of scope.
-- Cloud fallback (Groq, OpenAI). Local server only.
-- Meeting transcription, diarization, AI cleanup, agent mode. Just dictation.
-- Code signing or distribution. This is a personal tool, not a product.
-
-## Architecture
-
+## Architecture (cleanup mode)
 ```
-[hotkey pressed]
-       ↓
-[WASAPI mic capture starts → PCM bytes in memory]
-       ↓
-[VAD splits the stream into chunks at speech pauses]   ← streaming: happens while held
-       ↓
-[each chunk → Wyoming-protocol TCP send to whisper endpoint (transcribes in parallel)]
-       ↓
-[ordered paste queue reassembles transcripts in sequence]
-       ↓
-[clipboard SetText + SendInput Ctrl+V into active window, in order]
-       ↓
-[hotkey released → final chunk flushed, queue drains]
-       ↓
-[idle, wait for next hotkey press]
+[cleanup hotkey]
+   ↓
+[synthetic Ctrl+C → copy selection (the selection stays highlighted)]
+   ↓
+[read clipboard → Cleaner.Clean(text)]
+   ↓
+ Phase 1: [cleaned text → clipboard → Ctrl+V replaces the still-highlighted selection]
+ Phase 2: [review window: original (top) / editable proposed (bottom) / Apply]
 ```
+The **"paste over selection" trick**: after Ctrl+C the text stays selected, so Ctrl+V of the cleaned text overwrites it in place — program-agnostic, the same reason FreeWhisper's paste works everywhere.
 
-The original design was batch (record-all-then-POST over OpenAI-compatible
-HTTP). It's since become **streaming over the Wyoming protocol**: a VAD
-(`vad.go`) cuts the audio into utterance-sized chunks at natural pauses, each
-is transcribed as it's ready, and a sequence-numbered paste queue keeps the
-output in order even when chunks finish out of order. See "Whisper endpoint"
-below.
+Reuses FreeWhisper's hardened machinery: hotkey registration, clipboard read/write (`paster.go`), modifier-neutralized Ctrl+V (and a new Ctrl+C built the same way), settings GUI (walk), config, tray, manifest, build.
 
-## File layout
+## Pluggable cleaner
+Define a `Cleaner` interface (text in → cleaned text [+ optional structured suggestions] out). **v1 implementation: LLM via litellm** (`POST /chat/completions`). LanguageTool (local Java HTTP server returning offset/replacement suggestions) can slot in later as a second implementation — the maintainer is *not married to one engine*.
 
-```
-freewhisper/
-├── CLAUDE.md           ← this file
-├── README.md           ← user-facing setup/usage docs
-├── go.mod
-├── go.sum
-├── main.go             ← entry point, tray icon, hotkey wiring, streaming consumer, ordered paster
-├── recorder.go         ← WASAPI mic capture, VAD-bounded ChunkedRecorder, pre-roll ring, WAV writer
-├── vad.go              ← energy-based Voice Activity Detector (with ambient-noise calibration)
-├── transcriber.go      ← Wyoming-protocol TCP client (JSONL + binary PCM)
-├── paster.go           ← clipboard write + Ctrl-state-aware SendInput Ctrl+V
-├── indicators.go       ← tray-icon color swap + Beep() during recording
-├── settings.go         ← walk-based settings dialog (right-click → Settings…)
-├── hotkeymap.go        ← string ↔ hotkey.Modifier/Key lookups (shared by config + GUI)
-├── config.go           ← Config struct, Load/Save, defaults, first-run detection
-├── config.example.json ← committed example config (placeholder host/port)
-├── icon.ico            ← idle tray icon (blue)
-├── icon_recording.ico  ← recording tray icon (red, shown when NotifyColorChange on)
-├── freewhisper.exe.manifest ← Win32 manifest source (Common Controls v6, DPI awareness)
-└── manifest.syso       ← compiled manifest resource (embedded by `go build`)
-```
+## Conventions (inherited from FreeWhisper — keep these)
+- Single `config.json` (gitignored); `config.example.json` committed. No config sprawl.
+- Commit early/often; **PR-per-feature**; merge to `main`. **Branch before committing on `main`.**
+- Back up before modifying (git covers tracked files with a clean tree).
+- Clear, idiomatic Go; comment generously around Win32/COM — the maintainer is new to programming, so explain *why*, one concept at a time.
+- Manual integration testing; unit tests where logic is pure (e.g. `vad_test.go`).
 
-There is no build script; build with the `go build` command under "Build" below.
+## Maintainer context
+**T.J.** — experienced infrastructure/sysadmin (Windows domain, Docker, homelab, self-hosted AI stack incl. litellm) but **new to most programming**. Explain *why*, not just *what*. **Asking a question or reporting an issue is NOT approval to start coding** — it's an invitation to discuss; present options, get sign-off, then build. Three failed attempts = stop and research.
 
-`config.json` is gitignored. `config.example.json` is committed.
-
-## Key dependencies
-
-- `github.com/getlantern/systray` — tray icon
-- `golang.design/x/hotkey` — global hotkey registration
-- `github.com/go-ole/go-ole` + `github.com/moutend/go-wca` — WASAPI mic capture (COM wrappers)
-- `golang.org/x/sys/windows` — official Windows syscall bindings, used for SendInput and clipboard
-- `github.com/lxn/walk` + `github.com/lxn/walk/declarative` — Win32 GUI for the settings dialog
-
-All MIT/BSD. No exotic transitive dependencies expected.
-
-**Manifest regeneration:** if you edit `freewhisper.exe.manifest`, regenerate the embedded `.syso` with:
-
-```powershell
-go install github.com/akavel/rsrc@latest
-rsrc -manifest freewhisper.exe.manifest -o manifest.syso -arch amd64
-```
-
-`go build` picks up `manifest.syso` automatically because of its `.syso` extension. The manifest is required for walk's modern Common Controls (v6) — without it, settings-dialog tooltip creation panics.
-
-## Whisper endpoint
-
-The home faster-whisper server speaks the **Wyoming protocol** (not OpenAI-compatible HTTP — that was an early assumption that turned out wrong). Wyoming is the same protocol used by Home Assistant's voice pipeline and Rhasspy — JSONL header lines plus binary audio payloads over plain TCP.
-
-Default endpoint: `192.168.1.25:10300` (standard Wyoming whisper port). Server reports `faster-whisper 3.1.0` with the `medium` model.
-
-`transcriber.go` implements a minimal Wyoming client from scratch — no external library needed. The dance is:
-
-1. `transcribe` event (language hint)
-2. `audio-start` (sample rate, width, channels)
-3. `audio-chunk` × N (binary PCM payload, ~50 ms each)
-4. `audio-stop`
-5. read `transcript` event from server
-
-The server resamples our 48 kHz capture to 16 kHz internally, so no client-side resampling is needed. Endpoint host/port and language live in `config.json`.
-
-## User context
-
-The maintainer (T.J.) is an experienced infrastructure/sysadmin (Windows domain, Docker, home lab, self-hosted AI stack) but **new to most programming**. Treat this as a learning project alongside a delivery project:
-
-- Explain *why*, not just *what*, when making non-obvious choices.
-- Prefer clear, idiomatic Go over clever Go.
-- Comment generously — especially around Windows API calls and COM, which are foreign to most newcomers.
-- One concept at a time. Don't dump three new patterns into a single commit.
-- When stuck, do real research (docs, GitHub issues) before guessing. Three failed attempts means stop and read.
-
-## Conventions
-
-- **Always create a timestamped backup before modifying any file**, unless the file is under git version control with a clean working tree (in which case the commit history is the backup). When in doubt, back up.
-- **Commit early, commit often.** Every working state gets a commit. The git log is the development journal.
-- **No unrequested changes.** If you notice something else worth fixing, mention it, don't silently fix it.
-- **Pushback protocol.** If the user pushes back on a suggestion, take the concern at face value. Stop and rework from their constraints — do not re-explain or defend.
-- **No `configuration.yaml`-style sprawl.** Configuration lives in `config.json`. Code lives in `.go` files. Don't invent a third place.
+## EDR / corporate-machine reality (learned the hard way in FreeWhisper)
+The work laptop runs **FortiEDR + likely clipboard DLP**. Lessons that apply *directly* to cleanup mode (which leans hard on the clipboard):
+- **Clipboard restore can RACE the target's paste** on DLP machines → the *old* clipboard pastes instead of your text. FreeWhisper fixed this by making clipboard-restore opt-in (default: leave our text on the clipboard). The copy→clean→paste-over flow must be designed with this in mind.
+- **Synthetic Ctrl+V/Ctrl+C must neutralize held chord modifiers** (the `sendCtrlV` atomic-batch fix) or you get Ctrl+Alt+V etc.
+- Debugging mindset: the `%LOCALAPPDATA%` log tells you *which stage* failed — read it before guessing.
 
 ## Build
-
 ```powershell
-# From repo root
-go build -ldflags="-H windowsgui -s -w" -o freewhisper.exe
+go build -ldflags="-H windowsgui -s -w" -o lucidtype.exe
 ```
+(After the Phase-0 rebrand; today the module and binary are still `freewhisper`.) `-H windowsgui` suppresses the console; `-s -w` strips symbols. The Win32 manifest is embedded via `manifest.syso`.
 
-- `-H windowsgui` suppresses the console window (this is a tray app, not a CLI).
-- `-s -w` strips debug symbols, reduces binary size.
+## Go toolchain
+Go 1.26.3 lives **entirely on D:** — `D:\Go` (GOROOT, auto-detected) + `D:\GoData` (GOPATH/GOCACHE). Restart shells to pick up the PATH. (Details in HANDOFF.md.)
 
-Expected binary size: ~8-12 MB.
-
-## Testing
-
-Manual for now. The full loop (hotkey → speak → text appears) is the integration test. Unit tests for the WAV header construction and JSON parsing are worth writing once those modules stabilize.
-
-## Out of scope, but worth noting for later
-
-- Configurable hotkey via tray menu (currently hardcoded in config.json).
-- Audio feedback chime on record start/stop.
-- Visible recording indicator overlay.
-- Multiple whisper endpoints with fallback.
-- Auto-update.
+## First tasks
+See `HANDOFF.md`. **Phase 0 = rebrand** (go.mod module, README, binary name, log dir `%LOCALAPPDATA%\lucidtype`, tray strings). Then get `PROJECT.md` signed off. Then Phase 1 (cleanup end-to-end). Then Phase 2 (review window).
