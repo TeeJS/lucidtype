@@ -1,6 +1,6 @@
 # LucidType — Project Charter
 
-Per the working agreement, agree this before building. **Draft — needs T.J.'s sign-off**, and the *Open decisions* at the bottom resolved early.
+Per the working agreement, agree this before building. **Signed off by T.J. — 2026-06-02.** All five open decisions are resolved (see bottom).
 
 ## 1. The one thing this must do
 Let me **select text in ANY Windows app, press a hotkey, and get a cleaned-up version back in place** — without leaving the app I'm in. (Plus: keep FreeWhisper's dictation working unchanged.)
@@ -17,16 +17,20 @@ Let me **select text in ANY Windows app, press a hotkey, and get a cleaned-up ve
 
 ## 4. Deployment target + backup
 - Windows 10/11 x64, single self-contained `.exe` (inherits FreeWhisper's build).
-- Cleaner = local LLM via **litellm** on the homelab (NOT Rosie / no extra VRAM).
+- Cleaner = local LLM via **litellm** at `https://lite.schmitzplex.com/` (homelab; NOT Rosie / no extra VRAM), spoken to over the **OpenAI-compatible** API so the model is swappable without code changes.
 - Backup = this git repo (`github.com/TeeJS/lucidtype`).
 
 ## 5. How we'll verify it's done
 - **Phase 1:** Highlight a messy sentence in Outlook, Teams, and a browser; press the cleanup hotkey; the cleaned text replaces the selection in each. Dictation still works unchanged.
 - **Phase 2:** A review window shows original (top) + editable proposed (bottom); Apply (button/hotkey) replaces the selection; Cancel leaves it untouched.
 
-## Open decisions to resolve early
-1. **Engine for v1:** confirm LLM-via-litellm, built behind a pluggable `Cleaner` interface (so LanguageTool can slot in later).
-2. **The litellm endpoint/model**, and GPU- vs CPU-served (sets latency, and whether v1 defaults to paste-in-place or review-first).
-3. **Phase-1 default behavior:** paste-in-place immediately, or always review first? (Lean: review-first until trust is built.)
-4. **The cleanup hotkey chord** (dictation defaults to Ctrl+\`).
-5. **The LLM system prompt** — fix-grammar-only vs. rewrite-for-clarity; how hard to preserve voice/tone.
+## Resolved decisions (signed off 2026-06-02)
+1. **Engine for v1:** LLM-via-litellm, built behind a pluggable `Cleaner` interface so other engines (e.g. LanguageTool) can slot in later. ✅
+2. **Endpoint/model:** litellm at `https://lite.schmitzplex.com/`, called over the **OpenAI-compatible** API (`/chat/completions`). Current model: `glm-4.7-flash`, but the model name is **config-driven** so it can be changed at will without recompiling. ✅
+3. **Phase-1 default behavior:** **paste-in-place immediately** (no review gate in Phase 1). We will exercise it with **test data only** until functionality is trusted; the review window is Phase 2. ✅
+4. **Cleanup hotkey chord:** **Ctrl+Shift+\`** — pairs with dictation's Ctrl+\` and backtick rarely collides with app shortcuts. Configurable in `config.json` / Settings GUI (restart to apply, like the dictation hotkey). ✅
+5. **LLM system prompt:** **fix grammar only**, preserve the author's voice (~80%). The prompt is **user-editable without recompiling** — exposed in config (file) and/or the Settings GUI — so it can be tuned freely. ✅
+
+### Notes carried into Phase 1
+- **Clipboard race (DLP/EDR):** the copy→clean→paste-over flow leans on the clipboard; default to leaving our cleaned text on the clipboard (don't restore the prior contents) per the FreeWhisper lesson.
+- **Failure = original intact:** if the cleaner errors, times out, or returns empty, do nothing — the user's selection must survive untouched (the paste-in-place default still must not destroy text on failure).
