@@ -1,8 +1,10 @@
-# freewhisper
+# lucidtype
 
 A push-to-talk dictation tool for Windows. Hold a global hotkey, speak, release — and the transcribed text is pasted into whatever window has focus. Audio is captured locally and transcribed by a self-hosted [faster-whisper](https://github.com/SYSTRAN/faster-whisper) server speaking the [Wyoming protocol](https://github.com/rhasspy/wyoming) on your LAN. A Wispr Flow alternative with no cloud, no subscription, and no Python on the client.
 
-**Status:** Working. Single self-contained `.exe`, no installer or runtime dependencies.
+LucidType is a superset of [FreeWhisper](https://github.com/TeeJS/freewhisper): it keeps the dictation mode unchanged and is adding a second push-to-talk **text-cleanup** mode (select text, press a hotkey, get a cleaned-up version back in place via a local LLM). See [`PROJECT.md`](./PROJECT.md) for the charter.
+
+**Status:** Dictation is working — single self-contained `.exe`, no installer or runtime dependencies. Cleanup mode is in development.
 
 ## How it works
 
@@ -26,7 +28,7 @@ Transcription streams: chunks are sent to the server as you pause speaking, so t
 ## Build
 
 ```powershell
-go build -ldflags="-H windowsgui -s -w" -o freewhisper.exe
+go build -ldflags="-H windowsgui -s -w" -o lucidtype.exe
 ```
 
 - `-H windowsgui` suppresses the console window (this is a tray app).
@@ -36,7 +38,7 @@ The Win32 manifest (modern Common Controls, required by the settings dialog) is 
 
 ## First run
 
-Run `freewhisper.exe`. It lands in the system tray and, on first launch, opens the settings window and writes a default `config.json` next to the executable. Fill in your whisper server's **host** and **port**, then click **Save**.
+Run `lucidtype.exe`. It lands in the system tray and, on first launch, opens the settings window and writes a default `config.json` next to the executable. Fill in your whisper server's **host** and **port**, then click **Save**.
 
 ## Configuration
 
@@ -63,9 +65,9 @@ The tool stages text on the clipboard and sends Ctrl+V; it restores your previou
 
 ## Debugging
 
-Logs are written to `%LOCALAPPDATA%\freewhisper\debug.log`.
+Logs are written to `%LOCALAPPDATA%\lucidtype\debug.log`.
 
-To capture the raw microphone audio for troubleshooting, set the `FREEWHISPER_DEBUG_WAV` environment variable (to any value) before launching — each recording is then also written to `%LOCALAPPDATA%\freewhisper\test.wav`. Leave it unset for normal use; you don't want every dictation saved to disk.
+To capture the raw microphone audio for troubleshooting, set the `LUCIDTYPE_DEBUG_WAV` environment variable (to any value) before launching — each recording is then also written to `%LOCALAPPDATA%\lucidtype\test.wav`. Leave it unset for normal use; you don't want every dictation saved to disk.
 
 ## License
 

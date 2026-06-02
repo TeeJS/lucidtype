@@ -7,7 +7,7 @@ A Windows productivity tool with **two push-to-talk modes** sharing one tray app
 
 LucidType is a fork/superset of **FreeWhisper** (`github.com/TeeJS/freewhisper`). The original FreeWhisper repo stays "just dictation"; LucidType keeps the dictation code and adds the cleanup mode. See `HANDOFF.md` for the origin story and `PROJECT.md` for the charter.
 
-> **Status note:** this repo was seeded from FreeWhisper's full code + history. As of the first session the code is still branded `freewhisper` — rebranding is **Phase 0** (see HANDOFF.md).
+> **Status note:** this repo was seeded from FreeWhisper's full code + history. Phase 0 (the `freewhisper` → `lucidtype` rebrand) is **done**: module path, binary name, log dir (`%LOCALAPPDATA%\lucidtype`), tray strings, and the Win32 manifest source are rebranded. (See HANDOFF.md for the origin story.)
 
 ## Goals
 - One self-contained Windows `.exe`, no installer/runtime deps (inherited).
@@ -60,7 +60,11 @@ The work laptop runs **FortiEDR + likely clipboard DLP**. Lessons that apply *di
 ```powershell
 go build -ldflags="-H windowsgui -s -w" -o lucidtype.exe
 ```
-(After the Phase-0 rebrand; today the module and binary are still `freewhisper`.) `-H windowsgui` suppresses the console; `-s -w` strips symbols. The Win32 manifest is embedded via `manifest.syso`.
+`-H windowsgui` suppresses the console; `-s -w` strips symbols. The Win32 manifest is embedded via `manifest.syso`, which Go links into the `.exe` automatically. The `.syso` is baked from the human-readable source `lucidtype.exe.manifest`. **After editing that manifest, regenerate the blob:**
+```powershell
+rsrc -manifest lucidtype.exe.manifest -o manifest.syso
+```
+`rsrc` is a one-time `go install github.com/akavel/rsrc@latest` (lands in `D:\GoData\bin`). Editing the `.manifest` alone has no effect until the `.syso` is re-baked.
 
 ## Go toolchain
 Go 1.26.3 lives **entirely on D:** — `D:\Go` (GOROOT, auto-detected) + `D:\GoData` (GOPATH/GOCACHE). Restart shells to pick up the PATH. (Details in HANDOFF.md.)

@@ -1,10 +1,10 @@
-// config.go: load and save freewhisper's runtime settings in config.json.
+// config.go: load and save lucidtype's runtime settings in config.json.
 //
 // All persistent user-facing settings live in this struct. Code-shaped
 // decisions (audio sample rate, debounce window, polling interval) stay
 // hardcoded — they're tuning constants, not user knobs.
 //
-// File location: next to the .exe. The user can drop both `freewhisper.exe`
+// File location: next to the .exe. The user can drop both `lucidtype.exe`
 // and `config.json` in any directory and run from there.
 //
 // Save() round-trips the struct back to disk so the settings GUI can write
@@ -43,7 +43,7 @@ type Config struct {
 	// record time, the recorder falls back to the default (see audiodevices.go).
 	MicDeviceID string `json:"mic_device_id"`
 
-	// MicVolumeManage, when true, makes FreeWhisper set the microphone's input
+	// MicVolumeManage, when true, makes LucidType set the microphone's input
 	// level to MicVolume before each recording. This is the *Windows* mic level
 	// (IAudioEndpointVolume) — system-wide, so it affects every app, not just
 	// us. Default false: we leave the system level untouched.
