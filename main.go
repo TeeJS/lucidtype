@@ -29,9 +29,9 @@ import (
 	"golang.design/x/hotkey"
 )
 
-// Two tray-icon variants embedded at compile time. The idle icon (blue F)
+// Two tray-icon variants embedded at compile time. The idle icon (purple L)
 // shows when the app is sitting waiting for a hotkey; the recording icon
-// (red F) replaces it while the user is holding the chord, but only when
+// (red L) replaces it while the user is holding the chord, but only when
 // the NotifyColorChange setting is on. We swap by calling systray.SetIcon
 // with the appropriate byte slice at runtime.
 
