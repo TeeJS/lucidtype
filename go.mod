@@ -1,4 +1,4 @@
-module github.com/TeeJS/freewhisper
+module github.com/TeeJS/lucidtype
 
 go 1.26.3
 

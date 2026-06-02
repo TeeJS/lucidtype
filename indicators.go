@@ -41,7 +41,7 @@ func startRecordingIndicator() {
 	cfg := currentConfig()
 	if cfg.NotifyColorChange {
 		systray.SetIcon(iconRecording)
-		systray.SetTooltip("FreeWhisper (recording…)")
+		systray.SetTooltip("LucidType (recording…)")
 	}
 	if cfg.NotifyBeep {
 		beep(beepStartFreqHz, beepDurationMs)
@@ -56,7 +56,7 @@ func stopRecordingIndicator() {
 	cfg := currentConfig()
 	if cfg.NotifyColorChange {
 		systray.SetIcon(iconIdle)
-		systray.SetTooltip("FreeWhisper (idle)")
+		systray.SetTooltip("LucidType (idle)")
 	}
 	if cfg.NotifyBeep {
 		beep(beepStopFreqHz, beepDurationMs)

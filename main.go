@@ -1,4 +1,4 @@
-// Package main is the freewhisper entry point.
+// Package main is the lucidtype entry point.
 //
 // Milestone 5 (MVP-complete) scope: while Ctrl+` is held, capture mic audio
 // (recorder.go); on release, send the PCM to the Wyoming whisper server
@@ -64,7 +64,7 @@ var configExisted bool
 
 func main() {
 	setupLogging()
-	log.Print("freewhisper starting")
+	log.Print("lucidtype starting")
 	cfg, cfgPath, existed := LoadConfig()
 	appConfig.Store(&cfg)
 	configExisted = existed
@@ -88,7 +88,7 @@ func main() {
 	systray.Run(onReady, onExit)
 }
 
-// setupLogging redirects Go's default logger to %LOCALAPPDATA%\freewhisper\debug.log.
+// setupLogging redirects Go's default logger to %LOCALAPPDATA%\lucidtype\debug.log.
 //
 // %LOCALAPPDATA% (typically C:\Users\<you>\AppData\Local) is the standard
 // Windows location for per-user, non-roaming application data. Unlike
@@ -106,7 +106,7 @@ func setupLogging() {
 	if appData == "" {
 		return
 	}
-	dir := filepath.Join(appData, "freewhisper")
+	dir := filepath.Join(appData, "lucidtype")
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return
 	}
@@ -126,14 +126,14 @@ func setupLogging() {
 
 func onReady() {
 	systray.SetIcon(iconIdle)
-	systray.SetTitle("FreeWhisper")
-	systray.SetTooltip("FreeWhisper (idle)")
+	systray.SetTitle("LucidType")
+	systray.SetTooltip("LucidType (idle)")
 
 	// Menu items, in display order: Settings, then a separator, then Quit.
 	// AddMenuItemCheckbox / separator aren't needed yet — keep it minimal.
 	mSettings := systray.AddMenuItem("Settings…", "Open settings window")
 	systray.AddSeparator()
-	mQuit := systray.AddMenuItem("Quit", "Exit FreeWhisper")
+	mQuit := systray.AddMenuItem("Quit", "Exit LucidType")
 
 	go func() {
 		for range mSettings.ClickedCh {
@@ -181,7 +181,7 @@ func applyConfigChange(next Config) {
 }
 
 func onExit() {
-	log.Print("freewhisper exiting")
+	log.Print("lucidtype exiting")
 }
 
 // registerHotkey registers the user-configured push-to-talk chord as a
@@ -278,10 +278,10 @@ func registerHotkey() {
 				// test.wav is a capture-debugging aid, not a normal-use
 				// feature: writing every dictation to disk is wasteful and a
 				// privacy footgun (your spoken words land in an unencrypted
-				// file). Off by default — set the FREEWHISPER_DEBUG_WAV
+				// file). Off by default — set the LUCIDTYPE_DEBUG_WAV
 				// environment variable (to any non-empty value) to re-enable
 				// it for a debugging session.
-				if os.Getenv("FREEWHISPER_DEBUG_WAV") != "" {
+				if os.Getenv("LUCIDTYPE_DEBUG_WAV") != "" {
 					saveCapturedWAV(pcm)
 				}
 				break drain
@@ -291,11 +291,11 @@ func registerHotkey() {
 }
 
 // saveCapturedWAV writes the captured PCM bytes to test.wav in
-// %LOCALAPPDATA%\freewhisper\, alongside debug.log. We log the byte count,
+// %LOCALAPPDATA%\lucidtype\, alongside debug.log. We log the byte count,
 // the implied duration, and the full path so the user can find and play
 // back the file to sanity-check the capture.
 //
-// Only called when FREEWHISPER_DEBUG_WAV is set (see the call site) — it's a
+// Only called when LUCIDTYPE_DEBUG_WAV is set (see the call site) — it's a
 // debugging aid, not something that should run on every dictation.
 func saveCapturedWAV(pcm []byte) {
 	appData := os.Getenv("LOCALAPPDATA")
@@ -303,7 +303,7 @@ func saveCapturedWAV(pcm []byte) {
 		log.Printf("LOCALAPPDATA not set; can't save WAV")
 		return
 	}
-	path := filepath.Join(appData, "freewhisper", "test.wav")
+	path := filepath.Join(appData, "lucidtype", "test.wav")
 	if err := writeWAV(path, pcm, captureSampleRate, captureChannels, captureBitsPerSample); err != nil {
 		log.Printf("WAV write failed: %v", err)
 		return

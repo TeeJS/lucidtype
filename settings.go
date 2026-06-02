@@ -182,7 +182,7 @@ func runSettingsDialog() error {
 
 	err := (Dialog{
 		AssignTo:      &dlg,
-		Title:         "FreeWhisper Settings",
+		Title:         "LucidType Settings",
 		MinSize:       Size{Width: 380, Height: 540},
 		Layout:        VBox{},
 		DefaultButton: &okBtn,
@@ -243,7 +243,7 @@ func runSettingsDialog() error {
 							}
 						},
 					},
-					Label{Text: "(System-wide: changes the Windows mic level for every app, not just FreeWhisper.)"},
+					Label{Text: "(System-wide: changes the Windows mic level for every app, not just LucidType.)"},
 					CheckBox{
 						AssignTo: &showMeter,
 						Text:     "Test microphone (show live input level)",
@@ -279,7 +279,7 @@ func runSettingsDialog() error {
 						Model:        AllowedKeys,
 						CurrentIndex: indexOf(AllowedKeys, current.HotkeyKey),
 					},
-					Label{Text: "(Restart FreeWhisper to apply hotkey changes.)"},
+					Label{Text: "(Restart LucidType to apply hotkey changes.)"},
 				},
 			},
 			GroupBox{

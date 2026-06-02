@@ -3,10 +3,10 @@
   <assemblyIdentity
     version="1.0.0.0"
     processorArchitecture="*"
-    name="FreeWhisper"
+    name="LucidType"
     type="win32"
   />
-  <description>FreeWhisper: push-to-talk dictation</description>
+  <description>LucidType: push-to-talk dictation + text cleanup</description>
   <dependency>
     <dependentAssembly>
       <assemblyIdentity
