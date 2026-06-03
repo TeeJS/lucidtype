@@ -90,11 +90,57 @@ type Config struct {
 	// the old batch behavior. Default 400ms is a reasonable compromise.
 	// Range: anything > 100ms is sensible; we don't enforce.
 	SilenceDurationMs int `json:"silence_duration_ms"`
+
+	// --- Cleanup mode (the second push-to-talk feature) ---
+
+	// CleanupHotkeyModifiers / CleanupHotkeyKey define the chord that triggers
+	// a cleanup of the current selection. Same naming scheme as the dictation
+	// hotkey above (see hotkeymap.go). Default: Ctrl+Shift+`. Like the dictation
+	// hotkey, a change requires restarting the app to take effect.
+	CleanupHotkeyModifiers []string `json:"cleanup_hotkey_modifiers"`
+	CleanupHotkeyKey       string   `json:"cleanup_hotkey_key"`
+
+	// CleanerEndpoint is the OpenAI-compatible base URL (including the /v1
+	// segment) of the litellm gateway, e.g. "https://lite.schmitzplex.com/v1".
+	CleanerEndpoint string `json:"cleaner_endpoint"`
+
+	// CleanerModel is the public model name to request, e.g. "glm-4.7-flash".
+	CleanerModel string `json:"cleaner_model"`
+
+	// APIKey is the bearer token for the litellm gateway. It lives only in the
+	// local (gitignored) config.json — never commit it.
+	APIKey string `json:"api_key"`
+
+	// CleanerSystemPrompt is the instruction sent to the model as the system
+	// message. Exposed here (and in the Settings GUI) so it can be tuned
+	// without recompiling.
+	CleanerSystemPrompt string `json:"cleaner_system_prompt"`
+
+	// CleanerEnableReasoning, when true, lets the model run its slow "thinking"
+	// pass before answering. Default OFF (false): for grammar fixing the
+	// reasoning is pure latency (~6s vs ~1.4s on glm-4.7-flash). Phrased as
+	// enable-rather-than-disable on purpose — a boolean absent from config.json
+	// decodes to false, which is the fast default we want, so the simple
+	// "booleans always overwrite" load rule below stays correct.
+	CleanerEnableReasoning bool `json:"cleaner_enable_reasoning"`
+
+	// CleanerTimeoutMs bounds a single cleanup request. On timeout the cleanup
+	// is abandoned and the selection is left untouched. Default 30000 (30s).
+	CleanerTimeoutMs int `json:"cleaner_timeout_ms"`
 }
 
 // configFilename is the name we look for next to the .exe and create on
 // first run. Centralized so the GUI and the loader agree on the path.
 const configFilename = "config.json"
+
+// defaultCleanerSystemPrompt is the v1 cleanup instruction: grammar, spelling,
+// and punctuation only; preserve the author's voice; output only the corrected
+// text. Editable at runtime via config.json / the Settings GUI, so it can be
+// tuned without recompiling.
+const defaultCleanerSystemPrompt = "Fix only the grammar, spelling, and punctuation in the user's text. " +
+	"Preserve the author's original wording, tone, and voice as much as possible — " +
+	"do not rewrite, rephrase, summarize, translate, or add content. " +
+	"Output only the corrected text, with no preamble, quotes, or explanation."
 
 // DefaultConfig returns a Config suitable for a brand-new install. It
 // intentionally leaves WhisperHost/Port blank so first-run users see an
@@ -114,6 +160,16 @@ func DefaultConfig() Config {
 		NotifyBeep:        false,
 		RestoreClipboard:  false, // reliable default: leave transcript on clipboard
 		SilenceDurationMs: 400,
+
+		// Cleanup mode defaults.
+		CleanupHotkeyModifiers: []string{"Ctrl", "Shift"},
+		CleanupHotkeyKey:       "Backtick",
+		CleanerEndpoint:        "https://lite.schmitzplex.com/v1",
+		CleanerModel:           "glm-4.7-flash",
+		APIKey:                 "", // must be set in the local config.json
+		CleanerSystemPrompt:    defaultCleanerSystemPrompt,
+		CleanerEnableReasoning: false, // fast by default; see field doc
+		CleanerTimeoutMs:       30000,
 	}
 }
 
@@ -194,6 +250,32 @@ func LoadConfig() (Config, string, bool) {
 		cfg.SilenceDurationMs = fromFile.SilenceDurationMs
 	}
 
+	// Cleanup-mode fields. Same merge philosophy as above: non-empty/non-zero
+	// values from the file override the defaults; absent ones keep the default.
+	if len(fromFile.CleanupHotkeyModifiers) > 0 {
+		cfg.CleanupHotkeyModifiers = fromFile.CleanupHotkeyModifiers
+	}
+	if fromFile.CleanupHotkeyKey != "" {
+		cfg.CleanupHotkeyKey = fromFile.CleanupHotkeyKey
+	}
+	if fromFile.CleanerEndpoint != "" {
+		cfg.CleanerEndpoint = fromFile.CleanerEndpoint
+	}
+	if fromFile.CleanerModel != "" {
+		cfg.CleanerModel = fromFile.CleanerModel
+	}
+	if fromFile.APIKey != "" {
+		cfg.APIKey = fromFile.APIKey
+	}
+	if fromFile.CleanerSystemPrompt != "" {
+		cfg.CleanerSystemPrompt = fromFile.CleanerSystemPrompt
+	}
+	// Boolean: absent decodes to false, which is our intended fast default.
+	cfg.CleanerEnableReasoning = fromFile.CleanerEnableReasoning
+	if fromFile.CleanerTimeoutMs > 0 {
+		cfg.CleanerTimeoutMs = fromFile.CleanerTimeoutMs
+	}
+
 	return cfg, path, true
 }
 
@@ -223,4 +305,11 @@ func (c Config) Endpoint() string {
 // release or skip it with a friendly log message.
 func (c Config) EndpointConfigured() bool {
 	return c.WhisperHost != "" && c.WhisperPort != 0
+}
+
+// CleanerConfigured reports whether cleanup mode has the minimum it needs to
+// run (an endpoint and a model). Used to log a clear warning at startup rather
+// than failing silently on the first hotkey press.
+func (c Config) CleanerConfigured() bool {
+	return c.CleanerEndpoint != "" && c.CleanerModel != ""
 }

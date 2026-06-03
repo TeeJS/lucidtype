@@ -73,6 +73,11 @@ func runSettingsDialog() error {
 	var volSlider *walk.Slider
 	var levelBar *walk.ProgressBar
 	var okBtn, cancelBtn *walk.PushButton
+	// Cleanup-mode widgets.
+	var endpointEdit, modelEdit, apiKeyEdit, timeoutEdit *walk.LineEdit
+	var cleanupKeyCombo *walk.ComboBox
+	var cleanupModCtrl, cleanupModAlt, cleanupModShift, cleanupModWin, enableReasoning *walk.CheckBox
+	var promptEdit *walk.TextEdit
 	_ = hotkeyKeyCombo // silence linter — placeholder if we ever swap LineEdit for ComboBox
 
 	// Snapshot the current config so the form starts populated correctly.
@@ -80,6 +85,10 @@ func runSettingsDialog() error {
 	hasMod := map[string]bool{}
 	for _, m := range current.HotkeyModifiers {
 		hasMod[m] = true
+	}
+	cleanupHasMod := map[string]bool{}
+	for _, m := range current.CleanupHotkeyModifiers {
+		cleanupHasMod[m] = true
 	}
 
 	// Enumerate microphones for the device picker. "System Default" (empty ID)
@@ -183,7 +192,7 @@ func runSettingsDialog() error {
 	err := (Dialog{
 		AssignTo:      &dlg,
 		Title:         "LucidType Settings",
-		MinSize:       Size{Width: 380, Height: 540},
+		MinSize:       Size{Width: 380, Height: 720},
 		Layout:        VBox{},
 		DefaultButton: &okBtn,
 		CancelButton:  &cancelBtn,
@@ -307,6 +316,40 @@ func runSettingsDialog() error {
 					Label{Text: "(Leave OFF for reliable pasting. When ON, restoring your old clipboard can race the paste on some PCs and cause the wrong text to land.)"},
 				},
 			},
+			GroupBox{
+				Title:  "Cleanup (fix selected text)",
+				Layout: Grid{Columns: 2},
+				Children: []Widget{
+					Label{Text: "Hotkey modifiers:"},
+					Composite{
+						Layout: HBox{MarginsZero: true},
+						Children: []Widget{
+							CheckBox{AssignTo: &cleanupModCtrl, Text: "Ctrl", Checked: cleanupHasMod["Ctrl"]},
+							CheckBox{AssignTo: &cleanupModAlt, Text: "Alt", Checked: cleanupHasMod["Alt"]},
+							CheckBox{AssignTo: &cleanupModShift, Text: "Shift", Checked: cleanupHasMod["Shift"]},
+							CheckBox{AssignTo: &cleanupModWin, Text: "Win", Checked: cleanupHasMod["Win"]},
+						},
+					},
+					Label{Text: "Hotkey key:"},
+					ComboBox{
+						AssignTo:     &cleanupKeyCombo,
+						Model:        AllowedKeys,
+						CurrentIndex: indexOf(AllowedKeys, current.CleanupHotkeyKey),
+					},
+					Label{Text: "Endpoint (OpenAI base, incl. /v1):"},
+					LineEdit{AssignTo: &endpointEdit, Text: current.CleanerEndpoint},
+					Label{Text: "Model:"},
+					LineEdit{AssignTo: &modelEdit, Text: current.CleanerModel},
+					Label{Text: "API key:"},
+					LineEdit{AssignTo: &apiKeyEdit, Text: current.APIKey, PasswordMode: true},
+					Label{Text: "Request timeout (ms):"},
+					LineEdit{AssignTo: &timeoutEdit, Text: strconv.Itoa(current.CleanerTimeoutMs)},
+					Label{Text: "System prompt:", ColumnSpan: 2},
+					TextEdit{AssignTo: &promptEdit, Text: current.CleanerSystemPrompt, ColumnSpan: 2, MinSize: Size{Height: 90}},
+					CheckBox{AssignTo: &enableReasoning, Text: "Let the model \"think\" first (slower; usually unnecessary for grammar)", Checked: current.CleanerEnableReasoning, ColumnSpan: 2},
+					Label{Text: "(Restart LucidType to apply a hotkey change. Endpoint / model / prompt apply immediately on Save.)", ColumnSpan: 2},
+				},
+			},
 			Composite{
 				Layout: HBox{},
 				Children: []Widget{
@@ -370,6 +413,41 @@ func runSettingsDialog() error {
 								return
 							}
 							next.SilenceDurationMs = sil
+
+							// --- Cleanup mode ---
+							var cmods []string
+							if cleanupModCtrl.Checked() {
+								cmods = append(cmods, "Ctrl")
+							}
+							if cleanupModAlt.Checked() {
+								cmods = append(cmods, "Alt")
+							}
+							if cleanupModShift.Checked() {
+								cmods = append(cmods, "Shift")
+							}
+							if cleanupModWin.Checked() {
+								cmods = append(cmods, "Win")
+							}
+							if len(cmods) == 0 {
+								walk.MsgBox(dlg, "No cleanup modifier", "Select at least one modifier for the cleanup hotkey.", walk.MsgBoxIconError)
+								return
+							}
+							next.CleanupHotkeyModifiers = cmods
+							if cleanupKeyCombo.CurrentIndex() >= 0 {
+								next.CleanupHotkeyKey = AllowedKeys[cleanupKeyCombo.CurrentIndex()]
+							}
+							next.CleanerEndpoint = endpointEdit.Text()
+							next.CleanerModel = modelEdit.Text()
+							next.APIKey = apiKeyEdit.Text()
+							next.CleanerSystemPrompt = promptEdit.Text()
+							next.CleanerEnableReasoning = enableReasoning.Checked()
+							to, err := strconv.Atoi(timeoutEdit.Text())
+							if err != nil || to < 1000 {
+								walk.MsgBox(dlg, "Invalid timeout", "Cleanup request timeout must be a number ≥ 1000 (milliseconds).", walk.MsgBoxIconError)
+								return
+							}
+							next.CleanerTimeoutMs = to
+
 							// Persist + apply.
 							if err := next.Save(); err != nil {
 								walk.MsgBox(dlg, "Save failed", err.Error(), walk.MsgBoxIconError)
