@@ -1,5 +1,7 @@
 # LucidType — Handoff to the first build session
 
+> **🗄️ ARCHIVED — 2026-06-02.** Phase 0 (rebrand), the charter sign-off, and Phase 1 (cleanup mode end-to-end, plus a dictation-reliability fix) all shipped. This doc is kept for historical context only; it is no longer the source of truth — see `CLAUDE.md` and `PROJECT.md`.
+
 One-time onboarding for the first LucidType session. Read this **+ `CLAUDE.md` + `PROJECT.md`** before starting. After the first commits, archive this.
 
 ## What this is

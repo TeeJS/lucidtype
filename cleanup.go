@@ -69,16 +69,18 @@ func runCleanup() {
 	// the window, there was probably nothing selected (Ctrl+C copied nothing),
 	// or the copy was blocked — either way, abort without touching anything.
 	if !waitClipboardChanged(beforeSeq, 1500*time.Millisecond) {
+		// Nothing got copied — almost always "nothing was selected" (or the app
+		// copied nothing on an empty Ctrl+C). That's not a real failure, so we
+		// no-op quietly rather than beep.
 		log.Print("cleanup: clipboard didn't change after Ctrl+C (nothing selected?); aborting")
-		cleanupFailBeep()
 		return
 	}
 
 	// (4) Read what we copied.
 	text, ok := readClipboardText()
 	if !ok || strings.TrimSpace(text) == "" {
+		// Nothing usable to clean — quiet no-op, same as the nothing-selected case.
 		log.Print("cleanup: no usable text on clipboard after copy; aborting")
-		cleanupFailBeep()
 		return
 	}
 
