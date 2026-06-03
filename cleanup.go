@@ -1,19 +1,24 @@
-// cleanup.go: the cleanup-mode orchestrator. Triggered by the cleanup hotkey,
-// it copies the current selection, sends it to the configured Cleaner, and
-// pastes the cleaned text back over the (still-highlighted) selection.
+// cleanup.go: the orchestrator behind the cleanup and rewrite hotkeys.
 //
-// The whole flow is built around the charter's non-negotiable: a failed or
-// declined cleanup must NEVER corrupt or lose the user's original text. Every
-// failure path below bails out WITHOUT pasting, so the selection is left
-// exactly as the user had it.
+// Both hotkeys now run the SAME flow (runReviewFlow): copy the selection, then
+// open the review/editing window (see review.go). The window transforms the
+// text (cleanup, or one of the rewrite styles — switchable live), lets the user
+// edit the result, and only on Apply do we paste it back over the selection.
 //
-// The "paste over selection" trick: Ctrl+C leaves the selection highlighted,
-// so a later Ctrl+V of the cleaned text overwrites it in place — the same
-// program-agnostic mechanism dictation's paste relies on.
+// The "paste over selection" trick: Ctrl+C leaves the selection highlighted, so
+// a later Ctrl+V overwrites it in place — program-agnostic, the same mechanism
+// dictation's paste relies on. Because the review window steals focus, we
+// capture the source window first (getForegroundWindow) and restore it
+// (setForegroundWindow) right before the Apply paste.
+//
+// Charter non-negotiable: a failed or cancelled pass must NEVER corrupt or lose
+// the user's original text. Every pre-window failure aborts without a window;
+// Cancel/empty-result paste nothing.
 package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
@@ -21,131 +26,130 @@ import (
 	"time"
 )
 
-// cleanupTemperature is fixed (not a config knob): grammar fixing wants
+// cleanupTemperature is fixed (not a config knob): grammar/style fixing wants
 // low-randomness, near-deterministic output.
 const cleanupTemperature = 0.2
 
-// replaceBusy is a single-flight guard SHARED by cleanup and rewrite. Each
-// takes a network round-trip and drives the clipboard, so we never let two run
-// at once — a second trigger while one is in flight is dropped.
+// replaceBusy is a single-flight guard shared by cleanup and rewrite. Each
+// holds it for the entire flow — including the time the review window is open —
+// so a second hotkey press is dropped rather than stacking windows.
 var replaceBusy atomic.Bool
 
-// cleanupHTTPClient is shared across requests. It has no per-client timeout —
-// each request's deadline comes from the context built from the configured
-// timeout.
+// cleanupHTTPClient is shared across requests. No per-client timeout — each
+// request's deadline comes from the context built from the configured timeout.
 var cleanupHTTPClient = &http.Client{}
 
-// runCleanup performs one cleanup pass with the configured cleanup engine.
-func runCleanup() {
+// runCleanup / runRewrite are the hotkey entry points. They differ only in which
+// selector the review window starts on.
+func runCleanup() { runReviewFlow("cleanup") }
+func runRewrite() { runReviewFlow(currentConfig().RewriteStyle) }
+
+// transformText runs one LLM transform of `text` for the given selector option.
+// "cleanup" uses the cleanup engine + prompt; the rewrite styles use the rewrite
+// engine + that style's prompt. Built fresh from live config each call so edits
+// in Settings/config.json apply immediately. This is the per-option callback the
+// review window invokes (on a background goroutine) whenever the selector changes.
+func transformText(option, text string) (string, error) {
 	cfg := currentConfig()
-	if !cfg.CleanerConfigured() {
-		log.Print("cleanup: no endpoint/model configured; skipping (set them in Settings)")
-		cleanupFailBeep()
-		return
+	var llm LLMConfig
+	var timeout time.Duration
+
+	if option == "cleanup" {
+		if !cfg.CleanerConfigured() {
+			return "", fmt.Errorf("cleanup endpoint/model not configured (set them in Settings)")
+		}
+		llm = LLMConfig{
+			Endpoint:         cfg.CleanerEndpoint,
+			Model:            cfg.CleanerModel,
+			APIKey:           cfg.APIKey,
+			SystemPrompt:     cfg.CleanerSystemPrompt,
+			Temperature:      cleanupTemperature,
+			DisableReasoning: !cfg.CleanerEnableReasoning,
+		}
+		timeout = time.Duration(cfg.CleanerTimeoutMs) * time.Millisecond
+	} else { // a rewrite style: professional / concise / confident / custom
+		if !cfg.RewriteConfigured() {
+			return "", fmt.Errorf("rewrite endpoint/model not configured (set them in Settings)")
+		}
+		llm = LLMConfig{
+			Endpoint:         cfg.RewriteEndpoint,
+			Model:            cfg.RewriteModel,
+			APIKey:           cfg.RewriteResolvedAPIKey(),
+			SystemPrompt:     cfg.RewritePromptForStyle(option),
+			Temperature:      cleanupTemperature,
+			DisableReasoning: !cfg.RewriteEnableReasoning,
+		}
+		timeout = time.Duration(cfg.RewriteTimeoutMs) * time.Millisecond
 	}
-	cleaner := NewLLMCleaner(LLMConfig{
-		Endpoint:         cfg.CleanerEndpoint,
-		Model:            cfg.CleanerModel,
-		APIKey:           cfg.APIKey,
-		SystemPrompt:     cfg.CleanerSystemPrompt,
-		Temperature:      cleanupTemperature,
-		DisableReasoning: !cfg.CleanerEnableReasoning,
-	}, cleanupHTTPClient)
-	runReplaceSelection("cleanup", cleaner, time.Duration(cfg.CleanerTimeoutMs)*time.Millisecond)
+
+	cleaner := NewLLMCleaner(llm, cleanupHTTPClient)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	return cleaner.Clean(ctx, text)
 }
 
-// runRewrite performs one rewrite pass, using rewrite mode's OWN engine config
-// (endpoint/model/key/timeout/reasoning) and the prompt for the currently
-// selected style (professional/concise/confident from config.json, or custom).
-func runRewrite() {
-	cfg := currentConfig()
-	if !cfg.RewriteConfigured() {
-		log.Print("rewrite: no endpoint/model configured; skipping (set them in Settings)")
-		cleanupFailBeep()
-		return
-	}
-	cleaner := NewLLMCleaner(LLMConfig{
-		Endpoint:         cfg.RewriteEndpoint,
-		Model:            cfg.RewriteModel,
-		APIKey:           cfg.RewriteResolvedAPIKey(),
-		SystemPrompt:     cfg.RewriteSystemPrompt(),
-		Temperature:      cleanupTemperature,
-		DisableReasoning: !cfg.RewriteEnableReasoning,
-	}, cleanupHTTPClient)
-	runReplaceSelection("rewrite("+cfg.RewriteStyle+")", cleaner, time.Duration(cfg.RewriteTimeoutMs)*time.Millisecond)
-}
-
-// runReplaceSelection is the shared copy → transform → paste-over flow behind
-// both cleanup and rewrite. label appears only in log lines. Every failure
-// path bails WITHOUT pasting, so the user's selection is never lost (the
-// charter non-negotiable). Single-flighted across both modes via replaceBusy.
-func runReplaceSelection(label string, cleaner Cleaner, timeout time.Duration) {
+// runReviewFlow copies the current selection, opens the review window starting
+// on `startOption`, and (on Apply) pastes the edited result back over the
+// selection. Single-flighted across cleanup and rewrite via replaceBusy.
+func runReviewFlow(startOption string) {
 	if !replaceBusy.CompareAndSwap(false, true) {
-		log.Printf("%s: ignored — another cleanup/rewrite is already in progress", label)
+		log.Printf("review(%s): ignored — another cleanup/rewrite is already in progress", startOption)
 		return
 	}
 	defer replaceBusy.Store(false)
 
-	// (1) Record the clipboard sequence number BEFORE copying — the stale-
-	// clipboard guard: if we read before the target app services our Ctrl+C,
-	// we'd transform the WRONG text. The sequence number tells us the copy
-	// genuinely landed (see waitClipboardChanged).
+	// Capture the source window BEFORE anything steals focus, so we can paste
+	// back into it after the review window closes.
+	srcHWND := getForegroundWindow()
+
+	// (1) stale-clipboard guard: record the sequence number, copy, confirm it changed.
 	beforeSeq := getClipboardSequenceNumber()
-
-	// (2) Copy the selection. It stays highlighted, which lets the Ctrl+V in
-	// step 7 overwrite it in place.
 	if err := sendCtrlC(); err != nil {
-		log.Printf("%s: send Ctrl+C failed: %v", label, err)
+		log.Printf("review(%s): send Ctrl+C failed: %v", startOption, err)
 		cleanupFailBeep()
 		return
 	}
-
-	// (3) Wait for the clipboard to actually change. If it doesn't, nothing was
-	// selected (or the copy was blocked) — quiet no-op, not a real failure.
 	if !waitClipboardChanged(beforeSeq, 1500*time.Millisecond) {
-		log.Printf("%s: clipboard didn't change after Ctrl+C (nothing selected?); aborting", label)
+		// Nothing copied — almost always "nothing selected". Quiet no-op.
+		log.Printf("review(%s): clipboard didn't change after Ctrl+C (nothing selected?); aborting", startOption)
+		return
+	}
+	original, ok := readClipboardText()
+	if !ok || strings.TrimSpace(original) == "" {
+		log.Printf("review(%s): no usable text on clipboard after copy; aborting", startOption)
 		return
 	}
 
-	// (4) Read what we copied.
-	text, ok := readClipboardText()
-	if !ok || strings.TrimSpace(text) == "" {
-		log.Printf("%s: no usable text on clipboard after copy; aborting", label)
+	// (2) Show the review window — it owns all transforms (cleanup + rewrite
+	// styles, switchable). Blocks until the user applies or cancels.
+	applied, edited := showReviewWindow(original, startOption, func(option string) (string, error) {
+		return transformText(option, original)
+	})
+	if !applied {
+		log.Printf("review(%s): cancelled; selection untouched", startOption)
+		return
+	}
+	edited = strings.TrimSpace(edited)
+	if edited == "" {
+		// Pasting empty would blank the selection — treat as cancel.
+		log.Printf("review(%s): empty result; nothing pasted", startOption)
 		return
 	}
 
-	// (5) Transform it, bounded by the configured timeout.
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	start := time.Now()
-	out, err := cleaner.Clean(ctx, text)
-	if err != nil {
-		// Failure contract: leave the selection untouched.
-		log.Printf("%s: failed after %s: %v", label, time.Since(start).Round(time.Millisecond), err)
-		cleanupFailBeep()
-		return
-	}
-	log.Printf("%s: %d -> %d chars in %s", label, len(text), len(out), time.Since(start).Round(time.Millisecond))
-
-	// (6) No change → nothing to paste; avoid a pointless clipboard write/flicker.
-	if out == text {
-		log.Printf("%s: no changes needed; leaving selection as-is", label)
-		return
-	}
-
-	// (7) Put the result on the clipboard and paste it over the selection.
-	if err := writeClipboardText(out); err != nil {
-		log.Printf("%s: write clipboard failed: %v", label, err)
+	// (3) Return focus to the source window, then paste over the selection.
+	setForegroundWindow(srcHWND)
+	time.Sleep(100 * time.Millisecond) // let focus/caret settle before pasting
+	if err := writeClipboardText(edited); err != nil {
+		log.Printf("review(%s): write clipboard failed: %v", startOption, err)
 		cleanupFailBeep()
 		return
 	}
 	if err := sendCtrlV(); err != nil {
-		log.Printf("%s: send Ctrl+V failed: %v", label, err)
+		log.Printf("review(%s): send Ctrl+V failed: %v", startOption, err)
 		cleanupFailBeep()
 		return
 	}
-	// Success: the result has replaced the selection; we leave it on the
-	// clipboard (same reasoning as dictation's paste — see paster.go).
+	log.Printf("review(%s): applied %d chars", startOption, len(edited))
 }
 
 // waitClipboardChanged polls the clipboard sequence number until it differs
@@ -161,10 +165,9 @@ func waitClipboardChanged(before uint32, timeout time.Duration) bool {
 	return getClipboardSequenceNumber() != before
 }
 
-// cleanupFailBeep plays a distinct low double-beep so a failed cleanup is
-// noticeable. Cleanup has no visual indicator (on failure the selection is
-// simply unchanged), so unlike the dictation chimes this is NOT gated by the
-// NotifyBeep setting — it's the only signal that a cleanup didn't take.
+// cleanupFailBeep plays a distinct low double-beep so a genuine failure (copy,
+// network, or paste error) is noticeable. NOT gated by NotifyBeep — it's the
+// only signal that something went wrong. Nothing-selected / cancel are silent.
 func cleanupFailBeep() {
 	beep(300, 90)
 	time.Sleep(60 * time.Millisecond)
