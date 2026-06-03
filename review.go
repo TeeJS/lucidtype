@@ -109,6 +109,13 @@ func showReviewWindow(original, startOption string, transform func(option, text 
 					} else {
 						proposedEdit.SetText(toCRLF(out))
 						statusLabel.SetText("Ready")
+						// Put focus in the proposed box so Ctrl+Enter applies
+						// without first clicking in. The modal dialog's message
+						// loop swallows Enter for non-edit controls (radios,
+						// buttons), so the Ctrl+Enter handler only fires when the
+						// edit box has focus — which is right here, when the
+						// result is ready and the user would hit it.
+						proposedEdit.SetFocus()
 					}
 					setBusy(false)
 				})
