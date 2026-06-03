@@ -2,8 +2,9 @@
 *.exe
 *.exe~
 
-# Local config (endpoint URL, hotkey, etc. live here)
+# Local config (endpoint URL, hotkey, API key, etc. live here)
 config.json
+config.json.bak*
 
 # Go workspace cruft
 vendor/
