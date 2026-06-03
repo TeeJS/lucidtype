@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/lxn/walk"
 	. "github.com/lxn/walk/declarative"
@@ -108,6 +109,13 @@ func showReviewWindow(original, startOption string, transform func(option, text 
 					} else {
 						proposedEdit.SetText(toCRLF(out))
 						statusLabel.SetText("Ready")
+						// Put focus in the proposed box so Ctrl+Enter applies
+						// without first clicking in. The modal dialog's message
+						// loop swallows Enter for non-edit controls (radios,
+						// buttons), so the Ctrl+Enter handler only fires when the
+						// edit box has focus — which is right here, when the
+						// result is ready and the user would hit it.
+						proposedEdit.SetFocus()
 					}
 					setBusy(false)
 				})
@@ -189,14 +197,23 @@ func showReviewWindow(original, startOption string, transform func(option, text 
 			(*t).SetChecked(true)
 		}
 
-		// Once the modal loop is pumping (window shown): pull the window to the
-		// foreground (it opened behind the source app) and focus the proposed box.
-		dlg.Synchronize(func() {
-			forceForeground(uintptr(dlg.Handle()))
-			proposedEdit.SetFocus()
-		})
-
 		runTransform(checked, original)
+
+		// Pop the window in front of the source app and focus the proposed box.
+		// A global hotkey leaves the source app foreground, so the window opens
+		// behind it. We delay briefly so Run()'s message loop is actually
+		// pumping (an earlier attempt that ran before show didn't take), then
+		// Synchronize the z-order + focus changes onto the GUI thread.
+		go func() {
+			time.Sleep(60 * time.Millisecond)
+			dlg.Synchronize(func() {
+				hwnd := uintptr(dlg.Handle())
+				bringToFront(hwnd)    // z-order to top (no foreground rights needed)
+				forceForeground(hwnd) // keyboard focus
+				proposedEdit.SetFocus()
+			})
+		}()
+
 		dlg.Run()
 	}()
 
