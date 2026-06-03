@@ -137,9 +137,11 @@ const configFilename = "config.json"
 // and punctuation only; preserve the author's voice; output only the corrected
 // text. Editable at runtime via config.json / the Settings GUI, so it can be
 // tuned without recompiling.
-const defaultCleanerSystemPrompt = "Fix only the grammar, spelling, and punctuation in the user's text. " +
-	"Preserve the author's original wording, tone, and voice as much as possible — " +
-	"do not rewrite, rephrase, summarize, translate, or add content. " +
+const defaultCleanerSystemPrompt = "Fix the grammar, spelling, and punctuation in the user's text. " +
+	"Preserve the author's original wording, tone, and voice as much as possible. " +
+	"Remove any filler words like: Uh, er, ah, mm, mmm, like (when used unnecessarily). " +
+	"Combine fragmented or run-on sentences into clear, complete ones, and remove false starts " +
+	"and repeated words, while keeping the original meaning and voice. " +
 	"Output only the corrected text, with no preamble, quotes, or explanation."
 
 // DefaultConfig returns a Config suitable for a brand-new install. It
