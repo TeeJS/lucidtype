@@ -49,22 +49,25 @@ var (
 	user32   = windows.NewLazySystemDLL("user32.dll")
 	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 
-	procOpenClipboard          = user32.NewProc("OpenClipboard")
-	procCloseClipboard         = user32.NewProc("CloseClipboard")
-	procEmptyClipboard         = user32.NewProc("EmptyClipboard")
-	procGetClipboardData       = user32.NewProc("GetClipboardData")
-	procSetClipboardData       = user32.NewProc("SetClipboardData")
-	procIsClipboardFmtAvail    = user32.NewProc("IsClipboardFormatAvailable")
-	procSendInput              = user32.NewProc("SendInput")
-	procGetAsyncKeyState       = user32.NewProc("GetAsyncKeyState")
-	procGetClipboardSeqNum     = user32.NewProc("GetClipboardSequenceNumber")
-	procGetForegroundWindow    = user32.NewProc("GetForegroundWindow")
-	procSetForegroundWindow    = user32.NewProc("SetForegroundWindow")
+	procOpenClipboard       = user32.NewProc("OpenClipboard")
+	procCloseClipboard      = user32.NewProc("CloseClipboard")
+	procEmptyClipboard      = user32.NewProc("EmptyClipboard")
+	procGetClipboardData    = user32.NewProc("GetClipboardData")
+	procSetClipboardData    = user32.NewProc("SetClipboardData")
+	procIsClipboardFmtAvail = user32.NewProc("IsClipboardFormatAvailable")
+	procSendInput           = user32.NewProc("SendInput")
+	procGetAsyncKeyState    = user32.NewProc("GetAsyncKeyState")
+	procGetClipboardSeqNum  = user32.NewProc("GetClipboardSequenceNumber")
+	procGetForegroundWindow = user32.NewProc("GetForegroundWindow")
+	procSetForegroundWindow = user32.NewProc("SetForegroundWindow")
+	procGetWindowThreadPID  = user32.NewProc("GetWindowThreadProcessId")
+	procAttachThreadInput   = user32.NewProc("AttachThreadInput")
 
-	procGlobalAlloc  = kernel32.NewProc("GlobalAlloc")
-	procGlobalLock   = kernel32.NewProc("GlobalLock")
-	procGlobalUnlock = kernel32.NewProc("GlobalUnlock")
-	procGlobalFree   = kernel32.NewProc("GlobalFree")
+	procGlobalAlloc        = kernel32.NewProc("GlobalAlloc")
+	procGlobalLock         = kernel32.NewProc("GlobalLock")
+	procGlobalUnlock       = kernel32.NewProc("GlobalUnlock")
+	procGlobalFree         = kernel32.NewProc("GlobalFree")
+	procGetCurrentThreadID = kernel32.NewProc("GetCurrentThreadId")
 )
 
 // Win32 constants used below. Lowercase first letter = package-private.
@@ -302,6 +305,35 @@ func setForegroundWindow(hwnd uintptr) bool {
 	}
 	r, _, _ := procSetForegroundWindow.Call(hwnd)
 	return r != 0
+}
+
+// forceForeground brings hwnd to the foreground even when our process is NOT
+// the current foreground process — which is exactly the case when a global
+// hotkey just fired (the app the user is in stays foreground). Windows'
+// foreground-lock normally refuses SetForegroundWindow from a background
+// process, so we briefly attach our thread's input to the current foreground
+// window's thread (which grants the foreground right), set the window, then
+// detach. Used to pop the review window to the front on open.
+func forceForeground(hwnd uintptr) {
+	if hwnd == 0 {
+		return
+	}
+	fg := getForegroundWindow()
+	if fg == hwnd {
+		return
+	}
+	myThread, _, _ := procGetCurrentThreadID.Call()
+	var fgThread uintptr
+	if fg != 0 {
+		fgThread, _, _ = procGetWindowThreadPID.Call(fg, 0) // 0 = don't want the PID
+	}
+	if fgThread != 0 && fgThread != myThread {
+		procAttachThreadInput.Call(myThread, fgThread, 1)
+		procSetForegroundWindow.Call(hwnd)
+		procAttachThreadInput.Call(myThread, fgThread, 0)
+	} else {
+		procSetForegroundWindow.Call(hwnd)
+	}
 }
 
 // openClipboard retries OpenClipboard a handful of times. Win32's clipboard

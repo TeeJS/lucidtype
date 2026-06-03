@@ -121,10 +121,10 @@ func runReviewFlow(startOption string) {
 	}
 
 	// (2) Show the review window — it owns all transforms (cleanup + rewrite
-	// styles, switchable). Blocks until the user applies or cancels.
-	applied, edited := showReviewWindow(original, startOption, func(option string) (string, error) {
-		return transformText(option, original)
-	})
+	// styles, switchable, plus Refine on the edited text). It calls transformText
+	// with either the original (on selector change) or the current edited text
+	// (on Refine). Blocks until the user applies or cancels.
+	applied, edited := showReviewWindow(original, startOption, transformText)
 	if !applied {
 		log.Printf("review(%s): cancelled; selection untouched", startOption)
 		return

@@ -1,18 +1,17 @@
 // review.go: the review/editing window for cleanup & rewrite.
 //
 // Instead of pasting the transformed text straight over the selection, both
-// modes now open this modal window: a selector row across the top (Cleanup /
+// modes open this modal window: a selector row across the top (Cleanup /
 // Professional / Concise / Confident / Custom), the ORIGINAL text read-only,
-// the PROPOSED text editable, and Apply / Cancel. Picking a selector re-sends
-// the ORIGINAL text to the matching engine/prompt and refreshes the proposed
-// text; Apply pastes whatever is in the (edited) proposed box over the
-// selection; Cancel leaves the selection untouched.
+// the PROPOSED text editable, and Refine / Apply / Cancel. Picking a selector
+// re-sends the ORIGINAL to the matching engine/prompt; Refine re-sends the
+// CURRENT (edited) proposed text with the selected style; Apply pastes the
+// proposed text over the selection; Cancel leaves it untouched.
 //
 // Threading mirrors settings.go: the window runs on its own goroutine with
-// runtime.LockOSThread (walk windows are owned by their creating OS thread).
-// Transforms are network round-trips, so they run on a background goroutine
-// and post results back to the GUI thread via dlg.Synchronize — never blocking
-// the modal loop (same pattern as the settings mic-level meter).
+// runtime.LockOSThread. Transforms are network round-trips run on a background
+// goroutine; results post back to the GUI thread via dlg.Synchronize (same
+// pattern as the settings mic-level meter) so the modal loop never blocks.
 package main
 
 import (
@@ -25,8 +24,8 @@ import (
 	. "github.com/lxn/walk/declarative"
 )
 
-// reviewOpen guards against more than one review window at a time. (replaceBusy
-// in cleanup.go already prevents concurrent triggers; this is defense-in-depth.)
+// reviewOpen guards against more than one review window at a time (replaceBusy
+// in cleanup.go already prevents concurrent triggers; this is defense-in-depth).
 var reviewOpen atomic.Bool
 
 // reviewOption pairs a selector's config value with its button label.
@@ -40,13 +39,19 @@ var reviewOptions = []reviewOption{
 	{"custom", "Custom"},
 }
 
+// toCRLF normalizes line endings to \r\n. Windows EDIT controls (walk's
+// TextEdit) only render line breaks on \r\n; a lone \n runs the text together
+// on screen. Collapse any existing \r\n to \n first so we never double to \r\r\n.
+func toCRLF(s string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\n", "\r\n")
+}
+
 // showReviewWindow opens the modal review window for `original`, with the
 // selector matching `startOption` pre-checked and its transform kicked off
-// immediately. `transform` turns a selector value into transformed text (the
-// per-option LLM call, provided by the caller so this file stays engine-
-// agnostic). Blocks until the window closes; returns whether the user applied
-// and the final (possibly edited) text.
-func showReviewWindow(original, startOption string, transform func(option string) (string, error)) (applied bool, edited string) {
+// immediately. `transform(option, text)` is the per-option LLM call, provided
+// by the caller so this file stays engine-agnostic. Blocks until the window
+// closes; returns whether the user applied and the final (possibly edited) text.
+func showReviewWindow(original, startOption string, transform func(option, text string) (string, error)) (applied bool, edited string) {
 	if !reviewOpen.CompareAndSwap(false, true) {
 		log.Print("review: window already open; ignoring duplicate request")
 		return false, ""
@@ -62,7 +67,7 @@ func showReviewWindow(original, startOption string, transform func(option string
 
 		var dlg *walk.Dialog
 		var proposedEdit *walk.TextEdit
-		var applyBtn, cancelBtn *walk.PushButton
+		var applyBtn, refineBtn, cancelBtn *walk.PushButton
 		var statusLabel *walk.Label
 
 		customEnabled := strings.TrimSpace(currentConfig().RewritePromptCustom) != ""
@@ -70,46 +75,60 @@ func showReviewWindow(original, startOption string, transform func(option string
 			startOption = "professional" // no custom prompt set; don't start there
 		}
 
-		// gen is the latest-wins guard: each transform request bumps it, and a
-		// result only applies if its generation is still current. Touched only
-		// on the GUI thread (here + inside the Synchronize callback) — no lock.
+		// gen is the latest-wins guard: each transform bumps it; a result only
+		// applies if its generation is still current. Touched only on the GUI
+		// thread (here + the Synchronize callback). currentOption tracks the
+		// selected style so Refine can reuse it.
 		gen := 0
+		currentOption := startOption
 
-		// runTransform (GUI thread) starts an async transform of the ORIGINAL
-		// text with `option` and refreshes the proposed box when it lands.
-		runTransform := func(option string) {
+		// setBusy locks out Apply/Refine while a transform is running.
+		setBusy := func(busy bool) {
+			applyBtn.SetEnabled(!busy)
+			refineBtn.SetEnabled(!busy)
+		}
+
+		// runTransform (GUI thread): async transform of `text` with `option`,
+		// refreshing the proposed box when it lands.
+		runTransform := func(option, text string) {
+			currentOption = option
 			gen++
 			g := gen
 			statusLabel.SetText("Working…")
-			applyBtn.SetEnabled(false)
+			setBusy(true)
 			go func() {
-				out, err := transform(option)
+				out, err := transform(option, text)
 				dlg.Synchronize(func() {
 					if g != gen {
-						return // a newer selection superseded this result
+						return // a newer request superseded this result
 					}
 					if err != nil {
 						statusLabel.SetText("Error: " + err.Error())
 						// leave the previous proposed text in place
 					} else {
-						proposedEdit.SetText(out)
+						proposedEdit.SetText(toCRLF(out))
 						statusLabel.SetText("Ready")
 					}
-					applyBtn.SetEnabled(true)
+					setBusy(false)
 				})
 			}()
 		}
 
-		// doApply captures the current proposed text and closes with applied=true.
 		doApply := func() {
 			applied = true
 			edited = proposedEdit.Text()
 			dlg.Accept()
 		}
 
-		// Build the selector radios (siblings → auto-grouped, one checked at a
-		// time). AssignTo fills each target during Create(); we keep the targets
-		// so we can pre-check the starting option afterward.
+		// Ctrl+Enter applies. walk doesn't bubble key events to the dialog, so we
+		// attach this to EVERY control — it fires no matter which one has focus.
+		onKey := func(key walk.Key) {
+			if key == walk.KeyReturn && walk.ControlDown() {
+				doApply()
+			}
+		}
+
+		// Build the selector radios (siblings → auto-grouped, one at a time).
 		radioTargets := make(map[string]**walk.RadioButton, len(reviewOptions))
 		var radioWidgets []Widget
 		for _, opt := range reviewOptions {
@@ -124,7 +143,8 @@ func showReviewWindow(original, startOption string, transform func(option string
 				AssignTo:  target,
 				Text:      opt.label,
 				Enabled:   enabled,
-				OnClicked: func() { runTransform(opt.value) },
+				OnKeyDown: onKey,
+				OnClicked: func() { runTransform(opt.value, original) },
 			})
 		}
 
@@ -140,24 +160,16 @@ func showReviewWindow(original, startOption string, transform func(option string
 					Children: append(radioWidgets, HSpacer{}, Label{AssignTo: &statusLabel, Text: ""}),
 				},
 				Label{Text: "Original (read-only):"},
-				TextEdit{Text: original, ReadOnly: true, VScroll: true, MinSize: Size{Height: 120}},
+				TextEdit{Text: toCRLF(original), ReadOnly: true, VScroll: true, MinSize: Size{Height: 120}, OnKeyDown: onKey},
 				Label{Text: "Proposed (editable — changes when you pick a selector above):"},
-				TextEdit{
-					AssignTo: &proposedEdit,
-					VScroll:  true,
-					MinSize:  Size{Height: 160},
-					OnKeyDown: func(key walk.Key) {
-						if key == walk.KeyReturn && walk.ControlDown() {
-							doApply()
-						}
-					},
-				},
+				TextEdit{AssignTo: &proposedEdit, VScroll: true, MinSize: Size{Height: 160}, OnKeyDown: onKey},
 				Composite{
 					Layout: HBox{},
 					Children: []Widget{
 						HSpacer{},
-						PushButton{AssignTo: &applyBtn, Text: "Apply (Ctrl+Enter)", OnClicked: doApply},
-						PushButton{AssignTo: &cancelBtn, Text: "Cancel (Esc)", OnClicked: func() { dlg.Cancel() }},
+						PushButton{AssignTo: &refineBtn, Text: "Refine", OnKeyDown: onKey, OnClicked: func() { runTransform(currentOption, proposedEdit.Text()) }},
+						PushButton{AssignTo: &applyBtn, Text: "Apply (Ctrl+Enter)", OnKeyDown: onKey, OnClicked: doApply},
+						PushButton{AssignTo: &cancelBtn, Text: "Cancel (Esc)", OnKeyDown: onKey, OnClicked: func() { dlg.Cancel() }},
 					},
 				},
 			},
@@ -168,7 +180,7 @@ func showReviewWindow(original, startOption string, transform func(option string
 		}
 
 		// Pre-check the starting selector (programmatic SetChecked does NOT fire
-		// OnClicked), then kick off its transform once.
+		// OnClicked).
 		checked := startOption
 		if radioTargets[checked] == nil {
 			checked = "cleanup"
@@ -176,8 +188,15 @@ func showReviewWindow(original, startOption string, transform func(option string
 		if t := radioTargets[checked]; t != nil && *t != nil {
 			(*t).SetChecked(true)
 		}
-		runTransform(checked)
 
+		// Once the modal loop is pumping (window shown): pull the window to the
+		// foreground (it opened behind the source app) and focus the proposed box.
+		dlg.Synchronize(func() {
+			forceForeground(uintptr(dlg.Handle()))
+			proposedEdit.SetFocus()
+		})
+
+		runTransform(checked, original)
 		dlg.Run()
 	}()
 
