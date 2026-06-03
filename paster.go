@@ -73,6 +73,7 @@ const (
 	keyeventfKeyup uint32  = 0x0002 // KEYBDINPUT.dwFlags: release vs. press
 	vkControl      uint16  = 0x11   // Virtual-key code for Ctrl (either L/R)
 	vkV            uint16  = 0x56   // Virtual-key code for the V key
+	vkC            uint16  = 0x43   // Virtual-key code for the C key
 
 	// Modifier virtual-key codes we may need to neutralize during a paste.
 	// When a non-Ctrl modifier is part of the push-to-talk chord, it's
@@ -286,10 +287,19 @@ func closeClipboard() {
 	procCloseClipboard.Call()
 }
 
-// sendCtrlV synthesizes a Ctrl+V paste into the focused window, taking
-// care that the keystrokes the target actually receives are *exactly*
-// Ctrl+V — no more, no less — even when the user is mid-dictation with a
-// push-to-talk chord physically held down.
+// sendCtrlV (paste) and sendCtrlC (copy) are thin wrappers; the careful chord
+// logic lives once in sendCtrlChord below. sendCtrlC is what cleanup mode uses
+// to copy the user's selection, and it needs the neutralization just as much
+// as paste does — its own trigger chord (Ctrl+Shift+`) holds Shift, which
+// would otherwise turn the copy into Ctrl+Shift+C.
+func sendCtrlV() error { return sendCtrlChord(vkV) }
+func sendCtrlC() error { return sendCtrlChord(vkC) }
+
+// sendCtrlChord synthesizes a clean Ctrl+<key> (Ctrl+V for paste, Ctrl+C for
+// copy) into the focused window, taking care that the keystrokes the target
+// actually receives are *exactly* Ctrl+<key> — no more, no less — even when a
+// chord with extra modifiers (dictation's push-to-talk hold, or cleanup's
+// Ctrl+Shift+`) is physically held down at that instant.
 //
 // The problem this solves:
 //
@@ -328,8 +338,8 @@ func closeClipboard() {
 //
 // cbSize is the per-event size; we pass sizeof(keyboardInput) which must
 // equal sizeof(INPUT) on x64 (40 bytes).
-func sendCtrlV() error {
-	// The modifiers that would corrupt a clean Ctrl+V if they rode along.
+func sendCtrlChord(vk uint16) error {
+	// The modifiers that would corrupt a clean Ctrl+<vk> if they rode along.
 	// Order is stable; we restore in reverse at the end.
 	neutralize := []uint16{vkShift, vkMenu, vkLWin, vkRWin}
 
@@ -353,10 +363,10 @@ func sendCtrlV() error {
 	if !ctrlHeld {
 		seq = append(seq, keyboardInput{Type: inputKeyboard, Vk: vkControl})
 	}
-	// (4) The paste itself.
+	// (4) The key press itself (V = paste, C = copy).
 	seq = append(seq,
-		keyboardInput{Type: inputKeyboard, Vk: vkV},
-		keyboardInput{Type: inputKeyboard, Vk: vkV, Flags: keyeventfKeyup},
+		keyboardInput{Type: inputKeyboard, Vk: vk},
+		keyboardInput{Type: inputKeyboard, Vk: vk, Flags: keyeventfKeyup},
 	)
 	// (5) Release Ctrl only if we were the ones who pressed it.
 	if !ctrlHeld {
