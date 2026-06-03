@@ -57,6 +57,7 @@ var (
 	procIsClipboardFmtAvail    = user32.NewProc("IsClipboardFormatAvailable")
 	procSendInput              = user32.NewProc("SendInput")
 	procGetAsyncKeyState       = user32.NewProc("GetAsyncKeyState")
+	procGetClipboardSeqNum     = user32.NewProc("GetClipboardSequenceNumber")
 
 	procGlobalAlloc  = kernel32.NewProc("GlobalAlloc")
 	procGlobalLock   = kernel32.NewProc("GlobalLock")
@@ -266,6 +267,17 @@ func emptyClipboard() error {
 		return errors.New("EmptyClipboard failed")
 	}
 	return nil
+}
+
+// getClipboardSequenceNumber returns Win32's clipboard sequence number, a
+// counter the OS bumps every time the clipboard contents change (by any
+// process). It requires no OpenClipboard call. Cleanup mode uses it to confirm
+// that a synthetic Ctrl+C actually copied something before trusting what it
+// reads back — guarding against the race where we'd otherwise read stale
+// clipboard contents and clean the wrong text. See cleanup.go.
+func getClipboardSequenceNumber() uint32 {
+	r, _, _ := procGetClipboardSeqNum.Call()
+	return uint32(r)
 }
 
 // openClipboard retries OpenClipboard a handful of times. Win32's clipboard

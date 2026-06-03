@@ -85,6 +85,13 @@ func main() {
 		cfg.SilenceDurationMs,
 		cfgPath,
 	)
+	log.Printf("cleanup: hotkey=%s endpoint=%s model=%s reasoning=%v configured=%v",
+		HotkeyDisplay(cfg.CleanupHotkeyModifiers, cfg.CleanupHotkeyKey),
+		cfg.CleanerEndpoint,
+		cfg.CleanerModel,
+		cfg.CleanerEnableReasoning,
+		cfg.CleanerConfigured(),
+	)
 	systray.Run(onReady, onExit)
 }
 
@@ -149,6 +156,10 @@ func onReady() {
 	// We spawn the event loop as a goroutine so it runs concurrently with
 	// the systray menu without blocking either side.
 	go registerHotkey()
+
+	// The cleanup hotkey (default Ctrl+Shift+`) runs on its own independent
+	// event loop, registered as a separate global hotkey from dictation's.
+	go registerCleanupHotkey()
 
 	// First-run UX: if config.json didn't exist at startup, the user
 	// almost certainly hasn't set the whisper endpoint yet. Pop the
@@ -284,6 +295,70 @@ func registerHotkey() {
 				if os.Getenv("LUCIDTYPE_DEBUG_WAV") != "" {
 					saveCapturedWAV(pcm)
 				}
+				break drain
+			}
+		}
+	}
+}
+
+// registerCleanupHotkey registers the cleanup chord (default Ctrl+Shift+`) as
+// its own global hotkey and runs a cleanup pass on each genuine press.
+//
+// Unlike dictation's push-to-talk hold, cleanup is a *tap*: one action per
+// press, not "while held." We still have to cope with the same auto-repeat
+// WM_HOTKEY storm registerHotkey documents — Win32 re-posts WM_HOTKEY at the
+// keyboard repeat rate while the chord is held — so we debounce to ensure a
+// single press triggers exactly one cleanup.
+//
+// The cleanup itself runs on its own goroutine (go runCleanup) so the
+// multi-second network round-trip doesn't stall this loop's draining of the
+// auto-repeat events; runCleanup single-flights, so a second trigger during a
+// run is harmlessly dropped.
+func registerCleanupHotkey() {
+	const debounceWindow = 80 * time.Millisecond
+
+	cfg := currentConfig()
+	mods, err := ParseModifiers(cfg.CleanupHotkeyModifiers)
+	if err != nil {
+		log.Printf("cleanup hotkey register: %v", err)
+		return
+	}
+	if len(mods) == 0 {
+		log.Print("cleanup hotkey register: at least one modifier (Ctrl/Alt/Shift/Win) required; check config.json")
+		return
+	}
+	key, err := ParseKey(cfg.CleanupHotkeyKey)
+	if err != nil {
+		log.Printf("cleanup hotkey register: %v", err)
+		return
+	}
+	display := HotkeyDisplay(cfg.CleanupHotkeyModifiers, cfg.CleanupHotkeyKey)
+
+	hk := hotkey.New(mods, key)
+	if err := hk.Register(); err != nil {
+		log.Printf("cleanup hotkey register failed (%s): %v", display, err)
+		return
+	}
+	log.Printf("cleanup hotkey registered: %s", display)
+
+	for {
+		<-hk.Keydown()
+		log.Print("cleanup hotkey DOWN — running cleanup")
+		go runCleanup()
+
+		// Drain the auto-repeat UP/DOWN pairs until a genuine release (an UP
+		// not followed by another DOWN within debounceWindow), so holding the
+		// chord doesn't fire cleanup repeatedly.
+	drain:
+		for {
+			<-hk.Keyup()
+			timer := time.NewTimer(debounceWindow)
+			select {
+			case <-hk.Keydown():
+				if !timer.Stop() {
+					<-timer.C
+				}
+			case <-timer.C:
 				break drain
 			}
 		}
