@@ -62,6 +62,7 @@ var (
 	procSetForegroundWindow = user32.NewProc("SetForegroundWindow")
 	procGetWindowThreadPID  = user32.NewProc("GetWindowThreadProcessId")
 	procAttachThreadInput   = user32.NewProc("AttachThreadInput")
+	procSetWindowPos        = user32.NewProc("SetWindowPos")
 
 	procGlobalAlloc        = kernel32.NewProc("GlobalAlloc")
 	procGlobalLock         = kernel32.NewProc("GlobalLock")
@@ -334,6 +335,27 @@ func forceForeground(hwnd uintptr) {
 	} else {
 		procSetForegroundWindow.Call(hwnd)
 	}
+}
+
+// bringToFront forces hwnd to the TOP of the z-order (drawn in front of other
+// windows) by briefly toggling it topmost, then releasing topmost. Z-order
+// changes — unlike SetForegroundWindow — don't require foreground rights, so
+// this works even when our process isn't the foreground one (the case right
+// after a global hotkey). Pair it with forceForeground for keyboard focus.
+func bringToFront(hwnd uintptr) {
+	if hwnd == 0 {
+		return
+	}
+	const (
+		swpNoSize     = 0x0001
+		swpNoMove     = 0x0002
+		swpShowWindow = 0x0040
+	)
+	hwndTopmost := ^uintptr(0)       // (HWND)-1
+	hwndNoTopmost := ^uintptr(0) - 1 // (HWND)-2
+	flags := uintptr(swpNoMove | swpNoSize | swpShowWindow)
+	procSetWindowPos.Call(hwnd, hwndTopmost, 0, 0, 0, 0, flags)
+	procSetWindowPos.Call(hwnd, hwndNoTopmost, 0, 0, 0, 0, flags)
 }
 
 // openClipboard retries OpenClipboard a handful of times. Win32's clipboard
