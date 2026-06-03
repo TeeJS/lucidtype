@@ -6,11 +6,11 @@ A Windows productivity tool with **three push-to-talk modes** sharing one tray a
 2. **Cleanup** (Ctrl+Shift+\`) — highlight text in any app, press the hotkey; the selection is sent to a "cleaner" (a local LLM via litellm, behind a pluggable interface) and the cleaned-up text replaces the selection **in place** (fixes grammar/spelling/punctuation, removes fillers, rejoins fragments).
 3. **Rewrite** (Ctrl+Alt+\`) — same copy→LLM→paste-over flow as cleanup, but *restyles* the selection: Professional / Concise / Confident / Custom. Has its own endpoint/model (independent of cleanup) so it can use a larger model.
 
-A later phase adds a **review/editing window** (original vs. editable proposed) before applying — the next task.
+Both cleanup and rewrite open a **review/editing window** first (original vs. editable proposed, with a live selector row to switch styles and a Refine button) — nothing is applied without review.
 
 LucidType is a fork/superset of **FreeWhisper** (`github.com/TeeJS/freewhisper`). The original FreeWhisper repo stays "just dictation"; LucidType keeps the dictation code and adds the cleanup mode. See `HANDOFF.md` for the origin story and `PROJECT.md` for the charter.
 
-> **Status (2026-06-03):** Shipped to `main` — the rebrand, the charter sign-off, **cleanup mode**, and **rewrite mode**, plus a **dictation reliability fix** (serial transcription + silence-hallucination filter) that also went upstream to FreeWhisper (PR #8). All three modes are working and field-tested. **Next task: the review/editing window** (see PROJECT.md → "Editing window"). HANDOFF.md is archived — origin story only.
+> **Status (2026-06-03):** Shipped to `main` — the rebrand, the charter sign-off, **cleanup mode**, **rewrite mode**, and the **review/editing window** (live style selector + Refine; gates every cleanup/rewrite before applying), plus a **dictation reliability fix** (serial transcription + silence-hallucination filter) that also went upstream to FreeWhisper (PR #8). All working and field-tested. **No open feature task.** HANDOFF.md is archived — origin story only.
 
 ## Goals
 - One self-contained Windows `.exe`, no installer/runtime deps (inherited).
@@ -65,7 +65,10 @@ The work laptop runs **FortiEDR + likely clipboard DLP**. Lessons that apply *di
 - **Whisper hallucinates filler on near-silent chunks** ("Thanks for watching!", a lone "you", "Pfft"). `isLikelyHallucination` (in main.go) drops a chunk when its *entire* transcript is a known stock hallucination. It's a denylist — extend it as new ones appear in the log.
 - **Prompts live in DATA, never in Go code.** Cleanup's prompt + rewrite's custom prompt are config fields; the three rewrite presets live in `rewrite_prompts.json` (embedded only as shipped defaults) and in the user's `config.json`. The maintainer is firm: prompts must be editable without recompiling.
 - **litellm/GLM reasoning is wasted latency for these tasks.** `glm-4.7-flash` is a reasoning model; disable "thinking" by sending `chat_template_kwargs: {"enable_thinking": false}` in the request (~6s → ~1.4s). OpenAI-style `reasoning_effort`/`thinking` params are ignored by this server. Exposed as `cleaner_enable_reasoning` / `rewrite_enable_reasoning` (default off).
-- **Cleanup & rewrite share `runReplaceSelection`** (copy → `sendCtrlC` → wait for clipboard *sequence number* to change → read → `Cleaner.Clean` → paste-over with `sendCtrlV`). The sequence-number guard (`GetClipboardSequenceNumber`) prevents pasting stale clipboard text. Single-flighted across both modes; **every failure path bails WITHOUT pasting** so the selection is never lost.
+- **Cleanup & rewrite share `runReviewFlow`** (copy → `sendCtrlC` → wait for clipboard *sequence number* to change → read → show the review window → on Apply, restore focus to the source window and paste-over with `sendCtrlV`). The sequence-number guard (`GetClipboardSequenceNumber`) prevents pasting stale clipboard text; single-flighted across both modes; **every failure path / Cancel bails WITHOUT pasting** so the selection is never lost. `transformText(option, text)` is the per-option LLM call the window invokes (cleanup, or a rewrite style, switchable live + Refine).
+- **z-order ≠ foreground focus.** After a global hotkey the source app is still foreground, so we're a *background* process; `SetForegroundWindow` is blocked by foreground-lock, but z-order is NOT — force a window to the front with a `SetWindowPos` topmost→not-topmost toggle (`bringToFront` in paster.go), and pair it with `forceForeground` (the `AttachThreadInput` dance) for keyboard focus. Trigger it *after* the modal loop is pumping (brief delay + `Synchronize`), not before the window is shown.
+- **walk's `TextEdit` (a Win32 EDIT control) only renders line breaks on `\r\n`.** A lone `\n` (e.g. from LLM output) collapses everything into one on-screen block. Normalize with `toCRLF` before `SetText`.
+- **A modal dialog's message loop swallows Enter** for non-edit controls (radios/buttons), so a chord like Ctrl+Enter only reaches an `OnKeyDown` handler when the *edit box* has focus. Fix by parking focus in the edit box (`SetFocus` when a result lands) — not by attaching the handler to every control (that doesn't help).
 - **Working style (reinforced the hard way):** follow explicit instructions literally; don't over-engineer beyond what's asked. When T.J. repeats a concern with frustration, STOP, re-read, and do exactly what was said.
 
 ## Build
@@ -81,5 +84,5 @@ rsrc -manifest lucidtype.exe.manifest -o manifest.syso
 ## Go toolchain
 Go 1.26.3 lives **entirely on D:** — `D:\Go` (GOROOT, auto-detected) + `D:\GoData` (GOPATH/GOCACHE). Restart shells to pick up the PATH. (Details in HANDOFF.md.)
 
-## Current state & next task
-Dictation, cleanup, and rewrite all ship on `main` (LucidType PRs #1–#5; FreeWhisper #8). **Next task: the review/editing window** — see `PROJECT.md` → "Editing window (review before apply)" for the design and open decisions. `HANDOFF.md` is archived (origin story only).
+## Current state
+Dictation, cleanup, rewrite, and the **review/editing window** all ship on `main` (LucidType PRs #1–#8; FreeWhisper #8). The review window (live style selector + Refine; original vs. editable proposed) gates every cleanup/rewrite before it's applied. **No open feature task.** `HANDOFF.md` is archived (origin story only).

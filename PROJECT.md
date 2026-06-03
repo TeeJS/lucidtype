@@ -2,7 +2,7 @@
 
 Per the working agreement, agree this before building. **Signed off by T.J. — 2026-06-02.** All five open decisions are resolved (see bottom).
 
-> **Shipped (2026-06-03):** cleanup mode (Ctrl+Shift+\`), rewrite mode (Ctrl+Alt+\` — styles Professional/Concise/Confident/Custom, own model), and a dictation reliability fix (serial transcription + silence-hallucination filter, also upstreamed to FreeWhisper). All on `main`. **Next: the editing window (section at bottom).**
+> **Shipped (2026-06-03):** cleanup mode (Ctrl+Shift+\`), rewrite mode (Ctrl+Alt+\` — styles Professional/Concise/Confident/Custom, own model), the **review/editing window** (gates every cleanup/rewrite; live style selector + Refine), and a dictation reliability fix (serial transcription + silence-hallucination filter, also upstreamed to FreeWhisper). All on `main`. **No open feature task.**
 
 ## 1. The one thing this must do
 Let me **select text in ANY Windows app, press a hotkey, and get a cleaned-up version back in place** — without leaving the app I'm in. (Plus: keep FreeWhisper's dictation working unchanged.)
@@ -39,16 +39,12 @@ Let me **select text in ANY Windows app, press a hotkey, and get a cleaned-up ve
 
 ---
 
-## Editing window (review before apply) — NEXT, needs sign-off
+## Editing window (review before apply) — SHIPPED (2026-06-03)
 
-**Goal:** optionally, instead of pasting the cleaned/rewritten text straight over the selection, show a small window — **original (top, read-only) / proposed (bottom, editable) / Apply / Cancel** — so the result can be reviewed and tweaked before it replaces the selection. Built with walk (like the Settings dialog). Reuses the existing copy→clean flow (`runReplaceSelection`); only the final paste-over step is gated behind the window. Applies to cleanup and/or rewrite.
+**Replaced** the immediate paste-over: both cleanup and rewrite now open a modal review window (`review.go`) — **original (read-only) / proposed (editable) / Refine / Apply / Cancel** — with a **selector row** (Cleanup / Professional / Concise / Confident / Custom) that re-transforms the *original* live when switched, and a **Refine** button that reprocesses the *current edited* text with the selected style. The flow is `runReviewFlow` (cleanup.go); `transformText(option, text)` is the per-option LLM call the window invokes; on Apply we restore focus to the source window and paste over the selection.
 
-### ⚠️ The hard part — flag and prototype first: focus & selection on Apply
-The "paste over selection" trick depends on the selection staying active in the source app. A review window **steals focus**, and some apps drop the selection (or its highlight) on focus loss. So on **Apply** we must remember the source window (`GetForegroundWindow`) before showing the review window, then re-focus it (`SetForegroundWindow`) and `sendCtrlV`. **Risk:** if an app clears the selection on blur, Ctrl+V *inserts at the cursor* instead of *replacing*. This is the main technical risk — **prototype it first** against Notepad / Outlook / Teams / a browser to see what actually survives, before building the full UI. Mitigations to consider: re-establish the selection, or accept insert-at-cursor where selection isn't preserved.
+**Decisions (resolved):** always-review (no toggle); both modes; Apply = button + Ctrl+Enter; Cancel = button + Esc; the window replaces auto-paste; preset prompts stay in `config.json` / `rewrite_prompts.json`, Custom in the UI.
 
-### Open decisions (resolve before building)
-1. **Trigger model:** a **config toggle** ("review before applying", per mode) so the *same* hotkey shows the window when enabled? A **separate hotkey/modifier** (e.g. hold an extra key) for review-on-demand? Or always-review for one mode but not the other?
-2. **Which modes:** cleanup, rewrite, or both? (Rewrite is more transformative, so it benefits most.)
-3. **Apply / Cancel keys:** Apply = button + a key (Ctrl+Enter?); Cancel = button + Esc. Confirm.
-4. **Apply focus/selection approach:** decide after the prototype above shows what target apps preserve.
-5. **Window behavior:** modal vs modeless; always-on-top; remember size/position; auto-size to the text.
+**Lessons banked** (see `CLAUDE.md` → "Lessons learned"): foreground a background-process window via a z-order toggle (`bringToFront`) + `AttachThreadInput` rather than `SetForegroundWindow`; normalize `\n`→`\r\n` for walk EDIT controls (`toCRLF`); the modal loop swallows Enter for non-edit controls, so park focus in the edit box for Ctrl+Enter.
+
+**Known limitation:** apps that clear the selection on focus loss get insert-at-cursor instead of replace on Apply (a clipboard-paste limitation; Notepad/Word/Outlook replace correctly).
