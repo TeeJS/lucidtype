@@ -83,6 +83,12 @@ func runSettingsDialog() error {
 	var cleanupKeyCombo *walk.ComboBox
 	var cleanupModCtrl, cleanupModAlt, cleanupModShift, cleanupModWin, enableReasoning *walk.CheckBox
 	var promptEdit *walk.TextEdit
+	// Rewrite-mode widgets.
+	var rwEndpointEdit, rwModelEdit, rwApiKeyEdit, rwTimeoutEdit *walk.LineEdit
+	var rwKeyCombo *walk.ComboBox
+	var rwModCtrl, rwModAlt, rwModShift, rwModWin, rwReasoning *walk.CheckBox
+	var rwStyleProf, rwStyleConc, rwStyleConf, rwStyleCustom *walk.RadioButton
+	var rwCustomEdit *walk.TextEdit
 	_ = hotkeyKeyCombo // silence linter — placeholder if we ever swap LineEdit for ComboBox
 
 	// Snapshot the current config so the form starts populated correctly.
@@ -94,6 +100,10 @@ func runSettingsDialog() error {
 	cleanupHasMod := map[string]bool{}
 	for _, m := range current.CleanupHotkeyModifiers {
 		cleanupHasMod[m] = true
+	}
+	rwHasMod := map[string]bool{}
+	for _, m := range current.RewriteHotkeyModifiers {
+		rwHasMod[m] = true
 	}
 
 	// Enumerate microphones for the device picker. "System Default" (empty ID)
@@ -197,7 +207,7 @@ func runSettingsDialog() error {
 	err := (Dialog{
 		AssignTo:      &dlg,
 		Title:         "LucidType Settings",
-		MinSize:       Size{Width: 460, Height: 520},
+		MinSize:       Size{Width: 460, Height: 560},
 		Layout:        VBox{},
 		DefaultButton: &okBtn,
 		CancelButton:  &cancelBtn,
@@ -363,6 +373,58 @@ func runSettingsDialog() error {
 						},
 					},
 					TabPage{
+						Title:  "Rewrite",
+						Layout: VBox{},
+						Children: []Widget{
+							GroupBox{
+								Title:  "Rewrite (restyle selected text)",
+								Layout: Grid{Columns: 2},
+								Children: []Widget{
+									Label{Text: "Hotkey modifiers:"},
+									Composite{
+										Layout: HBox{MarginsZero: true},
+										Children: []Widget{
+											CheckBox{AssignTo: &rwModCtrl, Text: "Ctrl", Checked: rwHasMod["Ctrl"]},
+											CheckBox{AssignTo: &rwModAlt, Text: "Alt", Checked: rwHasMod["Alt"]},
+											CheckBox{AssignTo: &rwModShift, Text: "Shift", Checked: rwHasMod["Shift"]},
+											CheckBox{AssignTo: &rwModWin, Text: "Win", Checked: rwHasMod["Win"]},
+										},
+									},
+									Label{Text: "Hotkey key:"},
+									ComboBox{
+										AssignTo:     &rwKeyCombo,
+										Model:        AllowedKeys,
+										CurrentIndex: indexOf(AllowedKeys, current.RewriteHotkeyKey),
+									},
+									Label{Text: "Endpoint (OpenAI base, incl. /v1):"},
+									LineEdit{AssignTo: &rwEndpointEdit, Text: current.RewriteEndpoint},
+									Label{Text: "Model:"},
+									LineEdit{AssignTo: &rwModelEdit, Text: current.RewriteModel},
+									Label{Text: "API key (blank = use cleanup key):"},
+									LineEdit{AssignTo: &rwApiKeyEdit, Text: current.RewriteAPIKey, PasswordMode: true},
+									Label{Text: "Request timeout (ms):"},
+									LineEdit{AssignTo: &rwTimeoutEdit, Text: strconv.Itoa(current.RewriteTimeoutMs)},
+									Label{Text: "Style:", ColumnSpan: 2},
+									Composite{
+										Layout:     HBox{MarginsZero: true},
+										ColumnSpan: 2,
+										Children: []Widget{
+											RadioButton{AssignTo: &rwStyleProf, Text: "Professional"},
+											RadioButton{AssignTo: &rwStyleConc, Text: "Concise"},
+											RadioButton{AssignTo: &rwStyleConf, Text: "Confident"},
+											RadioButton{AssignTo: &rwStyleCustom, Text: "Custom"},
+										},
+									},
+									Label{Text: "Custom prompt (used when Style = Custom):", ColumnSpan: 2},
+									TextEdit{AssignTo: &rwCustomEdit, Text: current.RewritePromptCustom, ColumnSpan: 2, MinSize: Size{Height: 90}},
+									CheckBox{AssignTo: &rwReasoning, Text: "Let the model \"think\" first (slower)", Checked: current.RewriteEnableReasoning, ColumnSpan: 2},
+									Label{Text: "(Restart LucidType to apply a hotkey change. The Professional / Concise / Confident prompts live in config.json; Custom is edited here. Other settings apply on Save.)", ColumnSpan: 2},
+								},
+							},
+							VSpacer{},
+						},
+					},
+					TabPage{
 						Title:  "General",
 						Layout: VBox{},
 						Children: []Widget{
@@ -485,6 +547,50 @@ func runSettingsDialog() error {
 							}
 							next.CleanerTimeoutMs = to
 
+							// --- Rewrite mode ---
+							var rwmods []string
+							if rwModCtrl.Checked() {
+								rwmods = append(rwmods, "Ctrl")
+							}
+							if rwModAlt.Checked() {
+								rwmods = append(rwmods, "Alt")
+							}
+							if rwModShift.Checked() {
+								rwmods = append(rwmods, "Shift")
+							}
+							if rwModWin.Checked() {
+								rwmods = append(rwmods, "Win")
+							}
+							if len(rwmods) == 0 {
+								walk.MsgBox(dlg, "No rewrite modifier", "Select at least one modifier for the rewrite hotkey.", walk.MsgBoxIconError)
+								return
+							}
+							next.RewriteHotkeyModifiers = rwmods
+							if rwKeyCombo.CurrentIndex() >= 0 {
+								next.RewriteHotkeyKey = AllowedKeys[rwKeyCombo.CurrentIndex()]
+							}
+							next.RewriteEndpoint = rwEndpointEdit.Text()
+							next.RewriteModel = rwModelEdit.Text()
+							next.RewriteAPIKey = rwApiKeyEdit.Text()
+							next.RewriteEnableReasoning = rwReasoning.Checked()
+							rwto, err := strconv.Atoi(rwTimeoutEdit.Text())
+							if err != nil || rwto < 1000 {
+								walk.MsgBox(dlg, "Invalid timeout", "Rewrite request timeout must be a number ≥ 1000 (milliseconds).", walk.MsgBoxIconError)
+								return
+							}
+							next.RewriteTimeoutMs = rwto
+							next.RewritePromptCustom = rwCustomEdit.Text()
+							switch {
+							case rwStyleConc.Checked():
+								next.RewriteStyle = "concise"
+							case rwStyleConf.Checked():
+								next.RewriteStyle = "confident"
+							case rwStyleCustom.Checked():
+								next.RewriteStyle = "custom"
+							default:
+								next.RewriteStyle = "professional"
+							}
+
 							// Persist + apply.
 							if err := next.Save(); err != nil {
 								walk.MsgBox(dlg, "Save failed", err.Error(), walk.MsgBoxIconError)
@@ -509,6 +615,19 @@ func runSettingsDialog() error {
 	// The dialog is fully built; interactive handlers (live volume apply) may
 	// now act.
 	dialogReady = true
+
+	// Seed the rewrite-style radio from config (RadioButton has no declarative
+	// Checked field, so we set it after the widgets exist).
+	switch current.RewriteStyle {
+	case "concise":
+		rwStyleConc.SetChecked(true)
+	case "confident":
+		rwStyleConf.SetChecked(true)
+	case "custom":
+		rwStyleCustom.SetChecked(true)
+	default:
+		rwStyleProf.SetChecked(true)
+	}
 
 	// Center on screen and run the modal loop. Run() returns once the dialog
 	// is dismissed (OK/Cancel/Esc/X), so this covers every close path.

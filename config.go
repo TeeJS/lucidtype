@@ -13,6 +13,7 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -127,6 +128,39 @@ type Config struct {
 	// CleanerTimeoutMs bounds a single cleanup request. On timeout the cleanup
 	// is abandoned and the selection is left untouched. Default 30000 (30s).
 	CleanerTimeoutMs int `json:"cleaner_timeout_ms"`
+
+	// --- Rewrite mode (the third push-to-talk feature) ---
+	//
+	// Rewrite mirrors cleanup's flow (select text → hotkey → replace in place)
+	// but applies one of several "style" prompts. It has its OWN endpoint /
+	// model / key / timeout / reasoning, independent of cleanup, so it can
+	// point at a different (e.g. larger, slower) model than the fast cleanup.
+
+	// RewriteHotkeyModifiers / RewriteHotkeyKey: the chord that triggers a
+	// rewrite. Default Ctrl+Alt+`. Restart to apply, like the other hotkeys.
+	RewriteHotkeyModifiers []string `json:"rewrite_hotkey_modifiers"`
+	RewriteHotkeyKey       string   `json:"rewrite_hotkey_key"`
+
+	// Rewrite's connection settings, independent of cleanup's. If RewriteAPIKey
+	// is empty, the cleanup APIKey is used as a fallback (so a shared endpoint
+	// needs its key entered only once) — see RewriteResolvedAPIKey.
+	RewriteEndpoint        string `json:"rewrite_endpoint"`
+	RewriteModel           string `json:"rewrite_model"`
+	RewriteAPIKey          string `json:"rewrite_api_key"`
+	RewriteEnableReasoning bool   `json:"rewrite_enable_reasoning"`
+	RewriteTimeoutMs       int    `json:"rewrite_timeout_ms"`
+
+	// RewriteStyle selects which prompt the rewrite hotkey applies:
+	// "professional", "concise", "confident", or "custom".
+	RewriteStyle string `json:"rewrite_style"`
+
+	// The style prompts. The three presets default from rewrite_prompts.json
+	// and are meant to be tweaked in config.json (or the Settings GUI); custom
+	// is user-supplied.
+	RewritePromptProfessional string `json:"rewrite_prompt_professional"`
+	RewritePromptConcise      string `json:"rewrite_prompt_concise"`
+	RewritePromptConfident    string `json:"rewrite_prompt_confident"`
+	RewritePromptCustom       string `json:"rewrite_prompt_custom"`
 }
 
 // configFilename is the name we look for next to the .exe and create on
@@ -144,11 +178,38 @@ const defaultCleanerSystemPrompt = "Fix the grammar, spelling, and punctuation i
 	"and repeated words, while keeping the original meaning and voice. " +
 	"Output only the corrected text, with no preamble, quotes, or explanation."
 
+// The three built-in rewrite-style prompts live in rewrite_prompts.json — a
+// plain data file, NOT Go source — so they can be edited as text. The file is
+// embedded only to provide the shipped defaults; each prompt is also a config
+// field (rewrite_prompt_*), and the place to actually tweak them is the user's
+// own config.json (seeded from these defaults, then editable by hand).
+//
+//go:embed rewrite_prompts.json
+var rewritePromptsJSON []byte
+
+type rewritePromptDefaults struct {
+	Professional string `json:"professional"`
+	Concise      string `json:"concise"`
+	Confident    string `json:"confident"`
+}
+
+// builtinRewritePrompts parses the embedded rewrite_prompts.json defaults. The
+// file is committed alongside the source, so a parse failure here is a build
+// mistake; we log it and return blanks rather than panicking.
+func builtinRewritePrompts() rewritePromptDefaults {
+	var p rewritePromptDefaults
+	if err := json.Unmarshal(rewritePromptsJSON, &p); err != nil {
+		log.Printf("config: failed to parse embedded rewrite_prompts.json: %v", err)
+	}
+	return p
+}
+
 // DefaultConfig returns a Config suitable for a brand-new install. It
 // intentionally leaves WhisperHost/Port blank so first-run users see an
 // obvious "needs configuring" state in the settings window rather than
 // having the app silently try to dial an inappropriate default.
 func DefaultConfig() Config {
+	rp := builtinRewritePrompts()
 	return Config{
 		WhisperHost:       "",
 		WhisperPort:       10300, // safe to default — same on every Wyoming install
@@ -172,6 +233,21 @@ func DefaultConfig() Config {
 		CleanerSystemPrompt:    defaultCleanerSystemPrompt,
 		CleanerEnableReasoning: false, // fast by default; see field doc
 		CleanerTimeoutMs:       30000,
+
+		// Rewrite mode defaults. Endpoint/model mirror cleanup so it works out
+		// of the box; point RewriteModel at a bigger model if you want.
+		RewriteHotkeyModifiers:    []string{"Ctrl", "Alt"},
+		RewriteHotkeyKey:          "Backtick",
+		RewriteEndpoint:           "https://lite.schmitzplex.com/v1",
+		RewriteModel:              "glm-4.7-flash",
+		RewriteAPIKey:             "", // blank → falls back to the cleanup APIKey
+		RewriteEnableReasoning:    false,
+		RewriteTimeoutMs:          30000,
+		RewriteStyle:              "professional",
+		RewritePromptProfessional: rp.Professional,
+		RewritePromptConcise:      rp.Concise,
+		RewritePromptConfident:    rp.Confident,
+		RewritePromptCustom:       "",
 	}
 }
 
@@ -278,6 +354,42 @@ func LoadConfig() (Config, string, bool) {
 		cfg.CleanerTimeoutMs = fromFile.CleanerTimeoutMs
 	}
 
+	// Rewrite-mode fields. Same merge philosophy.
+	if len(fromFile.RewriteHotkeyModifiers) > 0 {
+		cfg.RewriteHotkeyModifiers = fromFile.RewriteHotkeyModifiers
+	}
+	if fromFile.RewriteHotkeyKey != "" {
+		cfg.RewriteHotkeyKey = fromFile.RewriteHotkeyKey
+	}
+	if fromFile.RewriteEndpoint != "" {
+		cfg.RewriteEndpoint = fromFile.RewriteEndpoint
+	}
+	if fromFile.RewriteModel != "" {
+		cfg.RewriteModel = fromFile.RewriteModel
+	}
+	if fromFile.RewriteAPIKey != "" {
+		cfg.RewriteAPIKey = fromFile.RewriteAPIKey
+	}
+	cfg.RewriteEnableReasoning = fromFile.RewriteEnableReasoning
+	if fromFile.RewriteTimeoutMs > 0 {
+		cfg.RewriteTimeoutMs = fromFile.RewriteTimeoutMs
+	}
+	if fromFile.RewriteStyle != "" {
+		cfg.RewriteStyle = fromFile.RewriteStyle
+	}
+	if fromFile.RewritePromptProfessional != "" {
+		cfg.RewritePromptProfessional = fromFile.RewritePromptProfessional
+	}
+	if fromFile.RewritePromptConcise != "" {
+		cfg.RewritePromptConcise = fromFile.RewritePromptConcise
+	}
+	if fromFile.RewritePromptConfident != "" {
+		cfg.RewritePromptConfident = fromFile.RewritePromptConfident
+	}
+	if fromFile.RewritePromptCustom != "" {
+		cfg.RewritePromptCustom = fromFile.RewritePromptCustom
+	}
+
 	return cfg, path, true
 }
 
@@ -314,4 +426,34 @@ func (c Config) EndpointConfigured() bool {
 // than failing silently on the first hotkey press.
 func (c Config) CleanerConfigured() bool {
 	return c.CleanerEndpoint != "" && c.CleanerModel != ""
+}
+
+// RewriteConfigured reports whether rewrite mode has the minimum it needs.
+func (c Config) RewriteConfigured() bool {
+	return c.RewriteEndpoint != "" && c.RewriteModel != ""
+}
+
+// RewriteResolvedAPIKey returns the key rewrite should authenticate with: its
+// own RewriteAPIKey if set, otherwise the cleanup APIKey (so a shared endpoint
+// only needs the key entered once).
+func (c Config) RewriteResolvedAPIKey() string {
+	if c.RewriteAPIKey != "" {
+		return c.RewriteAPIKey
+	}
+	return c.APIKey
+}
+
+// RewriteSystemPrompt returns the prompt for the currently-selected rewrite
+// style. Unknown/empty styles fall back to "professional".
+func (c Config) RewriteSystemPrompt() string {
+	switch c.RewriteStyle {
+	case "concise":
+		return c.RewritePromptConcise
+	case "confident":
+		return c.RewritePromptConfident
+	case "custom":
+		return c.RewritePromptCustom
+	default: // "professional" or anything unrecognized
+		return c.RewritePromptProfessional
+	}
 }
