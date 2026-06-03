@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -63,6 +64,49 @@ func TestLLMCleaner_Success(t *testing.T) {
 		gotReq.Messages[0].Role != "system" || gotReq.Messages[0].Content != "fix grammar" ||
 		gotReq.Messages[1].Role != "user" || gotReq.Messages[1].Content != "helo wrld" {
 		t.Errorf("messages = %+v; want [system:'fix grammar', user:'helo wrld']", gotReq.Messages)
+	}
+}
+
+func TestLLMCleaner_DisableReasoning(t *testing.T) {
+	var rawBody string
+	var gotReq chatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		rawBody = string(b)
+		_ = json.Unmarshal(b, &gotReq)
+		io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}]}`)
+	}))
+	defer srv.Close()
+
+	c := NewLLMCleaner(LLMConfig{Endpoint: srv.URL + "/v1", Model: "m", DisableReasoning: true}, srv.Client())
+	if _, err := c.Clean(context.Background(), "x"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(rawBody, `"chat_template_kwargs"`) {
+		t.Errorf("expected chat_template_kwargs in body; got %s", rawBody)
+	}
+	v, ok := gotReq.ChatTemplateKwargs["enable_thinking"]
+	if !ok || v != false {
+		t.Errorf("chat_template_kwargs.enable_thinking = %v (present=%v); want false", v, ok)
+	}
+}
+
+func TestLLMCleaner_ReasoningOnByDefault(t *testing.T) {
+	var rawBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		rawBody = string(b)
+		io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}]}`)
+	}))
+	defer srv.Close()
+
+	// DisableReasoning defaults to false (zero value) — the flag must be absent.
+	c := NewLLMCleaner(LLMConfig{Endpoint: srv.URL + "/v1", Model: "m"}, srv.Client())
+	if _, err := c.Clean(context.Background(), "x"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if strings.Contains(rawBody, "chat_template_kwargs") {
+		t.Errorf("did not expect chat_template_kwargs when DisableReasoning is false; got %s", rawBody)
 	}
 }
 

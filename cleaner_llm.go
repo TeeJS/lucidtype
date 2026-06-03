@@ -37,6 +37,13 @@ type LLMConfig struct {
 	// Temperature controls randomness. Grammar fixing wants low/deterministic
 	// output, so callers should pass something small (e.g. 0.2).
 	Temperature float64
+	// DisableReasoning, when true, asks the model to skip its "thinking" pass
+	// by sending chat_template_kwargs.enable_thinking=false in the request.
+	// For grammar fixing the reasoning is pure latency — measured ~7.6s -> ~1.4s
+	// on glm-4.7-flash with it off (and ~530 -> ~19 completion tokens) — so the
+	// config wiring defaults this on. It's harmless on servers/models that don't
+	// recognize the flag: unknown chat_template_kwargs are ignored.
+	DisableReasoning bool
 }
 
 // LLMCleaner implements Cleaner against an OpenAI-compatible chat endpoint.
@@ -70,6 +77,11 @@ type chatRequest struct {
 	Messages    []chatMessage `json:"messages"`
 	Temperature float64       `json:"temperature"`
 	Stream      bool          `json:"stream"`
+	// ChatTemplateKwargs carries vLLM/SGLang chat-template options such as
+	// {"enable_thinking": false}. omitempty keeps it out of the JSON entirely
+	// when unused, so the request is byte-for-byte unchanged for servers that
+	// don't expect this extension.
+	ChatTemplateKwargs map[string]any `json:"chat_template_kwargs,omitempty"`
 }
 
 type chatResponse struct {
@@ -89,6 +101,9 @@ func (c *LLMCleaner) Clean(ctx context.Context, text string) (string, error) {
 		},
 		Temperature: c.cfg.Temperature,
 		Stream:      false, // we want the whole reply at once, not a token stream
+	}
+	if c.cfg.DisableReasoning {
+		reqBody.ChatTemplateKwargs = map[string]any{"enable_thinking": false}
 	}
 	buf, err := json.Marshal(reqBody)
 	if err != nil {
