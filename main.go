@@ -91,6 +91,13 @@ func main() {
 		cfg.CleanerEnableReasoning,
 		cfg.CleanerConfigured(),
 	)
+	log.Printf("rewrite: hotkey=%s endpoint=%s model=%s style=%s configured=%v",
+		HotkeyDisplay(cfg.RewriteHotkeyModifiers, cfg.RewriteHotkeyKey),
+		cfg.RewriteEndpoint,
+		cfg.RewriteModel,
+		cfg.RewriteStyle,
+		cfg.RewriteConfigured(),
+	)
 	systray.Run(onReady, onExit)
 }
 
@@ -156,9 +163,10 @@ func onReady() {
 	// the systray menu without blocking either side.
 	go registerHotkey()
 
-	// The cleanup hotkey (default Ctrl+Shift+`) runs on its own independent
-	// event loop, registered as a separate global hotkey from dictation's.
+	// The cleanup and rewrite hotkeys each run on their own independent event
+	// loops, registered as separate global hotkeys from dictation's.
 	go registerCleanupHotkey()
+	go registerRewriteHotkey()
 
 	// First-run UX: if config.json didn't exist at startup, the user
 	// almost certainly hasn't set the whisper endpoint yet. Pop the
@@ -348,6 +356,60 @@ func registerCleanupHotkey() {
 		// Drain the auto-repeat UP/DOWN pairs until a genuine release (an UP
 		// not followed by another DOWN within debounceWindow), so holding the
 		// chord doesn't fire cleanup repeatedly.
+	drain:
+		for {
+			<-hk.Keyup()
+			timer := time.NewTimer(debounceWindow)
+			select {
+			case <-hk.Keydown():
+				if !timer.Stop() {
+					<-timer.C
+				}
+			case <-timer.C:
+				break drain
+			}
+		}
+	}
+}
+
+// registerRewriteHotkey registers the rewrite chord (default Ctrl+Alt+`) on
+// its own independent event loop and runs a rewrite on each genuine press,
+// using whichever style is currently selected (config/Settings). Same tap +
+// auto-repeat-debounce behavior as the cleanup hotkey.
+func registerRewriteHotkey() {
+	const debounceWindow = 80 * time.Millisecond
+
+	cfg := currentConfig()
+	mods, err := ParseModifiers(cfg.RewriteHotkeyModifiers)
+	if err != nil {
+		log.Printf("rewrite hotkey register: %v", err)
+		return
+	}
+	if len(mods) == 0 {
+		log.Print("rewrite hotkey register: at least one modifier (Ctrl/Alt/Shift/Win) required; check config.json")
+		return
+	}
+	key, err := ParseKey(cfg.RewriteHotkeyKey)
+	if err != nil {
+		log.Printf("rewrite hotkey register: %v", err)
+		return
+	}
+	display := HotkeyDisplay(cfg.RewriteHotkeyModifiers, cfg.RewriteHotkeyKey)
+
+	hk := hotkey.New(mods, key)
+	if err := hk.Register(); err != nil {
+		log.Printf("rewrite hotkey register failed (%s): %v", display, err)
+		return
+	}
+	log.Printf("rewrite hotkey registered: %s", display)
+
+	for {
+		<-hk.Keydown()
+		log.Print("rewrite hotkey DOWN — running rewrite")
+		go runRewrite()
+
+		// Drain auto-repeat UP/DOWN pairs until a genuine release, so one press
+		// fires one rewrite.
 	drain:
 		for {
 			<-hk.Keyup()
