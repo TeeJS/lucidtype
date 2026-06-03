@@ -1,13 +1,16 @@
 # LucidType
 
-A Windows productivity tool with **two push-to-talk modes** sharing one tray app:
+A Windows productivity tool with **three push-to-talk modes** sharing one tray app:
 
-1. **Dictation** (inherited from FreeWhisper) — hold a hotkey, speak, release; mic audio goes to a self-hosted faster-whisper server (Wyoming protocol) and the transcript is pasted at the cursor.
-2. **Cleanup** (the new capability) — highlight text in any app, press a *second* hotkey; the selection is sent to a "cleaner" (a local LLM via litellm, behind a pluggable interface) and the cleaned-up text replaces the selection **in place**. A later phase adds a review window (original vs. editable proposed).
+1. **Dictation** (Ctrl+\`, inherited from FreeWhisper) — hold a hotkey, speak, release; mic audio goes to a self-hosted faster-whisper server (Wyoming protocol) and the transcript is pasted at the cursor.
+2. **Cleanup** (Ctrl+Shift+\`) — highlight text in any app, press the hotkey; the selection is sent to a "cleaner" (a local LLM via litellm, behind a pluggable interface) and the cleaned-up text replaces the selection **in place** (fixes grammar/spelling/punctuation, removes fillers, rejoins fragments).
+3. **Rewrite** (Ctrl+Alt+\`) — same copy→LLM→paste-over flow as cleanup, but *restyles* the selection: Professional / Concise / Confident / Custom. Has its own endpoint/model (independent of cleanup) so it can use a larger model.
+
+A later phase adds a **review/editing window** (original vs. editable proposed) before applying — the next task.
 
 LucidType is a fork/superset of **FreeWhisper** (`github.com/TeeJS/freewhisper`). The original FreeWhisper repo stays "just dictation"; LucidType keeps the dictation code and adds the cleanup mode. See `HANDOFF.md` for the origin story and `PROJECT.md` for the charter.
 
-> **Status note:** this repo was seeded from FreeWhisper's full code + history. Phase 0 (the `freewhisper` → `lucidtype` rebrand) is **done**: module path, binary name, log dir (`%LOCALAPPDATA%\lucidtype`), tray strings, and the Win32 manifest source are rebranded. (See HANDOFF.md for the origin story.)
+> **Status (2026-06-03):** Shipped to `main` — the rebrand, the charter sign-off, **cleanup mode**, and **rewrite mode**, plus a **dictation reliability fix** (serial transcription + silence-hallucination filter) that also went upstream to FreeWhisper (PR #8). All three modes are working and field-tested. **Next task: the review/editing window** (see PROJECT.md → "Editing window"). HANDOFF.md is archived — origin story only.
 
 ## Goals
 - One self-contained Windows `.exe`, no installer/runtime deps (inherited).
@@ -56,6 +59,15 @@ The work laptop runs **FortiEDR + likely clipboard DLP**. Lessons that apply *di
 - **Synthetic Ctrl+V/Ctrl+C must neutralize held chord modifiers** (the `sendCtrlV` atomic-batch fix) or you get Ctrl+Alt+V etc.
 - Debugging mindset: the `%LOCALAPPDATA%` log tells you *which stage* failed — read it before guessing.
 
+## Lessons learned (build sessions — read these)
+- **⚠️ NEVER run raw-socket scripts via PowerShell on this machine.** A `powershell -Command` one-liner that opened a TCP socket was flagged by Windows Defender as `Trojan:Win32/ClickFix` and blocked. Use ordinary tools (e.g. `curl`/`Invoke-RestMethod` to HTTP endpoints is fine; raw `System.Net.Sockets.TcpClient` from a `-Command` string is not). When you need info from a service, prefer normal CLI tools or ask T.J. to paste output.
+- **Dictation transcribes chunks SERIALLY, in order** (`startStreamingConsumer`). The original FreeWhisper design fired one parallel Wyoming connection *per chunk*; faster-whisper serves a single session per connection, so concurrent connections got crossed/dropped/timed out → dropped, duplicated, reordered text. One connection at a time, paste each as it lands. The whole `orderedPaster` reassembly layer is gone. (Fixed here and upstream.)
+- **Whisper hallucinates filler on near-silent chunks** ("Thanks for watching!", a lone "you", "Pfft"). `isLikelyHallucination` (in main.go) drops a chunk when its *entire* transcript is a known stock hallucination. It's a denylist — extend it as new ones appear in the log.
+- **Prompts live in DATA, never in Go code.** Cleanup's prompt + rewrite's custom prompt are config fields; the three rewrite presets live in `rewrite_prompts.json` (embedded only as shipped defaults) and in the user's `config.json`. The maintainer is firm: prompts must be editable without recompiling.
+- **litellm/GLM reasoning is wasted latency for these tasks.** `glm-4.7-flash` is a reasoning model; disable "thinking" by sending `chat_template_kwargs: {"enable_thinking": false}` in the request (~6s → ~1.4s). OpenAI-style `reasoning_effort`/`thinking` params are ignored by this server. Exposed as `cleaner_enable_reasoning` / `rewrite_enable_reasoning` (default off).
+- **Cleanup & rewrite share `runReplaceSelection`** (copy → `sendCtrlC` → wait for clipboard *sequence number* to change → read → `Cleaner.Clean` → paste-over with `sendCtrlV`). The sequence-number guard (`GetClipboardSequenceNumber`) prevents pasting stale clipboard text. Single-flighted across both modes; **every failure path bails WITHOUT pasting** so the selection is never lost.
+- **Working style (reinforced the hard way):** follow explicit instructions literally; don't over-engineer beyond what's asked. When T.J. repeats a concern with frustration, STOP, re-read, and do exactly what was said.
+
 ## Build
 ```powershell
 go build -ldflags="-H windowsgui -s -w" -o lucidtype.exe
@@ -69,5 +81,5 @@ rsrc -manifest lucidtype.exe.manifest -o manifest.syso
 ## Go toolchain
 Go 1.26.3 lives **entirely on D:** — `D:\Go` (GOROOT, auto-detected) + `D:\GoData` (GOPATH/GOCACHE). Restart shells to pick up the PATH. (Details in HANDOFF.md.)
 
-## First tasks
-See `HANDOFF.md`. **Phase 0 = rebrand** (go.mod module, README, binary name, log dir `%LOCALAPPDATA%\lucidtype`, tray strings). Then get `PROJECT.md` signed off. Then Phase 1 (cleanup end-to-end). Then Phase 2 (review window).
+## Current state & next task
+Dictation, cleanup, and rewrite all ship on `main` (LucidType PRs #1–#5; FreeWhisper #8). **Next task: the review/editing window** — see `PROJECT.md` → "Editing window (review before apply)" for the design and open decisions. `HANDOFF.md` is archived (origin story only).
