@@ -10,5 +10,14 @@
   "notify_color_change": false,
   "notify_beep": false,
   "restore_clipboard": false,
-  "silence_duration_ms": 400
+  "silence_duration_ms": 400,
+
+  "cleanup_hotkey_modifiers": ["Ctrl", "Shift"],
+  "cleanup_hotkey_key": "Backtick",
+  "cleaner_endpoint": "https://your-litellm-host/v1",
+  "cleaner_model": "glm-4.7-flash",
+  "api_key": "sk-REPLACE-ME",
+  "cleaner_system_prompt": "Fix the grammar, spelling, and punctuation in the user's text. Preserve the author's original wording, tone, and voice as much as possible. Remove any filler words like: Uh, er, ah, mm, mmm, like (when used unnecessarily). Combine fragmented or run-on sentences into clear, complete ones, and remove false starts and repeated words, while keeping the original meaning and voice. Output only the corrected text, with no preamble, quotes, or explanation.",
+  "cleaner_enable_reasoning": false,
+  "cleaner_timeout_ms": 30000
 }

@@ -6,6 +6,11 @@
 // lets us describe the layout as nested structs rather than imperative
 // CreateWindowEx + dialog procedure boilerplate.
 //
+// Layout: settings are split across a TabWidget (Dictation / Audio / Cleanup /
+// General) so no single page is taller than the screen, and the Save/Cancel
+// row lives BELOW the tabs — always visible regardless of which tab (or how
+// tall a tab's content) is showing.
+//
 // Threading: walk's message loop and systray's message loop don't play
 // nicely on the same OS thread. We solve it by spawning each settings
 // dialog on its own goroutine with runtime.LockOSThread — walk's
@@ -73,6 +78,11 @@ func runSettingsDialog() error {
 	var volSlider *walk.Slider
 	var levelBar *walk.ProgressBar
 	var okBtn, cancelBtn *walk.PushButton
+	// Cleanup-mode widgets.
+	var endpointEdit, modelEdit, apiKeyEdit, timeoutEdit *walk.LineEdit
+	var cleanupKeyCombo *walk.ComboBox
+	var cleanupModCtrl, cleanupModAlt, cleanupModShift, cleanupModWin, enableReasoning *walk.CheckBox
+	var promptEdit *walk.TextEdit
 	_ = hotkeyKeyCombo // silence linter — placeholder if we ever swap LineEdit for ComboBox
 
 	// Snapshot the current config so the form starts populated correctly.
@@ -80,6 +90,10 @@ func runSettingsDialog() error {
 	hasMod := map[string]bool{}
 	for _, m := range current.HotkeyModifiers {
 		hasMod[m] = true
+	}
+	cleanupHasMod := map[string]bool{}
+	for _, m := range current.CleanupHotkeyModifiers {
+		cleanupHasMod[m] = true
 	}
 
 	// Enumerate microphones for the device picker. "System Default" (empty ID)
@@ -183,128 +197,194 @@ func runSettingsDialog() error {
 	err := (Dialog{
 		AssignTo:      &dlg,
 		Title:         "LucidType Settings",
-		MinSize:       Size{Width: 380, Height: 540},
+		MinSize:       Size{Width: 460, Height: 520},
 		Layout:        VBox{},
 		DefaultButton: &okBtn,
 		CancelButton:  &cancelBtn,
 		Children: []Widget{
-			GroupBox{
-				Title:  "Whisper Server",
-				Layout: Grid{Columns: 2},
-				Children: []Widget{
-					Label{Text: "Host (IP or DNS):"},
-					LineEdit{AssignTo: &serverEdit, Text: current.WhisperHost},
-					Label{Text: "Port:"},
-					LineEdit{AssignTo: &portEdit, Text: strconv.Itoa(current.WhisperPort)},
-					Label{Text: "Language:"},
-					LineEdit{AssignTo: &languageEdit, Text: current.Language},
-				},
-			},
-			GroupBox{
-				Title:  "Microphone",
-				Layout: VBox{},
-				Children: []Widget{
-					Label{Text: "Capture device:"},
-					ComboBox{
-						AssignTo:     &micCombo,
-						Model:        micNames,
-						CurrentIndex:  micIndex,
-						OnCurrentIndexChanged: func() {
-							// Re-point the live meter at the newly selected
-							// device so you can compare mics on the fly.
-							if meterRunning {
-								stopMeter()
-								startMeter()
-							}
-						},
-					},
-					Label{Text: "(\"System Default\" follows your Windows default mic. Applies on your next dictation.)"},
-					CheckBox{AssignTo: &manageVolume, Text: "Set input level on each recording", Checked: current.MicVolumeManage},
-					Slider{
-						AssignTo: &volSlider,
-						MinValue: 0,
-						MaxValue: 100,
-						Value:    volValue,
-						OnValueChanged: func() {
-							// Apply the level live (Tracking is off, so this
-							// fires on thumb release) so the meter reflects it as
-							// you tune, and the slider acts as a real mic-level
-							// control — not just a value saved on OK. Guarded so
-							// the initial Value set during construction is inert.
-							if !dialogReady {
-								return
-							}
-							id := ""
-							if i := micCombo.CurrentIndex(); i >= 0 && i < len(micIDs) {
-								id = micIDs[i]
-							}
-							if verr := applyCaptureVolume(id, volSlider.Value()); verr != nil {
-								log.Printf("settings: live mic level apply failed: %v", verr)
-							}
-						},
-					},
-					Label{Text: "(System-wide: changes the Windows mic level for every app, not just LucidType.)"},
-					CheckBox{
-						AssignTo: &showMeter,
-						Text:     "Test microphone (show live input level)",
-						OnClicked: func() {
-							if showMeter.Checked() {
-								startMeter()
-							} else {
-								stopMeter()
-							}
-						},
-					},
-					ProgressBar{AssignTo: &levelBar, MinValue: 0, MaxValue: 100, Value: 0},
-					Label{Text: "(Speak and watch the bar. Flat bar = the mic isn't hearing you; raise the level or pick another device.)"},
-				},
-			},
-			GroupBox{
-				Title:  "Hotkey",
-				Layout: VBox{},
-				Children: []Widget{
-					Label{Text: "Modifiers (at least one required):"},
-					Composite{
-						Layout: HBox{},
+			TabWidget{
+				Pages: []TabPage{
+					TabPage{
+						Title:  "Dictation",
+						Layout: VBox{},
 						Children: []Widget{
-							CheckBox{AssignTo: &modCtrl, Text: "Ctrl", Checked: hasMod["Ctrl"]},
-							CheckBox{AssignTo: &modAlt, Text: "Alt", Checked: hasMod["Alt"]},
-							CheckBox{AssignTo: &modShift, Text: "Shift", Checked: hasMod["Shift"]},
-							CheckBox{AssignTo: &modWin, Text: "Win", Checked: hasMod["Win"]},
+							GroupBox{
+								Title:  "Whisper Server",
+								Layout: Grid{Columns: 2},
+								Children: []Widget{
+									Label{Text: "Host (IP or DNS):"},
+									LineEdit{AssignTo: &serverEdit, Text: current.WhisperHost},
+									Label{Text: "Port:"},
+									LineEdit{AssignTo: &portEdit, Text: strconv.Itoa(current.WhisperPort)},
+									Label{Text: "Language:"},
+									LineEdit{AssignTo: &languageEdit, Text: current.Language},
+								},
+							},
+							GroupBox{
+								Title:  "Hotkey",
+								Layout: VBox{},
+								Children: []Widget{
+									Label{Text: "Modifiers (at least one required):"},
+									Composite{
+										Layout: HBox{},
+										Children: []Widget{
+											CheckBox{AssignTo: &modCtrl, Text: "Ctrl", Checked: hasMod["Ctrl"]},
+											CheckBox{AssignTo: &modAlt, Text: "Alt", Checked: hasMod["Alt"]},
+											CheckBox{AssignTo: &modShift, Text: "Shift", Checked: hasMod["Shift"]},
+											CheckBox{AssignTo: &modWin, Text: "Win", Checked: hasMod["Win"]},
+										},
+									},
+									Label{Text: "Key:"},
+									ComboBox{
+										AssignTo:     &keyCombo,
+										Model:        AllowedKeys,
+										CurrentIndex: indexOf(AllowedKeys, current.HotkeyKey),
+									},
+									Label{Text: "(Restart LucidType to apply hotkey changes.)"},
+								},
+							},
+							GroupBox{
+								Title:  "Streaming",
+								Layout: Grid{Columns: 2},
+								Children: []Widget{
+									Label{Text: "Silence duration (ms):"},
+									LineEdit{AssignTo: &silenceEdit, Text: strconv.Itoa(current.SilenceDurationMs)},
+									Label{Text: "(How long you must pause for a chunk to be sent. Shorter = more responsive, less accurate. ~400ms is a good starting point.)", ColumnSpan: 2},
+								},
+							},
+							VSpacer{},
 						},
 					},
-					Label{Text: "Key:"},
-					ComboBox{
-						AssignTo:     &keyCombo,
-						Model:        AllowedKeys,
-						CurrentIndex: indexOf(AllowedKeys, current.HotkeyKey),
+					TabPage{
+						Title:  "Audio",
+						Layout: VBox{},
+						Children: []Widget{
+							GroupBox{
+								Title:  "Microphone",
+								Layout: VBox{},
+								Children: []Widget{
+									Label{Text: "Capture device:"},
+									ComboBox{
+										AssignTo:     &micCombo,
+										Model:        micNames,
+										CurrentIndex: micIndex,
+										OnCurrentIndexChanged: func() {
+											// Re-point the live meter at the newly selected
+											// device so you can compare mics on the fly.
+											if meterRunning {
+												stopMeter()
+												startMeter()
+											}
+										},
+									},
+									Label{Text: "(\"System Default\" follows your Windows default mic. Applies on your next dictation.)"},
+									CheckBox{AssignTo: &manageVolume, Text: "Set input level on each recording", Checked: current.MicVolumeManage},
+									Slider{
+										AssignTo: &volSlider,
+										MinValue: 0,
+										MaxValue: 100,
+										Value:    volValue,
+										OnValueChanged: func() {
+											// Apply the level live (Tracking is off, so this
+											// fires on thumb release) so the meter reflects it as
+											// you tune, and the slider acts as a real mic-level
+											// control — not just a value saved on OK. Guarded so
+											// the initial Value set during construction is inert.
+											if !dialogReady {
+												return
+											}
+											id := ""
+											if i := micCombo.CurrentIndex(); i >= 0 && i < len(micIDs) {
+												id = micIDs[i]
+											}
+											if verr := applyCaptureVolume(id, volSlider.Value()); verr != nil {
+												log.Printf("settings: live mic level apply failed: %v", verr)
+											}
+										},
+									},
+									Label{Text: "(System-wide: changes the Windows mic level for every app, not just LucidType.)"},
+									CheckBox{
+										AssignTo: &showMeter,
+										Text:     "Test microphone (show live input level)",
+										OnClicked: func() {
+											if showMeter.Checked() {
+												startMeter()
+											} else {
+												stopMeter()
+											}
+										},
+									},
+									ProgressBar{AssignTo: &levelBar, MinValue: 0, MaxValue: 100, Value: 0},
+									Label{Text: "(Speak and watch the bar. Flat bar = the mic isn't hearing you; raise the level or pick another device.)"},
+								},
+							},
+							VSpacer{},
+						},
 					},
-					Label{Text: "(Restart LucidType to apply hotkey changes.)"},
-				},
-			},
-			GroupBox{
-				Title:  "Streaming",
-				Layout: Grid{Columns: 2},
-				Children: []Widget{
-					Label{Text: "Silence duration (ms):"},
-					LineEdit{AssignTo: &silenceEdit, Text: strconv.Itoa(current.SilenceDurationMs)},
-					Label{Text: "(How long you must pause for a chunk to be sent. Shorter = more responsive, less accurate. ~400ms is a good starting point.)", ColumnSpan: 2},
-				},
-			},
-			GroupBox{
-				Title:  "Notifications",
-				Layout: VBox{},
-				Children: []Widget{
-					CheckBox{AssignTo: &notifyColor, Text: "Change tray-icon color while recording", Checked: current.NotifyColorChange},
-					CheckBox{AssignTo: &notifyBeep, Text: "Beep on record start/stop", Checked: current.NotifyBeep},
-				},
-			},
-			GroupBox{
-				Title:  "Pasting",
-				Layout: VBox{},
-				Children: []Widget{
-					CheckBox{AssignTo: &restoreClipboard, Text: "Restore previous clipboard after pasting", Checked: current.RestoreClipboard},
-					Label{Text: "(Leave OFF for reliable pasting. When ON, restoring your old clipboard can race the paste on some PCs and cause the wrong text to land.)"},
+					TabPage{
+						Title:  "Cleanup",
+						Layout: VBox{},
+						Children: []Widget{
+							GroupBox{
+								Title:  "Cleanup (fix selected text)",
+								Layout: Grid{Columns: 2},
+								Children: []Widget{
+									Label{Text: "Hotkey modifiers:"},
+									Composite{
+										Layout: HBox{MarginsZero: true},
+										Children: []Widget{
+											CheckBox{AssignTo: &cleanupModCtrl, Text: "Ctrl", Checked: cleanupHasMod["Ctrl"]},
+											CheckBox{AssignTo: &cleanupModAlt, Text: "Alt", Checked: cleanupHasMod["Alt"]},
+											CheckBox{AssignTo: &cleanupModShift, Text: "Shift", Checked: cleanupHasMod["Shift"]},
+											CheckBox{AssignTo: &cleanupModWin, Text: "Win", Checked: cleanupHasMod["Win"]},
+										},
+									},
+									Label{Text: "Hotkey key:"},
+									ComboBox{
+										AssignTo:     &cleanupKeyCombo,
+										Model:        AllowedKeys,
+										CurrentIndex: indexOf(AllowedKeys, current.CleanupHotkeyKey),
+									},
+									Label{Text: "Endpoint (OpenAI base, incl. /v1):"},
+									LineEdit{AssignTo: &endpointEdit, Text: current.CleanerEndpoint},
+									Label{Text: "Model:"},
+									LineEdit{AssignTo: &modelEdit, Text: current.CleanerModel},
+									Label{Text: "API key:"},
+									LineEdit{AssignTo: &apiKeyEdit, Text: current.APIKey, PasswordMode: true},
+									Label{Text: "Request timeout (ms):"},
+									LineEdit{AssignTo: &timeoutEdit, Text: strconv.Itoa(current.CleanerTimeoutMs)},
+									Label{Text: "System prompt:", ColumnSpan: 2},
+									TextEdit{AssignTo: &promptEdit, Text: current.CleanerSystemPrompt, ColumnSpan: 2, MinSize: Size{Height: 90}},
+									CheckBox{AssignTo: &enableReasoning, Text: "Let the model \"think\" first (slower; usually unnecessary for grammar)", Checked: current.CleanerEnableReasoning, ColumnSpan: 2},
+									Label{Text: "(Restart LucidType to apply a hotkey change. Endpoint / model / prompt apply immediately on Save.)", ColumnSpan: 2},
+								},
+							},
+							VSpacer{},
+						},
+					},
+					TabPage{
+						Title:  "General",
+						Layout: VBox{},
+						Children: []Widget{
+							GroupBox{
+								Title:  "Notifications",
+								Layout: VBox{},
+								Children: []Widget{
+									CheckBox{AssignTo: &notifyColor, Text: "Change tray-icon color while recording", Checked: current.NotifyColorChange},
+									CheckBox{AssignTo: &notifyBeep, Text: "Beep on record start/stop", Checked: current.NotifyBeep},
+								},
+							},
+							GroupBox{
+								Title:  "Pasting",
+								Layout: VBox{},
+								Children: []Widget{
+									CheckBox{AssignTo: &restoreClipboard, Text: "Restore previous clipboard after pasting", Checked: current.RestoreClipboard},
+									Label{Text: "(Leave OFF for reliable pasting. When ON, restoring your old clipboard can race the paste on some PCs and cause the wrong text to land.)"},
+								},
+							},
+							VSpacer{},
+						},
+					},
 				},
 			},
 			Composite{
@@ -370,6 +450,41 @@ func runSettingsDialog() error {
 								return
 							}
 							next.SilenceDurationMs = sil
+
+							// --- Cleanup mode ---
+							var cmods []string
+							if cleanupModCtrl.Checked() {
+								cmods = append(cmods, "Ctrl")
+							}
+							if cleanupModAlt.Checked() {
+								cmods = append(cmods, "Alt")
+							}
+							if cleanupModShift.Checked() {
+								cmods = append(cmods, "Shift")
+							}
+							if cleanupModWin.Checked() {
+								cmods = append(cmods, "Win")
+							}
+							if len(cmods) == 0 {
+								walk.MsgBox(dlg, "No cleanup modifier", "Select at least one modifier for the cleanup hotkey.", walk.MsgBoxIconError)
+								return
+							}
+							next.CleanupHotkeyModifiers = cmods
+							if cleanupKeyCombo.CurrentIndex() >= 0 {
+								next.CleanupHotkeyKey = AllowedKeys[cleanupKeyCombo.CurrentIndex()]
+							}
+							next.CleanerEndpoint = endpointEdit.Text()
+							next.CleanerModel = modelEdit.Text()
+							next.APIKey = apiKeyEdit.Text()
+							next.CleanerSystemPrompt = promptEdit.Text()
+							next.CleanerEnableReasoning = enableReasoning.Checked()
+							to, err := strconv.Atoi(timeoutEdit.Text())
+							if err != nil || to < 1000 {
+								walk.MsgBox(dlg, "Invalid timeout", "Cleanup request timeout must be a number ≥ 1000 (milliseconds).", walk.MsgBoxIconError)
+								return
+							}
+							next.CleanerTimeoutMs = to
+
 							// Persist + apply.
 							if err := next.Save(); err != nil {
 								walk.MsgBox(dlg, "Save failed", err.Error(), walk.MsgBoxIconError)
