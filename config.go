@@ -446,7 +446,14 @@ func (c Config) RewriteResolvedAPIKey() string {
 // RewriteSystemPrompt returns the prompt for the currently-selected rewrite
 // style. Unknown/empty styles fall back to "professional".
 func (c Config) RewriteSystemPrompt() string {
-	switch c.RewriteStyle {
+	return c.RewritePromptForStyle(c.RewriteStyle)
+}
+
+// RewritePromptForStyle returns the prompt for a specific style name
+// ("professional"/"concise"/"confident"/"custom"). Unknown/empty → professional.
+// The review window uses this to transform with any style on demand.
+func (c Config) RewritePromptForStyle(style string) string {
+	switch style {
 	case "concise":
 		return c.RewritePromptConcise
 	case "confident":

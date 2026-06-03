@@ -58,6 +58,8 @@ var (
 	procSendInput              = user32.NewProc("SendInput")
 	procGetAsyncKeyState       = user32.NewProc("GetAsyncKeyState")
 	procGetClipboardSeqNum     = user32.NewProc("GetClipboardSequenceNumber")
+	procGetForegroundWindow    = user32.NewProc("GetForegroundWindow")
+	procSetForegroundWindow    = user32.NewProc("SetForegroundWindow")
 
 	procGlobalAlloc  = kernel32.NewProc("GlobalAlloc")
 	procGlobalLock   = kernel32.NewProc("GlobalLock")
@@ -278,6 +280,28 @@ func emptyClipboard() error {
 func getClipboardSequenceNumber() uint32 {
 	r, _, _ := procGetClipboardSeqNum.Call()
 	return uint32(r)
+}
+
+// getForegroundWindow returns the handle (HWND) of the window that currently
+// has the foreground / keyboard focus. The cleanup/rewrite flow captures this
+// BEFORE showing the review window, so it can hand focus back to the source
+// app on Apply (the review window steals focus while it's open).
+func getForegroundWindow() uintptr {
+	hwnd, _, _ := procGetForegroundWindow.Call()
+	return hwnd
+}
+
+// setForegroundWindow brings hwnd back to the foreground (and gives it keyboard
+// focus). Returns true on success. We call this after the review window closes
+// so the subsequent Ctrl+V lands in the original app. Windows' foreground-lock
+// rules allow it here because our own process owned the foreground (the review
+// window) right up until it closed.
+func setForegroundWindow(hwnd uintptr) bool {
+	if hwnd == 0 {
+		return false
+	}
+	r, _, _ := procSetForegroundWindow.Call(hwnd)
+	return r != 0
 }
 
 // openClipboard retries OpenClipboard a handful of times. Win32's clipboard
