@@ -24,10 +24,11 @@ import (
 // msftedit is the DLL that registers the RICHEDIT50W window class.
 var msftedit = windows.NewLazySystemDLL("msftedit.dll")
 
-// colorDarkRed is a Win32 COLORREF, which is laid out 0x00BBGGRR (blue in the
-// high byte, red in the low — the reverse of HTML's #RRGGBB). This is
-// RGB(139, 0, 0), CSS "darkred".
-const colorDarkRed = 0x0000008B
+// colorChangedRed is a Win32 COLORREF, which is laid out 0x00BBGGRR (blue in
+// the high byte, red in the low — the reverse of HTML's #RRGGBB). This is
+// RGB(220, 0, 0) — brighter than CSS "darkred" (139,0,0), which field-testing
+// showed was too close to plain black text to spot at a glance.
+const colorChangedRed = 0x000000DC
 
 // richTextBox is a read-only RichEdit hosted as a walk widget.
 type richTextBox struct {
@@ -81,13 +82,18 @@ func (rtb *richTextBox) SetSegments(segs []diffSegment) {
 		// Caret to the very end (a huge start collapses the selection there).
 		rtb.SendMessage(win.EM_SETSEL, 0x7fffffff, 0x7fffffff)
 
+		// The insertion-point format CARRIES OVER from the previous insert,
+		// so both branches must set every attribute the other one touches —
+		// the mask says "we are deciding color and boldness", and the effects
+		// then turn each on or off explicitly.
 		var cf win.CHARFORMAT
 		cf.CbSize = uint32(unsafe.Sizeof(cf))
-		cf.DwMask = win.CFM_COLOR
+		cf.DwMask = win.CFM_COLOR | win.CFM_BOLD
 		if seg.changed {
-			cf.CrTextColor = colorDarkRed
+			cf.CrTextColor = colorChangedRed
+			cf.DwEffects = win.CFE_BOLD // red + bold: color alone was too subtle
 		} else {
-			cf.DwEffects = win.CFE_AUTOCOLOR // = "use the default window text color"
+			cf.DwEffects = win.CFE_AUTOCOLOR // default window text color, not bold
 		}
 		rtb.SendMessage(win.EM_SETCHARFORMAT, win.SCF_SELECTION, uintptr(unsafe.Pointer(&cf)))
 

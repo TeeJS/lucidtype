@@ -182,7 +182,7 @@ func showReviewWindow(original, startOption string, transform func(option, text 
 					Layout:   HBox{MarginsZero: true},
 					Children: append(radioWidgets, HSpacer{}, Label{AssignTo: &statusLabel, Text: ""}),
 				},
-				Label{Text: "Original (read-only — dark red = changed by the proposal):"},
+				Label{Text: "Original (read-only — bold red = changed by the proposal):"},
 				// Placeholder host for the original box. The RichEdit that
 				// shows the colored diff isn't a declarative widget (walk
 				// doesn't wrap RichEdit), so we create it programmatically
