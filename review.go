@@ -67,9 +67,17 @@ func showReviewWindow(original, startOption string, transform func(option, text 
 		defer close(done)
 
 		var dlg *walk.Dialog
+		var origHost *walk.Composite
 		var proposedEdit *walk.TextEdit
 		var applyBtn, refineBtn, cancelBtn *walk.PushButton
 		var statusLabel *walk.Label
+
+		// setOriginal renders the original text (split into diff segments)
+		// into the original box. Assigned after the dialog is created: a
+		// RichEdit renders the changed words dark red; if RichEdit creation
+		// fails we fall back to a plain read-only TextEdit (no colors, but
+		// the review gate still works).
+		var setOriginal func([]diffSegment)
 
 		customEnabled := strings.TrimSpace(currentConfig().RewritePromptCustom) != ""
 		if startOption == "custom" && !customEnabled {
@@ -108,6 +116,13 @@ func showReviewWindow(original, startOption string, transform func(option, text 
 						// leave the previous proposed text in place
 					} else {
 						proposedEdit.SetText(toCRLF(out))
+						// Recolor the original: words this proposal changes
+						// or removes turn dark red. Always diffed against the
+						// ORIGINAL (that's what the paste will replace), even
+						// when the transform input was Refine's edited text.
+						if setOriginal != nil {
+							setOriginal(diffOriginal(original, out))
+						}
 						statusLabel.SetText("Ready")
 						// Put focus in the proposed box so Ctrl+Enter applies
 						// without first clicking in. The modal dialog's message
@@ -167,8 +182,12 @@ func showReviewWindow(original, startOption string, transform func(option, text 
 					Layout:   HBox{MarginsZero: true},
 					Children: append(radioWidgets, HSpacer{}, Label{AssignTo: &statusLabel, Text: ""}),
 				},
-				Label{Text: "Original (read-only):"},
-				TextEdit{Text: toCRLF(original), ReadOnly: true, VScroll: true, MinSize: Size{Height: 120}, OnKeyDown: onKey},
+				Label{Text: "Original (read-only — bold red = changed by the proposal):"},
+				// Placeholder host for the original box. The RichEdit that
+				// shows the colored diff isn't a declarative widget (walk
+				// doesn't wrap RichEdit), so we create it programmatically
+				// into this composite right after the dialog is built.
+				Composite{AssignTo: &origHost, Layout: VBox{MarginsZero: true}, MinSize: Size{Height: 120}},
 				Label{Text: "Proposed (editable — changes when you pick a selector above):"},
 				TextEdit{AssignTo: &proposedEdit, VScroll: true, MinSize: Size{Height: 160}, OnKeyDown: onKey},
 				Composite{
@@ -185,6 +204,33 @@ func showReviewWindow(original, startOption string, transform func(option, text 
 		if err != nil {
 			log.Printf("review: dialog create failed: %v", err)
 			return
+		}
+
+		// Fill the placeholder with the original box: a RichEdit when
+		// available (colored diff), else a plain TextEdit (plain text). Both
+		// get the Ctrl+Enter handler via walk's KeyDown event.
+		if rtb, rtbErr := newRichTextBox(origHost); rtbErr == nil {
+			rtb.SetFont(dlg.Font()) // RichEdit defaults to an old serif font
+			rtb.KeyDown().Attach(onKey)
+			setOriginal = rtb.SetSegments
+		} else {
+			log.Printf("review: RichEdit unavailable (%v); showing original without diff colors", rtbErr)
+			if te, teErr := walk.NewTextEdit(origHost); teErr == nil {
+				te.SetReadOnly(true)
+				te.KeyDown().Attach(onKey)
+				setOriginal = func(segs []diffSegment) {
+					var b strings.Builder
+					for _, s := range segs {
+						b.WriteString(s.text)
+					}
+					te.SetText(toCRLF(b.String()))
+				}
+			}
+		}
+		if setOriginal != nil {
+			// Show the original plain immediately; colors arrive with the
+			// first transform result.
+			setOriginal([]diffSegment{{text: original}})
 		}
 
 		// Pre-check the starting selector (programmatic SetChecked does NOT fire
