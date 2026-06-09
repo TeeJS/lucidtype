@@ -24,6 +24,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
 )
 
 // cleanupTemperature is fixed (not a config knob): grammar/style fixing wants
@@ -135,6 +136,13 @@ func runReviewFlow(startOption string) {
 		log.Printf("review(%s): empty result; nothing pasted", startOption)
 		return
 	}
+	// Re-attach the whitespace the original selection started/ended with. The
+	// LLM (and the TrimSpace just above) strip newlines from the edges of the
+	// cleaned text, but the selection may have included them — e.g. a paragraph
+	// grabbed together with the blank line after it. Pasting without that
+	// trailing newline collapses the spacing below the replaced block.
+	leading, trailing := edgeWhitespace(original)
+	edited = leading + edited + trailing
 
 	// (3) Return focus to the source window, then paste over the selection.
 	setForegroundWindow(srcHWND)
@@ -150,6 +158,21 @@ func runReviewFlow(startOption string) {
 		return
 	}
 	log.Printf("review(%s): applied %d chars", startOption, len(edited))
+}
+
+// edgeWhitespace returns the exact leading and trailing whitespace of s, so
+// the cleaned text can be pasted back with the same spacing the selection had.
+// (Whitespace here means anything unicode.IsSpace matches — the same set
+// strings.TrimSpace removes — so the two operations line up exactly.)
+func edgeWhitespace(s string) (leading, trailing string) {
+	// Everything TrimLeftFunc removed from the front IS the leading whitespace.
+	afterLead := strings.TrimLeftFunc(s, unicode.IsSpace)
+	leading = s[:len(s)-len(afterLead)]
+	// Same idea from the right, applied to the remainder so an all-whitespace
+	// input isn't counted twice (it becomes all-leading, empty-trailing).
+	core := strings.TrimRightFunc(afterLead, unicode.IsSpace)
+	trailing = afterLead[len(core):]
+	return leading, trailing
 }
 
 // waitClipboardChanged polls the clipboard sequence number until it differs
