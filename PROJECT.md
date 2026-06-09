@@ -3,6 +3,8 @@
 Per the working agreement, agree this before building. **Signed off by T.J. — 2026-06-02.** All five open decisions are resolved (see bottom).
 
 > **Shipped (2026-06-03):** cleanup mode (Ctrl+Shift+\`), rewrite mode (Ctrl+Alt+\` — styles Professional/Concise/Confident/Custom, own model), the **review/editing window** (gates every cleanup/rewrite; live style selector + Refine), and a dictation reliability fix (serial transcription + silence-hallucination filter, also upstreamed to FreeWhisper). All on `main`. **No open feature task.**
+>
+> **Shipped (2026-06-09, PRs #10–#11, field-tested):** the Apply paste **preserves the selection's leading/trailing whitespace** (the trailing-newline-eaten bug), and the review window's original pane shows a **word-level diff** — words the proposal changes/removes render bold red. See the editing-window section below for the diff's known blind spot.
 
 ## 1. The one thing this must do
 Let me **select text in ANY Windows app, press a hotkey, and get a cleaned-up version back in place** — without leaving the app I'm in. (Plus: keep FreeWhisper's dictation working unchanged.)
@@ -48,3 +50,6 @@ Let me **select text in ANY Windows app, press a hotkey, and get a cleaned-up ve
 **Lessons banked** (see `CLAUDE.md` → "Lessons learned"): foreground a background-process window via a z-order toggle (`bringToFront`) + `AttachThreadInput` rather than `SetForegroundWindow`; normalize `\n`→`\r\n` for walk EDIT controls (`toCRLF`); the modal loop swallows Enter for non-edit controls, so park focus in the edit box for Ctrl+Enter.
 
 **Known limitation:** apps that clear the selection on focus loss get insert-at-cursor instead of replace on Apply (a clipboard-paste limitation; Notepad/Word/Outlook replace correctly).
+
+### Diff coloring (added 2026-06-09, PR #11)
+The original pane highlights every word the current proposal changes or removes in **bold red** (word-level LCS, `diff.go`; rendered by a hosted RichEdit, `richtext.go`; recolored on every selector switch / Refine). **Known blind spot (by design):** pure *additions* have no original word to color, so an additive rewrite (common with Custom prompts) shows no red — T.J. reviewed this and chose to keep it. The pre-scoped fix is **"Option B"**: render additions (dark green + bold) in the *Proposed* pane, recoloring only when a result lands since that box is editable. Build it when T.J. asks — the design discussion is already settled.
