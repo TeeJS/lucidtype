@@ -1,28 +1,25 @@
-// dictwindow.go: the "Dictate in LucidType" scratchpad window.
+// dictwindow.go: the "Dictate in LucidType" capture window.
 //
-// When the Settings → Dictation option "Dictate in LucidType" is on, the
-// streaming dictation consumer (main.go) routes each transcript fragment to
-// THIS window instead of pasting it into the active app. The window is a
-// persistent scratchpad: it opens on the first fragment, stays open across
-// multiple hotkey presses (text accumulates), and is editable so you can fix
-// things by hand. Closing it (X) just closes it — the next dictation reopens
-// a fresh one.
+// When Settings → Dictation → "Dictate in LucidType" is on, pressing the
+// dictation hotkey opens THIS window and starts a continuous listening
+// session (not push-to-talk): transcripts stream in as you speak, the box is
+// editable, and the session ends when you click "Done Dictating", close the
+// window, or press the hotkey again. On finish, the flow in main.go hands the
+// captured text to the review window (review.go) to clean up before output.
 //
-// Phase 1 (this file) = capture + display + Copy/Clear. Phase 2 will add
-// "auto-clean as it goes" (run completed sentences through the cleaner). The
-// end goal is why the text lives in our own window rather than the target app:
-// cleaning means rewriting text in place, which is safe to do here and fragile
-// to do in someone else's app.
+// Why a continuous session + a cleanup pass: it sidesteps the silence-duration
+// problem entirely. It no longer matters where the VAD cuts a chunk — every
+// fragment flows into one buffer, and the review/cleanup step re-punctuates the
+// whole thing into proper sentences.
 //
-// Threading mirrors settings.go/review.go: walk windows must be created and
+// Threading mirrors settings.go/review.go: a walk window must be created and
 // pumped on one OS-locked thread, so the window runs on its own goroutine with
-// runtime.LockOSThread. The dictation consumer runs on a different goroutine
-// and feeds text in via mw.Synchronize (the same cross-thread hand-off the
-// settings mic meter uses).
+// runtime.LockOSThread. The transcription consumer (a different goroutine)
+// feeds text in via mw.Synchronize; the flow reads/closes the window the same
+// way.
 package main
 
 import (
-	"log"
 	"runtime"
 	"strings"
 	"sync"
@@ -32,141 +29,138 @@ import (
 	. "github.com/lxn/walk/declarative"
 )
 
-// dictWindow owns the walk window and its text box.
-type dictWindow struct {
+// dictSession is one capture window plus the channels the flow uses to learn
+// when the user is finished and to tear the window down.
+type dictSession struct {
 	mw   *walk.MainWindow
 	edit *walk.TextEdit
+
+	doneCh    chan struct{} // closed when the user asks to finish (button / X)
+	doneOnce  sync.Once
+	closed    chan struct{} // closed after the window's message loop exits
+	finishing bool          // GUI-thread flag: the flow is closing us on purpose
 }
 
-// dictMu guards dictCurrent. dictCurrent is non-nil exactly while a window is
-// open; the window goroutine clears it on close. The dictation consumer is
-// serial (one chunk at a time), so showDictationText is never called
-// concurrently — the mutex is defense-in-depth against that assumption
-// changing, plus it orders the open/close hand-off cleanly.
-var (
-	dictMu      sync.Mutex
-	dictCurrent *dictWindow
-)
+// Done fires when the user clicks "Done Dictating" or closes the window. (A
+// hotkey toggle also finishes the session, but that path is handled by the
+// flow watching the hotkey directly — see runContinuousDictation.)
+func (s *dictSession) Done() <-chan struct{} { return s.doneCh }
 
-// showDictationText appends one transcript fragment to the dictation window,
-// opening the window first if it isn't already up. Safe to call from any
-// goroutine. A no-op if the window can't be created (logged once there).
-func showDictationText(text string) {
-	if strings.TrimSpace(text) == "" {
-		return
-	}
-	w := ensureDictWindow()
-	if w != nil {
-		w.append(text)
-	}
+func (s *dictSession) signalDone() {
+	s.doneOnce.Do(func() { close(s.doneCh) })
 }
 
-// ensureDictWindow returns the live window, creating it (on its own thread)
-// and blocking until it's built if none is open. Returns nil if creation
-// failed.
-func ensureDictWindow() *dictWindow {
-	dictMu.Lock()
-	defer dictMu.Unlock()
-	if dictCurrent != nil {
-		return dictCurrent
+// openDictSession creates the capture window on its own OS-locked thread and
+// returns once it is built (or an error if creation failed).
+func openDictSession() (*dictSession, error) {
+	s := &dictSession{
+		doneCh: make(chan struct{}),
+		closed: make(chan struct{}),
 	}
-	// Spawn the window on a dedicated OS-locked thread and wait until it has
-	// been built (or failed). Holding dictMu across the wait is safe:
-	// runDictWindow never touches dictMu before sending on ready.
-	ready := make(chan *dictWindow, 1)
-	go runDictWindow(ready)
-	dictCurrent = <-ready
-	return dictCurrent
+	ready := make(chan error, 1)
+	go s.run(ready)
+	if err := <-ready; err != nil {
+		return nil, err
+	}
+	return s, nil
 }
 
-// runDictWindow builds the window, signals readiness, then pumps its message
-// loop until the user closes it. On close it clears dictCurrent so the next
-// dictation opens a fresh window.
-func runDictWindow(ready chan<- *dictWindow) {
+func (s *dictSession) run(ready chan<- error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	w := &dictWindow{}
 	err := (MainWindow{
-		AssignTo: &w.mw,
+		AssignTo: &s.mw,
 		Title:    "LucidType — Dictation",
 		MinSize:  Size{Width: 480, Height: 360},
 		Visible:  true, // Create() only Show()s the window when this is true
 		Layout:   VBox{},
 		Children: []Widget{
-			Label{Text: "Dictation appears here. Edit freely; auto-clean is coming soon."},
-			TextEdit{AssignTo: &w.edit, VScroll: true, MinSize: Size{Height: 240}},
+			Label{Text: "Listening… speak naturally. Click \"Done Dictating\" when finished — your text goes to the review window to clean up."},
+			TextEdit{AssignTo: &s.edit, VScroll: true, MinSize: Size{Height: 240}},
 			Composite{
 				Layout: HBox{},
 				Children: []Widget{
+					// "Done Dictating" sits bottom-LEFT, per the requested layout.
+					PushButton{Text: "Done Dictating", OnClicked: s.signalDone},
 					HSpacer{},
-					PushButton{Text: "Copy", OnClicked: w.copyAll},
-					PushButton{Text: "Clear", OnClicked: w.clearAll},
+					PushButton{Text: "Clear", OnClicked: func() { _ = s.edit.SetText("") }},
 				},
 			},
 		},
 	}).Create()
 	if err != nil {
-		log.Printf("dictation window: create failed: %v", err)
-		ready <- nil
+		ready <- err
 		return
 	}
 
-	// Pop in front of the source app once, on open. A global hotkey leaves the
-	// source app foreground, so like the review window we force our window up
-	// via the z-order toggle + AttachThreadInput dance (SetForegroundWindow is
-	// blocked for a background process). Delay so the message loop is pumping
-	// before we touch z-order, same as review.go. We do this only at open —
-	// not on every fragment — so it doesn't yank focus while you work.
+	// Closing via the X = "finish", but don't let it close yet — the flow
+	// needs to read the captured text first. Cancel the close and signal done;
+	// the flow then calls close(), which sets finishing=true so this guard
+	// lets the programmatic close through.
+	s.mw.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
+		if s.finishing {
+			return
+		}
+		*canceled = true
+		s.signalDone()
+	})
+
+	// Pop in front of the source app once, on open (a global hotkey leaves the
+	// source app foreground, so we're a background process — same z-order +
+	// AttachThreadInput dance the review window uses; delayed so the message
+	// loop is pumping first).
 	go func() {
 		time.Sleep(60 * time.Millisecond)
-		w.mw.Synchronize(func() {
-			hwnd := uintptr(w.mw.Handle())
+		s.mw.Synchronize(func() {
+			hwnd := uintptr(s.mw.Handle())
 			bringToFront(hwnd)
 			forceForeground(hwnd)
 		})
 	}()
 
-	ready <- w
-	w.mw.Run() // blocks pumping messages until the window is closed
-
-	dictMu.Lock()
-	if dictCurrent == w {
-		dictCurrent = nil
-	}
-	dictMu.Unlock()
-	log.Print("dictation window: closed")
+	ready <- nil
+	s.mw.Run() // blocks pumping messages until the window closes
+	close(s.closed)
 }
 
-// append adds one fragment to the text box on the GUI thread, inserting a
-// separating space so fragments read as flowing prose, then scrolls to the
-// end so the latest words stay visible.
-func (w *dictWindow) append(text string) {
-	w.mw.Synchronize(func() {
+// append adds one transcript fragment on the GUI thread (flowing prose +
+// auto-scroll to the tail). Safe to call from any goroutine.
+func (s *dictSession) append(text string) {
+	if strings.TrimSpace(text) == "" {
+		return
+	}
+	s.mw.Synchronize(func() {
 		sep := ""
-		if existing := w.edit.Text(); existing != "" &&
+		if existing := s.edit.Text(); existing != "" &&
 			!strings.HasSuffix(existing, " ") && !strings.HasSuffix(existing, "\n") {
 			sep = " "
 		}
-		// toCRLF so any stray newline in a transcript renders as a real line
-		// break in the EDIT control (lone \n collapses — see review.go).
-		w.edit.AppendText(toCRLF(sep + text))
-		// AppendText restores the prior selection, so it doesn't scroll. Park
-		// the caret at the end and scroll there so live text follows along.
-		n := w.edit.TextLength()
-		w.edit.SetTextSelection(n, n)
-		w.edit.ScrollToCaret()
+		// toCRLF so any stray newline renders as a real line break in the EDIT
+		// control (a lone \n collapses — see review.go).
+		s.edit.AppendText(toCRLF(sep + text))
+		// AppendText restores the prior selection, so park the caret at the end
+		// and scroll there so live text stays visible.
+		n := s.edit.TextLength()
+		s.edit.SetTextSelection(n, n)
+		s.edit.ScrollToCaret()
 	})
 }
 
-// copyAll puts the whole transcript on the clipboard.
-func (w *dictWindow) copyAll() {
-	if err := writeClipboardText(w.edit.Text()); err != nil {
-		log.Printf("dictation window: copy failed: %v", err)
-	}
+// text returns the current (possibly hand-edited) contents, read on the GUI
+// thread.
+func (s *dictSession) text() string {
+	ch := make(chan string, 1)
+	s.mw.Synchronize(func() { ch <- s.edit.Text() })
+	return <-ch
 }
 
-// clearAll empties the scratchpad.
-func (w *dictWindow) clearAll() {
-	_ = w.edit.SetText("")
+// close tears the window down (from the flow) and waits for its message loop
+// to exit. finishing=true makes the Closing guard allow the close.
+func (s *dictSession) close() {
+	s.mw.Synchronize(func() {
+		s.finishing = true
+		_ = s.mw.Close()
+	})
+	<-s.closed
 }

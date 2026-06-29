@@ -267,8 +267,8 @@ func runSettingsDialog() error {
 								Title:  "Output",
 								Layout: VBox{},
 								Children: []Widget{
-									CheckBox{AssignTo: &dictateInWindow, Text: "Dictate in LucidType (show transcript in a window instead of pasting)", Checked: current.DictateInWindow},
-									Label{Text: "(When on, dictation appears in a LucidType scratchpad window you can edit and copy from — nothing is pasted into the active app. Applies on your next dictation.)"},
+									CheckBox{AssignTo: &dictateInWindow, Text: "Dictate in LucidType (capture in a window, then review)", Checked: current.DictateInWindow},
+									Label{Text: "(When on, the dictation hotkey opens a LucidType window and listens continuously. Click \"Done Dictating\" — or press the hotkey again — to send the text to the review window to clean up, then it's pasted where you started. Applies on your next dictation.)"},
 								},
 							},
 							VSpacer{},
