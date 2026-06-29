@@ -75,6 +75,7 @@ func runSettingsDialog() error {
 	var keyCombo, micCombo *walk.ComboBox
 	var modCtrl, modAlt, modShift, modWin *walk.CheckBox
 	var notifyColor, notifyBeep, restoreClipboard, manageVolume, showMeter *walk.CheckBox
+	var dictateInWindow *walk.CheckBox
 	var volSlider *walk.Slider
 	var levelBar *walk.ProgressBar
 	var okBtn, cancelBtn *walk.PushButton
@@ -260,6 +261,14 @@ func runSettingsDialog() error {
 									Label{Text: "Silence duration (ms):"},
 									LineEdit{AssignTo: &silenceEdit, Text: strconv.Itoa(current.SilenceDurationMs)},
 									Label{Text: "(How long you must pause for a chunk to be sent. Shorter = more responsive, less accurate. ~400ms is a good starting point.)", ColumnSpan: 2},
+								},
+							},
+							GroupBox{
+								Title:  "Output",
+								Layout: VBox{},
+								Children: []Widget{
+									CheckBox{AssignTo: &dictateInWindow, Text: "Dictate in LucidType (show transcript in a window instead of pasting)", Checked: current.DictateInWindow},
+									Label{Text: "(When on, dictation appears in a LucidType scratchpad window you can edit and copy from — nothing is pasted into the active app. Applies on your next dictation.)"},
 								},
 							},
 							VSpacer{},
@@ -512,6 +521,7 @@ func runSettingsDialog() error {
 								return
 							}
 							next.SilenceDurationMs = sil
+							next.DictateInWindow = dictateInWindow.Checked()
 
 							// --- Cleanup mode ---
 							var cmods []string

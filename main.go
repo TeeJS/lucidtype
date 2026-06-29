@@ -522,6 +522,15 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 				log.Printf("chunk %d skipped (likely silence hallucination): %q", chunk.Seq, text)
 				continue
 			}
+			// "Dictate in LucidType": route the transcript into the scratchpad
+			// window instead of pasting it into the active app. The window
+			// owns its own spacing/scrolling. cfg is snapshotted per press, so
+			// toggling the option in Settings applies on the next dictation.
+			if cfg.DictateInWindow {
+				showDictationText(text)
+				pasted++
+				continue
+			}
 			// Chunks after the first get a leading space so they read as a
 			// flowing sentence rather than glued-together words.
 			if pasted > 0 {

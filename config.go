@@ -92,6 +92,13 @@ type Config struct {
 	// Range: anything > 100ms is sensible; we don't enforce.
 	SilenceDurationMs int `json:"silence_duration_ms"`
 
+	// DictateInWindow, when true, routes dictation transcripts into a
+	// persistent LucidType scratchpad window (dictwindow.go) instead of
+	// pasting them at the cursor in the active app. Opt-in; default false
+	// keeps the classic paste-at-cursor behavior. (Phase 1: capture +
+	// display + edit. Auto-clean-as-you-go is a planned follow-up.)
+	DictateInWindow bool `json:"dictate_in_window"`
+
 	// --- Cleanup mode (the second push-to-talk feature) ---
 
 	// CleanupHotkeyModifiers / CleanupHotkeyKey define the chord that triggers
@@ -223,6 +230,7 @@ func DefaultConfig() Config {
 		NotifyBeep:        false,
 		RestoreClipboard:  false, // reliable default: leave transcript on clipboard
 		SilenceDurationMs: 400,
+		DictateInWindow:   false, // default: paste at cursor, as classic dictation
 
 		// Cleanup mode defaults.
 		CleanupHotkeyModifiers: []string{"Ctrl", "Shift"},
@@ -327,6 +335,8 @@ func LoadConfig() (Config, string, bool) {
 	if fromFile.SilenceDurationMs > 0 {
 		cfg.SilenceDurationMs = fromFile.SilenceDurationMs
 	}
+	// Boolean: absent decodes to false, which is the classic paste default.
+	cfg.DictateInWindow = fromFile.DictateInWindow
 
 	// Cleanup-mode fields. Same merge philosophy as above: non-empty/non-zero
 	// values from the file override the defaults; absent ones keep the default.
