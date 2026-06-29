@@ -18,6 +18,7 @@ import (
 	"log"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -28,6 +29,30 @@ import (
 // reviewOpen guards against more than one review window at a time (replaceBusy
 // in cleanup.go already prevents concurrent triggers; this is defense-in-depth).
 var reviewOpen atomic.Bool
+
+// reviewApplyFn lets an external trigger Apply the open review window without a
+// click. It's set while a review window is open and nil otherwise (guarded by
+// reviewApplyMu). The continuous-dictation flow uses it so the SAME dictation
+// hotkey drives every stage — start → finish → apply — instead of a press
+// during review starting a competing dictation session.
+var (
+	reviewApplyMu sync.Mutex
+	reviewApplyFn func()
+)
+
+// requestReviewApply triggers Apply on the open review window, if one is open.
+// Returns true if there was a window to receive it. Safe to call from any
+// goroutine (the apply itself is marshaled onto the GUI thread).
+func requestReviewApply() bool {
+	reviewApplyMu.Lock()
+	fn := reviewApplyFn
+	reviewApplyMu.Unlock()
+	if fn == nil {
+		return false
+	}
+	fn()
+	return true
+}
 
 // reviewOption pairs a selector's config value with its button label.
 type reviewOption struct{ value, label string }
@@ -260,7 +285,28 @@ func showReviewWindow(original, startOption string, transform func(option, text 
 			})
 		}()
 
+		// Expose Apply to external triggers (the dictation hotkey) while the
+		// window is open; doApply runs on the GUI thread via Synchronize. Guard
+		// it the same way the Apply button is guarded — only when a result is
+		// ready (applyBtn enabled = not mid-transform) and the proposed text is
+		// non-empty — so an over-eager press during "Working…" can't apply an
+		// empty proposal and lose the text. An early press is then a harmless
+		// no-op; press again once it's ready.
+		reviewApplyMu.Lock()
+		reviewApplyFn = func() {
+			dlg.Synchronize(func() {
+				if applyBtn.Enabled() && strings.TrimSpace(proposedEdit.Text()) != "" {
+					doApply()
+				}
+			})
+		}
+		reviewApplyMu.Unlock()
+
 		dlg.Run()
+
+		reviewApplyMu.Lock()
+		reviewApplyFn = nil
+		reviewApplyMu.Unlock()
 	}()
 
 	<-done

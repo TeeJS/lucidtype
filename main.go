@@ -375,12 +375,42 @@ func runContinuousDictation(hk *hotkey.Hotkey, debounceWindow time.Duration) {
 	// Hand off to the review window, defaulting to Cleanup. It gates the
 	// output (original vs. proposed, style switch, Apply/Cancel) exactly like
 	// the cleanup/rewrite flows.
-	applied, edited := showReviewWindow(text, "cleanup", transformText)
-	if !applied {
+	//
+	// Run it on a goroutine so THIS one keeps watching the dictation hotkey:
+	// while review is open, the same hotkey drives the final step — a press
+	// triggers Apply (advancing the pipeline) — instead of falling through to
+	// start a competing dictation session (which used to open a stray window
+	// under the review). Apply / Cancel (Esc) still work by click.
+	type reviewResult struct {
+		applied bool
+		edited  string
+	}
+	resCh := make(chan reviewResult, 1)
+	go func() {
+		applied, edited := showReviewWindow(text, "cleanup", transformText)
+		resCh <- reviewResult{applied, edited}
+	}()
+
+	var res reviewResult
+watch:
+	for {
+		select {
+		case res = <-resCh:
+			break watch
+		case <-hk.Keydown():
+			waitForRelease(hk, debounceWindow)
+			// Drive Apply. If the window isn't ready yet (rare open race),
+			// the press is absorbed here — crucially it does NOT start a new
+			// dictation session.
+			requestReviewApply()
+		}
+	}
+
+	if !res.applied {
 		log.Print("dictation: review cancelled; nothing pasted")
 		return
 	}
-	edited = strings.TrimSpace(edited)
+	edited := strings.TrimSpace(res.edited)
 	if edited == "" {
 		return
 	}
