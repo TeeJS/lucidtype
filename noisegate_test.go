@@ -71,3 +71,19 @@ func TestNormalizeMicName(t *testing.T) {
 		}
 	}
 }
+
+func TestScrollSyncStep(t *testing.T) {
+	cases := []struct{ a, b, la, lb, so, sp int }{
+		{0, 0, 0, 0, 0, 0},  // nothing moved
+		{5, 0, 0, 0, 0, 5},  // original scrolled down: proposed follows
+		{0, 7, 0, 0, 7, 0},  // proposed scrolled: original follows
+		{3, 1, 3, 1, 0, 0},  // follower stopped short last time: leave it
+		{2, 9, 3, 9, 0, -7}, // original scrolled up: proposed follows
+	}
+	for _, c := range cases {
+		so, sp := scrollSyncStep(c.a, c.b, c.la, c.lb)
+		if so != c.so || sp != c.sp {
+			t.Errorf("step(%d,%d,%d,%d) = %d,%d want %d,%d", c.a, c.b, c.la, c.lb, so, sp, c.so, c.sp)
+		}
+	}
+}

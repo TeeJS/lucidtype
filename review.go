@@ -24,6 +24,7 @@ import (
 
 	"github.com/lxn/walk"
 	. "github.com/lxn/walk/declarative"
+	"github.com/lxn/win"
 )
 
 // reviewOpen guards against more than one review window at a time (replaceBusy
@@ -234,13 +235,16 @@ func showReviewWindow(original, startOption string, transform func(option, text 
 		// Fill the placeholder with the original box: a RichEdit when
 		// available (colored diff), else a plain TextEdit (plain text). Both
 		// get the Ctrl+Enter handler via walk's KeyDown event.
+		var origHWND win.HWND // for scroll sync (scrollsync.go)
 		if rtb, rtbErr := newRichTextBox(origHost); rtbErr == nil {
+			origHWND = rtb.Handle()
 			rtb.SetFont(dlg.Font()) // RichEdit defaults to an old serif font
 			rtb.KeyDown().Attach(onKey)
 			setOriginal = rtb.SetSegments
 		} else {
 			log.Printf("review: RichEdit unavailable (%v); showing original without diff colors", rtbErr)
 			if te, teErr := walk.NewTextEdit(origHost); teErr == nil {
+				origHWND = te.Handle()
 				te.SetReadOnly(true)
 				te.KeyDown().Attach(onKey)
 				setOriginal = func(segs []diffSegment) {
@@ -302,7 +306,10 @@ func showReviewWindow(original, startOption string, transform func(option, text 
 		}
 		reviewApplyMu.Unlock()
 
+		scrollDone := make(chan struct{})
+		startScrollSync(dlg, origHWND, proposedEdit.Handle(), scrollDone)
 		dlg.Run()
+		close(scrollDone)
 
 		reviewApplyMu.Lock()
 		reviewApplyFn = nil
