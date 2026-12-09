@@ -52,41 +52,66 @@ func runRewrite() { runReviewFlow(currentConfig().RewriteStyle) }
 // review window invokes (on a background goroutine) whenever the selector changes.
 func transformText(option, text string) (string, error) {
 	cfg := currentConfig()
-	var llm LLMConfig
-	var timeout time.Duration
-
+	var spec aiSpec
 	if option == "cleanup" {
 		if !cfg.CleanerConfigured() {
-			return "", fmt.Errorf("cleanup endpoint/model not configured (set them in Settings)")
+			return "", fmt.Errorf("cleanup AI isn't set up yet (Settings → Cleanup)")
 		}
-		llm = LLMConfig{
-			Endpoint:         cfg.CleanerEndpoint,
-			Model:            cfg.CleanerModel,
-			APIKey:           cfg.APIKey,
-			SystemPrompt:     cfg.CleanerSystemPrompt,
-			Temperature:      cleanupTemperature,
-			DisableReasoning: !cfg.CleanerEnableReasoning,
+		spec = aiSpec{
+			Backend: cfg.CleanerBackend, Prompt: cfg.CleanerSystemPrompt,
+			Endpoint: cfg.CleanerEndpoint, Model: cfg.CleanerModel, APIKey: cfg.APIKey,
+			OwuiURL: cfg.CleanerOwuiURL, OwuiKey: cfg.CleanerOwuiAPIKey, OwuiModel: cfg.CleanerOwuiModel,
+			Reasoning: cfg.CleanerEnableReasoning, TimeoutMs: cfg.CleanerTimeoutMs,
 		}
-		timeout = time.Duration(cfg.CleanerTimeoutMs) * time.Millisecond
 	} else { // a rewrite style: professional / concise / confident / custom
 		if !cfg.RewriteConfigured() {
-			return "", fmt.Errorf("rewrite endpoint/model not configured (set them in Settings)")
+			return "", fmt.Errorf("rewrite AI isn't set up yet (Settings → Rewrite)")
 		}
-		llm = LLMConfig{
-			Endpoint:         cfg.RewriteEndpoint,
-			Model:            cfg.RewriteModel,
-			APIKey:           cfg.RewriteResolvedAPIKey(),
-			SystemPrompt:     cfg.RewritePromptForStyle(option),
-			Temperature:      cleanupTemperature,
-			DisableReasoning: !cfg.RewriteEnableReasoning,
+		spec = aiSpec{
+			Backend: cfg.RewriteBackend, Prompt: cfg.RewritePromptForStyle(option),
+			Endpoint: cfg.RewriteEndpoint, Model: cfg.RewriteModel, APIKey: cfg.RewriteResolvedAPIKey(),
+			OwuiURL: cfg.RewriteOwuiURL, OwuiKey: cfg.RewriteOwuiAPIKey, OwuiModel: cfg.RewriteOwuiModel,
+			Reasoning: cfg.RewriteEnableReasoning, TimeoutMs: cfg.RewriteTimeoutMs,
 		}
-		timeout = time.Duration(cfg.RewriteTimeoutMs) * time.Millisecond
 	}
+	spec.ClaudeToken = cfg.ClaudeToken
 
-	cleaner := NewLLMCleaner(llm, cleanupHTTPClient)
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(spec.TimeoutMs)*time.Millisecond)
 	defer cancel()
-	return cleaner.Clean(ctx, text)
+	start := time.Now()
+	out, err := newCleaner(spec).Clean(ctx, text)
+	log.Printf("transform(%s) via %s: %.2fs, err=%v", option, normalizeBackend(spec.Backend), time.Since(start).Seconds(), err)
+	return out, err
+}
+
+// aiSpec is one mode's AI settings, gathered from config.
+type aiSpec struct {
+	Backend, Prompt             string
+	Endpoint, Model, APIKey     string
+	OwuiURL, OwuiKey, OwuiModel string
+	ClaudeToken                 string
+	Reasoning                   bool
+	TimeoutMs                   int
+}
+
+// newCleaner builds the Cleaner for a mode's chosen backend.
+func newCleaner(s aiSpec) Cleaner {
+	switch normalizeBackend(s.Backend) {
+	case backendClaude, backendCodex, backendCopilot:
+		return &CLICleaner{Backend: normalizeBackend(s.Backend), SystemPrompt: s.Prompt, ClaudeToken: s.ClaudeToken}
+	case backendOWUI:
+		// Open WebUI speaks the same chat-completions API under /api. No
+		// "thinking" flag: Bedrock doesn't send it there either.
+		return NewLLMCleaner(LLMConfig{
+			Endpoint: owuiAPIBase(s.OwuiURL), Model: s.OwuiModel, APIKey: s.OwuiKey,
+			SystemPrompt: s.Prompt, Temperature: cleanupTemperature,
+		}, cleanupHTTPClient)
+	}
+	return NewLLMCleaner(LLMConfig{
+		Endpoint: s.Endpoint, Model: s.Model, APIKey: s.APIKey,
+		SystemPrompt: s.Prompt, Temperature: cleanupTemperature,
+		DisableReasoning: !s.Reasoning,
+	}, cleanupHTTPClient)
 }
 
 // runReviewFlow copies the current selection, opens the review window starting

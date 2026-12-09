@@ -259,53 +259,174 @@ func registerHotkey() {
 	log.Printf("hotkey registered: %s", display)
 
 	for {
-		// Wait for the first DOWN that starts a press cycle, then start
-		// the chunked recorder + the consumer goroutine that ships chunks
-		// to whisper as VAD reports them.
+		// Wait for the first DOWN that starts a press cycle. Which flow runs
+		// depends on the live "Dictate in LucidType" setting (snapshotted per
+		// press, so toggling it in Settings applies on the next press):
+		//   - off: classic push-to-talk — record while held, paste on release.
+		//   - on:  a continuous capture session into the dictation window.
 		<-hk.Keydown()
-		log.Print("hotkey DOWN — recording started")
-		startRecordingIndicator()
-		rec := StartChunkedRecording(currentConfig().SilenceDurationMs)
-		consumerDone := startStreamingConsumer(rec)
-
-		// Drain UP/DOWN pairs caused by auto-repeat until we see an UP
-		// that *isn't* followed by another DOWN within debounceWindow.
-		// That UP is the genuine release.
-	drain:
-		for {
-			<-hk.Keyup()
-			timer := time.NewTimer(debounceWindow)
-			select {
-			case <-hk.Keydown():
-				// Auto-repeat blip — key is still held. Discard both
-				// events and keep waiting for the real release.
-				if !timer.Stop() {
-					<-timer.C
-				}
-			case <-timer.C:
-				// Genuine release: stop the recorder, then wait for the
-				// streaming consumer to finish transcribing + pasting every
-				// chunk (in order) before accepting the next press, so a new
-				// dictation can't race with in-flight pastes.
-				pcm, err := rec.Stop()
-				stopRecordingIndicator()
-				if err != nil {
-					log.Printf("recording failed: %v", err)
-				}
-				<-consumerDone
-				// test.wav is a capture-debugging aid, not a normal-use
-				// feature: writing every dictation to disk is wasteful and a
-				// privacy footgun (your spoken words land in an unencrypted
-				// file). Off by default — set the LUCIDTYPE_DEBUG_WAV
-				// environment variable (to any non-empty value) to re-enable
-				// it for a debugging session.
-				if os.Getenv("LUCIDTYPE_DEBUG_WAV") != "" {
-					saveCapturedWAV(pcm)
-				}
-				break drain
-			}
+		if currentConfig().DictateInWindow {
+			runContinuousDictation(hk, debounceWindow)
+		} else {
+			runPushToTalk(hk, debounceWindow)
 		}
 	}
+}
+
+// waitForRelease consumes the auto-repeat WM_HOTKEY storm of a held press and
+// returns once the chord is genuinely released — i.e. an UP that ISN'T
+// followed by another DOWN within debounceWindow. Shared by both dictation
+// flows (and the toggle-off detection in the continuous one).
+func waitForRelease(hk *hotkey.Hotkey, debounceWindow time.Duration) {
+	for {
+		<-hk.Keyup()
+		timer := time.NewTimer(debounceWindow)
+		select {
+		case <-hk.Keydown():
+			// Auto-repeat blip — key is still held. Keep waiting.
+			if !timer.Stop() {
+				<-timer.C
+			}
+		case <-timer.C:
+			return
+		}
+	}
+}
+
+// runPushToTalk is the classic dictation flow: record while the chord is held,
+// transcribe chunks as VAD reports pauses, paste each at the cursor, and stop
+// on release. Unchanged behavior from before the dictation-window feature.
+func runPushToTalk(hk *hotkey.Hotkey, debounceWindow time.Duration) {
+	log.Print("hotkey DOWN — recording started")
+	startRecordingIndicator()
+	rec := StartChunkedRecording(currentConfig().SilenceDurationMs)
+	consumerDone := startStreamingConsumer(rec)
+
+	waitForRelease(hk, debounceWindow)
+
+	// Genuine release: stop the recorder, then wait for the consumer to finish
+	// transcribing + pasting every chunk before accepting the next press, so a
+	// new dictation can't race with in-flight pastes.
+	pcm, err := rec.Stop()
+	stopRecordingIndicator()
+	if err != nil {
+		log.Printf("recording failed: %v", err)
+	}
+	<-consumerDone
+	// test.wav is a capture-debugging aid (off by default; gated by the
+	// LUCIDTYPE_DEBUG_WAV env var) — writing every dictation to disk is
+	// wasteful and a privacy footgun.
+	if os.Getenv("LUCIDTYPE_DEBUG_WAV") != "" {
+		saveCapturedWAV(pcm)
+	}
+}
+
+// runContinuousDictation is the "Dictate in LucidType" flow: open the capture
+// window, listen continuously (NOT push-to-talk) until the user clicks "Done
+// Dictating", closes the window, or presses the hotkey again, then hand the
+// captured text to the review window. On Apply we put the result on the
+// clipboard (so a mis-focus is recoverable) and paste it at the cursor in the
+// app that was focused when dictation began.
+func runContinuousDictation(hk *hotkey.Hotkey, debounceWindow time.Duration) {
+	// Capture the source window BEFORE our window steals focus, so the final
+	// paste lands where the user started.
+	srcHWND := getForegroundWindow()
+
+	sess, err := openDictSession()
+	if err != nil {
+		log.Printf("dictation window: open failed: %v", err)
+		return
+	}
+	log.Print("hotkey DOWN — continuous dictation session started")
+	startRecordingIndicator()
+	rec := StartChunkedRecording(currentConfig().SilenceDurationMs)
+	consumerDone := startDictConsumer(rec, sess)
+
+	// Consume THIS press's hold/release so the next genuine press is the
+	// toggle-off, then wait for the stop signal: a second press, or the
+	// window's Done button / X.
+	waitForRelease(hk, debounceWindow)
+	select {
+	case <-hk.Keydown():
+		log.Print("dictation: hotkey toggle — finishing session")
+		waitForRelease(hk, debounceWindow)
+	case <-sess.Done():
+		log.Print("dictation: Done/close — finishing session")
+	}
+
+	// Stop capture and drain the consumer before reading the final text.
+	pcm, err := rec.Stop()
+	stopRecordingIndicator()
+	if err != nil {
+		log.Printf("recording failed: %v", err)
+	}
+	<-consumerDone
+	if os.Getenv("LUCIDTYPE_DEBUG_WAV") != "" {
+		saveCapturedWAV(pcm)
+	}
+
+	text := strings.TrimSpace(sess.text())
+	sess.close()
+	rememberDictation(text)
+	if text == "" {
+		log.Print("dictation: nothing captured; not opening review")
+		return
+	}
+
+	// Hand off to the review window, defaulting to Cleanup. It gates the
+	// output (original vs. proposed, style switch, Apply/Cancel) exactly like
+	// the cleanup/rewrite flows.
+	//
+	// Run it on a goroutine so THIS one keeps watching the dictation hotkey:
+	// while review is open, the same hotkey drives the final step — a press
+	// triggers Apply (advancing the pipeline) — instead of falling through to
+	// start a competing dictation session (which used to open a stray window
+	// under the review). Apply / Cancel (Esc) still work by click.
+	type reviewResult struct {
+		applied bool
+		edited  string
+	}
+	resCh := make(chan reviewResult, 1)
+	go func() {
+		applied, edited := showReviewWindow(text, "cleanup", transformText)
+		resCh <- reviewResult{applied, edited}
+	}()
+
+	var res reviewResult
+watch:
+	for {
+		select {
+		case res = <-resCh:
+			break watch
+		case <-hk.Keydown():
+			waitForRelease(hk, debounceWindow)
+			// Drive Apply. If the window isn't ready yet (rare open race),
+			// the press is absorbed here — crucially it does NOT start a new
+			// dictation session.
+			requestReviewApply()
+		}
+	}
+
+	if !res.applied {
+		log.Print("dictation: review cancelled; nothing pasted")
+		return
+	}
+	edited := strings.TrimSpace(res.edited)
+	if edited == "" {
+		return
+	}
+	// Clipboard FIRST so the text survives even if the paste misfires, THEN
+	// restore focus and paste at the cursor. We don't restore the prior
+	// clipboard — leaving the dictation on it is the recoverable default.
+	if err := writeClipboardText(edited); err != nil {
+		log.Printf("dictation: clipboard write failed: %v", err)
+	}
+	setForegroundWindow(srcHWND)
+	time.Sleep(100 * time.Millisecond) // let focus/caret settle before pasting
+	if err := sendCtrlV(); err != nil {
+		log.Printf("dictation: paste failed (text is on the clipboard): %v", err)
+	}
+	log.Printf("dictation: applied %d chars", len(edited))
 }
 
 // registerCleanupHotkey registers the cleanup chord (default Ctrl+Shift+`) as
@@ -458,13 +579,13 @@ func saveCapturedWAV(pcm []byte) {
 //
 // Concurrency model:
 //
-//   recorder ───chunks───▶ this goroutine
-//                              │ spawns one transcribe goroutine per chunk
-//                              ▼
-//                          transcribe (parallel)
-//                              │ submits result with seq number
-//                              ▼
-//                          orderedPaster (single goroutine, in-order pastes)
+//	recorder ───chunks───▶ this goroutine
+//	                           │ spawns one transcribe goroutine per chunk
+//	                           ▼
+//	                       transcribe (parallel)
+//	                           │ submits result with seq number
+//	                           ▼
+//	                       orderedPaster (single goroutine, in-order pastes)
 //
 // Transcribes run in parallel because whisper is the slow step and we
 // want to pipeline as much as possible. The orderedPaster reassembles
@@ -505,21 +626,8 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 		// Words still appear at each pause as you talk — just reliably now.
 		pasted := 0
 		for chunk := range rec.Chunks() {
-			start := time.Now()
-			text, err := Transcribe(cfg.Endpoint(), cfg.Language, chunk.PCM)
-			elapsed := time.Since(start)
-			if err != nil {
-				log.Printf("chunk %d transcribe failed (%.2fs): %v", chunk.Seq, elapsed.Seconds(), err)
-				continue
-			}
-			text = strings.TrimSpace(text)
-			log.Printf("chunk %d transcript (%.2fs, %d bytes audio): %q",
-				chunk.Seq, elapsed.Seconds(), len(chunk.PCM), text)
-			if text == "" {
-				continue
-			}
-			if isLikelyHallucination(text) {
-				log.Printf("chunk %d skipped (likely silence hallucination): %q", chunk.Seq, text)
+			text, ok := transcribeChunk(cfg, chunk)
+			if !ok {
 				continue
 			}
 			// Chunks after the first get a leading space so they read as a
@@ -538,34 +646,62 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 	return done
 }
 
-// isLikelyHallucination reports whether a chunk transcript is one of Whisper's
-// well-known "silence hallucinations" — phrases the model emits when handed
-// near-silent or noise-only audio (it learned them from training data full of
-// YouTube captions: "Thanks for watching!", "Thank you.", etc.). When a whole
-// VAD chunk transcribes to ONLY one of these, it's almost certainly noise, not
-// something the user said, so we drop it instead of pasting garbage.
-//
-// Matching is on the entire trimmed transcript (lowercased, surrounding
-// punctuation stripped) — so a real sentence that merely contains "thank you"
-// is unaffected; only a chunk that is *nothing but* the phrase is dropped.
-// It's a denylist: add to it freely if new hallucinations show up in the log.
-func isLikelyHallucination(text string) bool {
-	n := strings.ToLower(strings.TrimSpace(text))
-	n = strings.Trim(n, " .,!?-…\"'")
-	switch n {
-	case "",
-		"you",
-		"thank you",
-		"thanks",
-		"thanks for watching",
-		"thank you for watching",
-		"thank you very much",
-		"bye",
-		"bye bye",
-		"pfft",
-		"subscribe",
-		"please subscribe":
-		return true
+// startDictConsumer is the consumer for the continuous "Dictate in LucidType"
+// flow: same serial, in-order transcription as startStreamingConsumer, but
+// each accepted fragment is appended to the capture window instead of pasted.
+// Returns a channel closed once every chunk has been processed.
+func startDictConsumer(rec *ChunkedRecorder, sess *dictSession) <-chan struct{} {
+	done := make(chan struct{})
+	cfg := currentConfig()
+
+	if !cfg.EndpointConfigured() {
+		go func() {
+			defer close(done)
+			logged := false
+			for range rec.Chunks() {
+				if !logged {
+					log.Print("transcribe skipped: whisper_host/whisper_port not set (right-click tray → Settings)")
+					logged = true
+				}
+			}
+		}()
+		return done
 	}
-	return false
+
+	go func() {
+		defer close(done)
+		for chunk := range rec.Chunks() {
+			if text, ok := transcribeChunk(cfg, chunk); ok {
+				sess.append(text)
+			}
+		}
+	}()
+	return done
 }
+
+// transcribeChunk runs one chunk through whisper and applies the shared
+// accept/reject rules: drop transcribe errors, empties, and silence
+// hallucinations. Returns the cleaned transcript and true if it should be
+// used, or ("", false) to skip. Shared by both dictation consumers.
+func transcribeChunk(cfg Config, chunk Chunk) (string, bool) {
+	start := time.Now()
+	text, err := Transcribe(cfg.Endpoint(), cfg.Language, chunk.PCM)
+	elapsed := time.Since(start)
+	if err != nil {
+		log.Printf("chunk %d transcribe failed (%.2fs): %v", chunk.Seq, elapsed.Seconds(), err)
+		return "", false
+	}
+	text = strings.TrimSpace(text)
+	log.Printf("chunk %d transcript (%.2fs, %d bytes audio): %q",
+		chunk.Seq, elapsed.Seconds(), len(chunk.PCM), text)
+	if text == "" {
+		return "", false
+	}
+	if isLikelyHallucination(text) {
+		log.Printf("chunk %d skipped (likely silence hallucination): %q", chunk.Seq, text)
+		return "", false
+	}
+	return text, true
+}
+
+// isLikelyHallucination lives in noisegate.go (ported from Bedrock Panel).

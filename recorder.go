@@ -171,11 +171,17 @@ func (r *ChunkedRecorder) captureLoop() ([]byte, error) {
 	//    falls back to the default if a configured device has gone missing
 	//    (unplugged USB mic, disabled, renamed).
 	cfg := currentConfig()
-	device, err := acquireCaptureDevice(deviceEnumerator, cfg.MicDeviceID)
+	device, mic, err := acquireCaptureDevice(deviceEnumerator, cfg.MicDeviceID, cfg.MicDeviceName)
 	if err != nil {
+		showTrayNotice("Microphone didn't open", "LucidType couldn't open a microphone: "+err.Error(), true)
 		return nil, err
 	}
 	defer device.Release()
+	log.Printf("mic: recording from %q (matched by %s)", mic.Name, mic.MatchedBy)
+	if mic.Missing {
+		go showTrayNotice("Microphone not found",
+			fmt.Sprintf("Couldn't find %q, so LucidType is listening on %q instead. Pick your mic in Settings → Audio.", mic.Wanted, mic.Name), false)
+	}
 
 	// 3a. If the user opted to manage the input level, set it before capturing
 	//     so the recording level is consistent regardless of what other apps
@@ -273,6 +279,26 @@ func (r *ChunkedRecorder) captureLoop() ([]byte, error) {
 	preRoll := newFrameRing(preRollFrames, frameBytes)
 	var inSpeech bool
 	var silenceFramesSeen int
+	// voicedFrames counts the 20 ms frames in the current chunk that the
+	// VAD called speech. The noise gate (keepChunk) uses it: a chunk with
+	// almost no actual voice is a click, knock or cough, and speech models
+	// invent a stock phrase for it. Counting voiced frames — not the
+	// chunk's length — matters because every chunk also carries trailing
+	// silence, so a lone click would otherwise look long enough.
+	var voicedFrames int
+	// Per-recording stats for the "why no text" report (ported from
+	// Bedrock): how many frames we've seen, how many were voice, the loudest
+	// frame, and how many chunks went to the speech server.
+	var totalFrames, totalVoiced, chunksSent int
+	var peakRMS float64
+	hearingChecked := false
+	// After this long with no voice at all, tell the user why nothing is
+	// appearing instead of leaving them guessing.
+	const hearingCheckFrames = 8000 / vadFrameMs
+	defer func() {
+		log.Printf("recording stopped: %d chunk(s) sent, %d ms of voice, loudest level %.0f RMS (speech threshold %.0f) on %q",
+			chunksSent, totalVoiced*vadFrameMs, peakRMS, vad.Threshold(), mic.Name)
+	}()
 	seq := 0
 	// calibLogged ensures we report the VAD's calibration result exactly
 	// once per recording (the frame where it flips to calibrated).
@@ -282,6 +308,16 @@ func (r *ChunkedRecorder) captureLoop() ([]byte, error) {
 		if chunkBuf.Len() == 0 {
 			return
 		}
+		if !keepChunk(voicedFrames, false) {
+			log.Printf("chunk dropped by noise gate: only %d ms of voice", voicedFrames*vadFrameMs)
+			chunkBuf.Reset()
+			inSpeech = false
+			silenceFramesSeen = 0
+			voicedFrames = 0
+			return
+		}
+		voicedFrames = 0
+		chunksSent++
 		// Copy the bytes so the next chunkBuf reset doesn't clobber what
 		// the consumer is reading. bytes.Buffer.Bytes() returns a slice
 		// backed by the buffer's internal storage; we own that until
@@ -300,6 +336,20 @@ func (r *ChunkedRecorder) captureLoop() ([]byte, error) {
 		fullBuf.Write(frame)
 
 		isSpeech := vad.IsSpeech(frame)
+
+		totalFrames++
+		if lvl := frameRMS(frame); lvl > peakRMS {
+			peakRMS = lvl
+		}
+		if isSpeech {
+			totalVoiced++
+		}
+		if !hearingChecked && totalFrames >= hearingCheckFrames {
+			hearingChecked = true
+			if title, text, warn := hearingNotice(totalVoiced, peakRMS, vad.Threshold(), mic.Name); warn {
+				go showTrayNotice(title, text, false)
+			}
+		}
 
 		// Report the calibration outcome once, the moment it completes.
 		// A "suspect" result means the user likely spoke during the 200 ms
@@ -325,6 +375,7 @@ func (r *ChunkedRecorder) captureLoop() ([]byte, error) {
 			}
 			inSpeech = true
 			silenceFramesSeen = 0
+			voicedFrames++
 			chunkBuf.Write(frame)
 			return
 		}
@@ -393,7 +444,9 @@ func (r *ChunkedRecorder) captureLoop() ([]byte, error) {
 			// emit it as the last chunk regardless of whether silence
 			// was detected (they released the hotkey, that's the
 			// definitive boundary).
-			if chunkBuf.Len() > 0 {
+			if chunkBuf.Len() > 0 && !keepChunk(voicedFrames, true) {
+				log.Printf("final chunk dropped by noise gate: only %d ms of voice", voicedFrames*vadFrameMs)
+			} else if chunkBuf.Len() > 0 {
 				out := make([]byte, chunkBuf.Len())
 				copy(out, chunkBuf.Bytes())
 				r.chunks <- Chunk{Seq: seq, PCM: out}

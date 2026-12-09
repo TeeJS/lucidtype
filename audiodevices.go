@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"log"
 	"runtime"
+	"strings"
 
 	ole "github.com/go-ole/go-ole"
 	"github.com/moutend/go-wca/pkg/wca"
@@ -123,23 +124,98 @@ func deviceIDAndName(dev *wca.IMMDevice) (id, name string) {
 // If a specific device is configured but can't be found (unplugged, renamed,
 // disabled), we log it and fall back to the system default rather than fail —
 // losing dictation because a USB mic was unplugged would be a bad trade.
-func acquireCaptureDevice(mmde *wca.IMMDeviceEnumerator, wantID string) (*wca.IMMDevice, error) {
+//
+// wantName is the saved device's friendly name. Windows can hand the same
+// mic a new ID (a different USB port or dock, a driver reinstall), so when
+// the ID is gone we try a mic with the same name before giving up on it —
+// the same fallback Bedrock Panel's LucidType uses.
+//
+// The returned micChoice says which mic was opened and how it was matched,
+// so the caller can tell the user when their chosen mic wasn't used.
+func acquireCaptureDevice(mmde *wca.IMMDeviceEnumerator, wantID, wantName string) (*wca.IMMDevice, micChoice, error) {
+	choice := micChoice{Wanted: wantName}
 	if wantID != "" {
-		dev, err := findCaptureDeviceByID(mmde, wantID)
+		dev, how, err := findCaptureDevice(mmde, wantID, wantName)
 		if err != nil {
 			log.Printf("mic: enumerating devices failed (%v); using system default", err)
 		} else if dev != nil {
-			return dev, nil
+			_, choice.Name = deviceIDAndName(dev)
+			choice.MatchedBy = how
+			if how == "name" {
+				log.Printf("mic: saved device ID not found; matched %q by name", choice.Name)
+			}
+			return dev, choice, nil
 		} else {
-			log.Print("mic: configured device not found; using system default")
+			log.Printf("mic: configured device %q not found; using system default", wantName)
 		}
+		choice.Missing = true
 	}
 
 	var dev *wca.IMMDevice
 	if err := mmde.GetDefaultAudioEndpoint(uint32(wca.ECapture), 0, &dev); err != nil {
-		return nil, fmt.Errorf("GetDefaultAudioEndpoint(eCapture, eConsole): %w", err)
+		return nil, choice, fmt.Errorf("GetDefaultAudioEndpoint(eCapture, eConsole): %w", err)
 	}
-	return dev, nil
+	_, choice.Name = deviceIDAndName(dev)
+	choice.MatchedBy = "default"
+	return dev, choice, nil
+}
+
+// micChoice describes the mic a recording actually opened.
+type micChoice struct {
+	Name      string // friendly name of the device opened
+	MatchedBy string // "id", "name" or "default"
+	Wanted    string // the saved mic's name ("" when following the default)
+	Missing   bool   // a specific mic was saved but couldn't be found
+}
+
+// normalizeMicName strips the prefixes Windows adds to a device's name when
+// it is the default ("Default - ", "Communications - ") and a trailing
+// "(vid:pid)" style suffix, so the same mic matches however it's labelled.
+func normalizeMicName(name string) string {
+	n := strings.TrimSpace(name)
+	for _, p := range []string{"Default - ", "Communications - "} {
+		n = strings.TrimPrefix(n, p)
+	}
+	if i := strings.LastIndex(n, " ("); i > 0 && strings.HasSuffix(n, ")") &&
+		strings.Contains(n[i:], ":") {
+		n = n[:i]
+	}
+	return strings.ToLower(strings.TrimSpace(n))
+}
+
+// findCaptureDevice enumerates active capture endpoints and returns the one
+// whose ID matches; failing that, the one whose normalized name matches
+// wantName. It returns how it matched ("id" or "name"), or (nil, "", nil)
+// if none match. The caller owns the returned device.
+func findCaptureDevice(mmde *wca.IMMDeviceEnumerator, wantID, wantName string) (*wca.IMMDevice, string, error) {
+	dev, err := findCaptureDeviceByID(mmde, wantID)
+	if err != nil || dev != nil {
+		return dev, "id", err
+	}
+	if normalizeMicName(wantName) == "" {
+		return nil, "", nil
+	}
+	var collection *wca.IMMDeviceCollection
+	if err := mmde.EnumAudioEndpoints(uint32(wca.ECapture), wca.DEVICE_STATE_ACTIVE, &collection); err != nil {
+		return nil, "", err
+	}
+	defer collection.Release()
+	var count uint32
+	if err := collection.GetCount(&count); err != nil {
+		return nil, "", err
+	}
+	want := normalizeMicName(wantName)
+	for i := uint32(0); i < count; i++ {
+		var d *wca.IMMDevice
+		if err := collection.Item(i, &d); err != nil {
+			continue
+		}
+		if _, name := deviceIDAndName(d); normalizeMicName(name) == want {
+			return d, "name", nil // caller releases
+		}
+		d.Release()
+	}
+	return nil, "", nil
 }
 
 // findCaptureDeviceByID enumerates active capture endpoints with the given
@@ -224,7 +300,7 @@ func withEndpointVolume(deviceID string, fn func(aev *wca.IAudioEndpointVolume) 
 		}
 		defer mmde.Release()
 
-		device, err := acquireCaptureDevice(mmde, deviceID)
+		device, _, err := acquireCaptureDevice(mmde, deviceID, "")
 		if err != nil {
 			ch <- err
 			return

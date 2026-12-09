@@ -67,7 +67,7 @@ func (m *levelMonitor) run(deviceID string) {
 	}
 	defer mmde.Release()
 
-	device, err := acquireCaptureDevice(mmde, deviceID)
+	device, _, err := acquireCaptureDevice(mmde, deviceID, "")
 	if err != nil {
 		return
 	}

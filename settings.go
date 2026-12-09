@@ -28,6 +28,7 @@ import (
 	"log"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -75,11 +76,16 @@ func runSettingsDialog() error {
 	var keyCombo, micCombo *walk.ComboBox
 	var modCtrl, modAlt, modShift, modWin *walk.CheckBox
 	var notifyColor, notifyBeep, restoreClipboard, manageVolume, showMeter *walk.CheckBox
+	var dictateInWindow *walk.CheckBox
 	var volSlider *walk.Slider
 	var levelBar *walk.ProgressBar
 	var okBtn, cancelBtn *walk.PushButton
 	// Cleanup-mode widgets.
 	var endpointEdit, modelEdit, apiKeyEdit, timeoutEdit *walk.LineEdit
+	var cleanAI, rwAI aiPicker
+	var dictStartBox *walk.Composite
+	var dictStartCombo *walk.ComboBox
+	var claudeTokenEdit *walk.LineEdit
 	var cleanupKeyCombo *walk.ComboBox
 	var cleanupModCtrl, cleanupModAlt, cleanupModShift, cleanupModWin, enableReasoning *walk.CheckBox
 	var promptEdit *walk.TextEdit
@@ -262,6 +268,29 @@ func runSettingsDialog() error {
 									Label{Text: "(How long you must pause for a chunk to be sent. Shorter = more responsive, less accurate. ~400ms is a good starting point.)", ColumnSpan: 2},
 								},
 							},
+							GroupBox{
+								Title:  "Output",
+								Layout: VBox{},
+								Children: []Widget{
+									CheckBox{AssignTo: &dictateInWindow, Text: "Dictate in LucidType (capture in a window, then review)", Checked: current.DictateInWindow,
+										OnCheckedChanged: func() { dictStartBox.SetVisible(dictateInWindow.Checked()) }},
+									Composite{
+										AssignTo: &dictStartBox,
+										Visible:  current.DictateInWindow,
+										Layout:   HBox{MarginsZero: true},
+										Children: []Widget{
+											Label{Text: "When the window opens:"},
+											ComboBox{
+												AssignTo:     &dictStartCombo,
+												Model:        []string{"Start with an empty box", "Keep the last dictation and add to it"},
+												CurrentIndex: map[bool]int{false: 0, true: 1}[current.DictateStartMode == "append"],
+											},
+											HSpacer{},
+										},
+									},
+									Label{Text: "(When on, the dictation hotkey opens a LucidType window and listens continuously. Click \"Done Dictating\" — or press the hotkey again — to send the text to the review window to clean up, then it's pasted where you started. Applies on your next dictation.)"},
+								},
+							},
 							VSpacer{},
 						},
 					},
@@ -338,7 +367,7 @@ func runSettingsDialog() error {
 							GroupBox{
 								Title:  "Cleanup (fix selected text)",
 								Layout: Grid{Columns: 2},
-								Children: []Widget{
+								Children: concatWidgets([]Widget{
 									Label{Text: "Hotkey modifiers:"},
 									Composite{
 										Layout: HBox{MarginsZero: true},
@@ -355,19 +384,24 @@ func runSettingsDialog() error {
 										Model:        AllowedKeys,
 										CurrentIndex: indexOf(AllowedKeys, current.CleanupHotkeyKey),
 									},
+								}, cleanAI.widgets(aiPickerInit{
+									backend: current.CleanerBackend,
+									owuiURL: current.CleanerOwuiURL, owuiKey: current.CleanerOwuiAPIKey, owuiModel: current.CleanerOwuiModel,
+								}, []Widget{
 									Label{Text: "Endpoint (OpenAI base, incl. /v1):"},
 									LineEdit{AssignTo: &endpointEdit, Text: current.CleanerEndpoint},
 									Label{Text: "Model:"},
 									LineEdit{AssignTo: &modelEdit, Text: current.CleanerModel},
 									Label{Text: "API key:"},
 									LineEdit{AssignTo: &apiKeyEdit, Text: current.APIKey, PasswordMode: true},
+									CheckBox{AssignTo: &enableReasoning, Text: "Let the model \"think\" first (slower; usually unnecessary for grammar)", Checked: current.CleanerEnableReasoning, ColumnSpan: 2},
+								}), []Widget{
 									Label{Text: "Request timeout (ms):"},
 									LineEdit{AssignTo: &timeoutEdit, Text: strconv.Itoa(current.CleanerTimeoutMs)},
 									Label{Text: "System prompt:", ColumnSpan: 2},
 									TextEdit{AssignTo: &promptEdit, Text: current.CleanerSystemPrompt, ColumnSpan: 2, MinSize: Size{Height: 90}},
-									CheckBox{AssignTo: &enableReasoning, Text: "Let the model \"think\" first (slower; usually unnecessary for grammar)", Checked: current.CleanerEnableReasoning, ColumnSpan: 2},
-									Label{Text: "(Restart LucidType to apply a hotkey change. Endpoint / model / prompt apply immediately on Save.)", ColumnSpan: 2},
-								},
+									Label{Text: "(Restart LucidType to apply a hotkey change. Everything else applies on Save.)", ColumnSpan: 2},
+								}),
 							},
 							VSpacer{},
 						},
@@ -379,7 +413,7 @@ func runSettingsDialog() error {
 							GroupBox{
 								Title:  "Rewrite (restyle selected text)",
 								Layout: Grid{Columns: 2},
-								Children: []Widget{
+								Children: concatWidgets([]Widget{
 									Label{Text: "Hotkey modifiers:"},
 									Composite{
 										Layout: HBox{MarginsZero: true},
@@ -396,12 +430,18 @@ func runSettingsDialog() error {
 										Model:        AllowedKeys,
 										CurrentIndex: indexOf(AllowedKeys, current.RewriteHotkeyKey),
 									},
+								}, rwAI.widgets(aiPickerInit{
+									backend: current.RewriteBackend,
+									owuiURL: current.RewriteOwuiURL, owuiKey: current.RewriteOwuiAPIKey, owuiModel: current.RewriteOwuiModel,
+								}, []Widget{
 									Label{Text: "Endpoint (OpenAI base, incl. /v1):"},
 									LineEdit{AssignTo: &rwEndpointEdit, Text: current.RewriteEndpoint},
 									Label{Text: "Model:"},
 									LineEdit{AssignTo: &rwModelEdit, Text: current.RewriteModel},
 									Label{Text: "API key (blank = use cleanup key):"},
 									LineEdit{AssignTo: &rwApiKeyEdit, Text: current.RewriteAPIKey, PasswordMode: true},
+									CheckBox{AssignTo: &rwReasoning, Text: "Let the model \"think\" first (slower)", Checked: current.RewriteEnableReasoning, ColumnSpan: 2},
+								}), []Widget{
 									Label{Text: "Request timeout (ms):"},
 									LineEdit{AssignTo: &rwTimeoutEdit, Text: strconv.Itoa(current.RewriteTimeoutMs)},
 									Label{Text: "Style:", ColumnSpan: 2},
@@ -417,9 +457,8 @@ func runSettingsDialog() error {
 									},
 									Label{Text: "Custom prompt (used when Style = Custom):", ColumnSpan: 2},
 									TextEdit{AssignTo: &rwCustomEdit, Text: current.RewritePromptCustom, ColumnSpan: 2, MinSize: Size{Height: 90}},
-									CheckBox{AssignTo: &rwReasoning, Text: "Let the model \"think\" first (slower)", Checked: current.RewriteEnableReasoning, ColumnSpan: 2},
 									Label{Text: "(Restart LucidType to apply a hotkey change. The Professional / Concise / Confident prompts live in config.json; Custom is edited here. Other settings apply on Save.)", ColumnSpan: 2},
-								},
+								}),
 							},
 							VSpacer{},
 						},
@@ -428,6 +467,15 @@ func runSettingsDialog() error {
 						Title:  "General",
 						Layout: VBox{},
 						Children: []Widget{
+							GroupBox{
+								Title:  "Claude sign-in (optional)",
+								Layout: Grid{Columns: 2},
+								Children: []Widget{
+									Label{Text: "Claude token:"},
+									LineEdit{AssignTo: &claudeTokenEdit, Text: current.ClaudeToken, PasswordMode: true},
+									Label{Text: "(Only used when Cleanup or Rewrite is set to Claude. Leave blank to use Claude Code's own sign-in. To make a token, run \"claude setup-token\" in a terminal and paste what it prints.)", ColumnSpan: 2},
+								},
+							},
 							GroupBox{
 								Title:  "Notifications",
 								Layout: VBox{},
@@ -470,6 +518,10 @@ func runSettingsDialog() error {
 							// micCombo's index lines up with micIDs ([0] = "" = system default).
 							if i := micCombo.CurrentIndex(); i >= 0 && i < len(micIDs) {
 								next.MicDeviceID = micIDs[i]
+								next.MicDeviceName = ""
+								if i > 0 {
+									next.MicDeviceName = micNames[i]
+								}
 							}
 							next.MicVolumeManage = manageVolume.Checked()
 							next.MicVolume = volSlider.Value()
@@ -512,6 +564,11 @@ func runSettingsDialog() error {
 								return
 							}
 							next.SilenceDurationMs = sil
+							next.DictateInWindow = dictateInWindow.Checked()
+							next.DictateStartMode = "clear"
+							if dictStartCombo.CurrentIndex() == 1 {
+								next.DictateStartMode = "append"
+							}
 
 							// --- Cleanup mode ---
 							var cmods []string
@@ -535,6 +592,15 @@ func runSettingsDialog() error {
 							if cleanupKeyCombo.CurrentIndex() >= 0 {
 								next.CleanupHotkeyKey = AllowedKeys[cleanupKeyCombo.CurrentIndex()]
 							}
+							next.CleanerBackend = cleanAI.selected()
+							next.CleanerOwuiURL = strings.TrimSpace(cleanAI.owuiURL.Text())
+							next.CleanerOwuiAPIKey = strings.TrimSpace(cleanAI.owuiKey.Text())
+							next.CleanerOwuiModel = strings.TrimSpace(cleanAI.owuiModel.Text())
+							next.RewriteBackend = rwAI.selected()
+							next.RewriteOwuiURL = strings.TrimSpace(rwAI.owuiURL.Text())
+							next.RewriteOwuiAPIKey = strings.TrimSpace(rwAI.owuiKey.Text())
+							next.RewriteOwuiModel = strings.TrimSpace(rwAI.owuiModel.Text())
+							next.ClaudeToken = strings.TrimSpace(claudeTokenEdit.Text())
 							next.CleanerEndpoint = endpointEdit.Text()
 							next.CleanerModel = modelEdit.Text()
 							next.APIKey = apiKeyEdit.Text()
