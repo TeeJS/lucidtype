@@ -479,6 +479,10 @@ func runSettingsDialog() error {
 							// micCombo's index lines up with micIDs ([0] = "" = system default).
 							if i := micCombo.CurrentIndex(); i >= 0 && i < len(micIDs) {
 								next.MicDeviceID = micIDs[i]
+								next.MicDeviceName = ""
+								if i > 0 {
+									next.MicDeviceName = micNames[i]
+								}
 							}
 							next.MicVolumeManage = manageVolume.Checked()
 							next.MicVolume = volSlider.Value()

@@ -45,3 +45,29 @@ func TestIsLikelyHallucination(t *testing.T) {
 		}
 	}
 }
+
+func TestHearingNotice(t *testing.T) {
+	if _, _, warn := hearingNotice(3, 0, 300, "Mic"); warn {
+		t.Error("voice heard: should not warn")
+	}
+	if title, _, warn := hearingNotice(0, 10, 300, "Mic"); !warn || title != "Not hearing anything" {
+		t.Errorf("dead mic: got %q %v", title, warn)
+	}
+	if title, _, warn := hearingNotice(0, 200, 300, "Mic"); !warn || title != "Too quiet to hear speech" {
+		t.Errorf("quiet mic: got %q %v", title, warn)
+	}
+}
+
+func TestNormalizeMicName(t *testing.T) {
+	cases := map[string]string{
+		"Microphone (VeGue VM30)":           "microphone (vegue vm30)",
+		"Default - Microphone (VeGue VM30)": "microphone (vegue vm30)",
+		"Headset Mic (1a2b:3c4d)":           "headset mic",
+		"  Communications - Array Mic  ":    "array mic",
+	}
+	for in, want := range cases {
+		if got := normalizeMicName(in); got != want {
+			t.Errorf("normalizeMicName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

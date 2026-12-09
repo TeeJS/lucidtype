@@ -44,6 +44,11 @@ type Config struct {
 	// record time, the recorder falls back to the default (see audiodevices.go).
 	MicDeviceID string `json:"mic_device_id"`
 
+	// MicDeviceName is the saved mic's friendly name, stored next to its ID.
+	// If Windows gives the mic a new ID (different USB port or dock), the
+	// recorder finds it again by this name before falling back to the default.
+	MicDeviceName string `json:"mic_device_name"`
+
 	// MicVolumeManage, when true, makes LucidType set the microphone's input
 	// level to MicVolume before each recording. This is the *Windows* mic level
 	// (IAudioEndpointVolume) — system-wide, so it affects every app, not just
@@ -311,6 +316,7 @@ func LoadConfig() (Config, string, bool) {
 	if fromFile.MicDeviceID != "" {
 		cfg.MicDeviceID = fromFile.MicDeviceID
 	}
+	cfg.MicDeviceName = fromFile.MicDeviceName
 	if len(fromFile.HotkeyModifiers) > 0 {
 		cfg.HotkeyModifiers = fromFile.HotkeyModifiers
 	}

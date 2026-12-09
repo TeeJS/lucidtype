@@ -54,7 +54,7 @@ var noisePhrases = map[string]bool{
 	"thanks for listening": true, "thank you for listening": true,
 	"please subscribe": true, "like and subscribe": true, "subscribe": true,
 	"subtitles by the amara org community": true,
-	"see you next time": true, "see you in the next video": true, "i'll see you next time": true,
+	"see you next time":                    true, "see you in the next video": true, "i'll see you next time": true,
 	"you": true, "uh": true, "um": true, "hmm": true, "mm": true, "mhm": true,
 	"mm hmm": true, "uh huh": true, "ah": true, "oh": true, "huh": true, "pfft": true,
 }
@@ -95,4 +95,26 @@ func normalizePhrase(s string) string {
 		return ' '
 	}, s)
 	return strings.Join(strings.Fields(mapped), " ")
+}
+
+// hearingNotice decides, 8 seconds into a recording, whether to tell the
+// user why nothing is being typed. Ported from Bedrock's hearing check.
+//   - Some voice was heard: say nothing (warn = false).
+//   - The mic is almost dead (peak under a quarter of the speech
+//     threshold): it's muted, unplugged, or the wrong mic.
+//   - Sound is there but never loud enough to count as speech: the mic is
+//     too quiet or too far away.
+func hearingNotice(voicedFrames int, peakRMS, threshold float64, micName string) (title, text string, warn bool) {
+	if voicedFrames > 0 {
+		return "", "", false
+	}
+	if micName == "" {
+		micName = "the microphone"
+	}
+	if peakRMS < threshold/4 {
+		return "Not hearing anything",
+			"No sound is reaching LucidType from " + micName + ". Check it isn't muted, and that it's the mic chosen in Settings → Audio.", true
+	}
+	return "Too quiet to hear speech",
+		"LucidType hears " + micName + ", but nothing loud enough to be speech. Move closer, or raise the level in Settings → Audio.", true
 }
