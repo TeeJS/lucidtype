@@ -127,3 +127,13 @@ func (p *aiPicker) widgets(init aiPickerInit, endpointFields []Widget) []Widget 
 		},
 	}
 }
+
+// concatWidgets joins widget lists, so the AI picker's widgets sit directly
+// in a tab's own grid (aligned with the other fields) instead of a nested one.
+func concatWidgets(parts ...[]Widget) []Widget {
+	var out []Widget
+	for _, p := range parts {
+		out = append(out, p...)
+	}
+	return out
+}

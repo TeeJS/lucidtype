@@ -367,7 +367,7 @@ func runSettingsDialog() error {
 							GroupBox{
 								Title:  "Cleanup (fix selected text)",
 								Layout: Grid{Columns: 2},
-								Children: []Widget{
+								Children: concatWidgets([]Widget{
 									Label{Text: "Hotkey modifiers:"},
 									Composite{
 										Layout: HBox{MarginsZero: true},
@@ -384,28 +384,24 @@ func runSettingsDialog() error {
 										Model:        AllowedKeys,
 										CurrentIndex: indexOf(AllowedKeys, current.CleanupHotkeyKey),
 									},
-									Composite{
-										ColumnSpan: 2,
-										Layout:     Grid{Columns: 2, MarginsZero: true},
-										Children: cleanAI.widgets(aiPickerInit{
-											backend: current.CleanerBackend,
-											owuiURL: current.CleanerOwuiURL, owuiKey: current.CleanerOwuiAPIKey, owuiModel: current.CleanerOwuiModel,
-										}, []Widget{
-											Label{Text: "Endpoint (OpenAI base, incl. /v1):"},
-											LineEdit{AssignTo: &endpointEdit, Text: current.CleanerEndpoint},
-											Label{Text: "Model:"},
-											LineEdit{AssignTo: &modelEdit, Text: current.CleanerModel},
-											Label{Text: "API key:"},
-											LineEdit{AssignTo: &apiKeyEdit, Text: current.APIKey, PasswordMode: true},
-											CheckBox{AssignTo: &enableReasoning, Text: "Let the model \"think\" first (slower; usually unnecessary for grammar)", Checked: current.CleanerEnableReasoning, ColumnSpan: 2},
-										}),
-									},
+								}, cleanAI.widgets(aiPickerInit{
+									backend: current.CleanerBackend,
+									owuiURL: current.CleanerOwuiURL, owuiKey: current.CleanerOwuiAPIKey, owuiModel: current.CleanerOwuiModel,
+								}, []Widget{
+									Label{Text: "Endpoint (OpenAI base, incl. /v1):"},
+									LineEdit{AssignTo: &endpointEdit, Text: current.CleanerEndpoint},
+									Label{Text: "Model:"},
+									LineEdit{AssignTo: &modelEdit, Text: current.CleanerModel},
+									Label{Text: "API key:"},
+									LineEdit{AssignTo: &apiKeyEdit, Text: current.APIKey, PasswordMode: true},
+									CheckBox{AssignTo: &enableReasoning, Text: "Let the model \"think\" first (slower; usually unnecessary for grammar)", Checked: current.CleanerEnableReasoning, ColumnSpan: 2},
+								}), []Widget{
 									Label{Text: "Request timeout (ms):"},
 									LineEdit{AssignTo: &timeoutEdit, Text: strconv.Itoa(current.CleanerTimeoutMs)},
 									Label{Text: "System prompt:", ColumnSpan: 2},
 									TextEdit{AssignTo: &promptEdit, Text: current.CleanerSystemPrompt, ColumnSpan: 2, MinSize: Size{Height: 90}},
 									Label{Text: "(Restart LucidType to apply a hotkey change. Everything else applies on Save.)", ColumnSpan: 2},
-								},
+								}),
 							},
 							VSpacer{},
 						},
@@ -417,7 +413,7 @@ func runSettingsDialog() error {
 							GroupBox{
 								Title:  "Rewrite (restyle selected text)",
 								Layout: Grid{Columns: 2},
-								Children: []Widget{
+								Children: concatWidgets([]Widget{
 									Label{Text: "Hotkey modifiers:"},
 									Composite{
 										Layout: HBox{MarginsZero: true},
@@ -434,22 +430,18 @@ func runSettingsDialog() error {
 										Model:        AllowedKeys,
 										CurrentIndex: indexOf(AllowedKeys, current.RewriteHotkeyKey),
 									},
-									Composite{
-										ColumnSpan: 2,
-										Layout:     Grid{Columns: 2, MarginsZero: true},
-										Children: rwAI.widgets(aiPickerInit{
-											backend: current.RewriteBackend,
-											owuiURL: current.RewriteOwuiURL, owuiKey: current.RewriteOwuiAPIKey, owuiModel: current.RewriteOwuiModel,
-										}, []Widget{
-											Label{Text: "Endpoint (OpenAI base, incl. /v1):"},
-											LineEdit{AssignTo: &rwEndpointEdit, Text: current.RewriteEndpoint},
-											Label{Text: "Model:"},
-											LineEdit{AssignTo: &rwModelEdit, Text: current.RewriteModel},
-											Label{Text: "API key (blank = use cleanup key):"},
-											LineEdit{AssignTo: &rwApiKeyEdit, Text: current.RewriteAPIKey, PasswordMode: true},
-											CheckBox{AssignTo: &rwReasoning, Text: "Let the model \"think\" first (slower)", Checked: current.RewriteEnableReasoning, ColumnSpan: 2},
-										}),
-									},
+								}, rwAI.widgets(aiPickerInit{
+									backend: current.RewriteBackend,
+									owuiURL: current.RewriteOwuiURL, owuiKey: current.RewriteOwuiAPIKey, owuiModel: current.RewriteOwuiModel,
+								}, []Widget{
+									Label{Text: "Endpoint (OpenAI base, incl. /v1):"},
+									LineEdit{AssignTo: &rwEndpointEdit, Text: current.RewriteEndpoint},
+									Label{Text: "Model:"},
+									LineEdit{AssignTo: &rwModelEdit, Text: current.RewriteModel},
+									Label{Text: "API key (blank = use cleanup key):"},
+									LineEdit{AssignTo: &rwApiKeyEdit, Text: current.RewriteAPIKey, PasswordMode: true},
+									CheckBox{AssignTo: &rwReasoning, Text: "Let the model \"think\" first (slower)", Checked: current.RewriteEnableReasoning, ColumnSpan: 2},
+								}), []Widget{
 									Label{Text: "Request timeout (ms):"},
 									LineEdit{AssignTo: &rwTimeoutEdit, Text: strconv.Itoa(current.RewriteTimeoutMs)},
 									Label{Text: "Style:", ColumnSpan: 2},
@@ -466,7 +458,7 @@ func runSettingsDialog() error {
 									Label{Text: "Custom prompt (used when Style = Custom):", ColumnSpan: 2},
 									TextEdit{AssignTo: &rwCustomEdit, Text: current.RewritePromptCustom, ColumnSpan: 2, MinSize: Size{Height: 90}},
 									Label{Text: "(Restart LucidType to apply a hotkey change. The Professional / Concise / Confident prompts live in config.json; Custom is edited here. Other settings apply on Save.)", ColumnSpan: 2},
-								},
+								}),
 							},
 							VSpacer{},
 						},
