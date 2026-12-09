@@ -16,3 +16,6 @@ vendor/
 .idea/
 Thumbs.db
 *.swp
+
+# Azure Trusted Signing client (fetched per machine)
+.signing/
