@@ -19,6 +19,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Config mirrors config.json. Field tags map JSON keys to Go fields.
@@ -113,6 +114,16 @@ type Config struct {
 	CleanupHotkeyModifiers []string `json:"cleanup_hotkey_modifiers"`
 	CleanupHotkeyKey       string   `json:"cleanup_hotkey_key"`
 
+	// CleanerBackend picks which AI does cleanup: "endpoint" (the
+	// OpenAI-compatible fields below), "claude", "codex", "copilot" or "owui".
+	// See cleaner_cli.go. Empty = "endpoint".
+	CleanerBackend string `json:"cleaner_backend"`
+
+	// Open WebUI connection for cleanup (used when CleanerBackend = "owui").
+	CleanerOwuiURL    string `json:"cleaner_owui_url"`
+	CleanerOwuiAPIKey string `json:"cleaner_owui_api_key"`
+	CleanerOwuiModel  string `json:"cleaner_owui_model"`
+
 	// CleanerEndpoint is the OpenAI-compatible base URL (including the /v1
 	// segment) of the litellm gateway, e.g. "https://lite.schmitzplex.com/v1".
 	CleanerEndpoint string `json:"cleaner_endpoint"`
@@ -156,11 +167,19 @@ type Config struct {
 	// Rewrite's connection settings, independent of cleanup's. If RewriteAPIKey
 	// is empty, the cleanup APIKey is used as a fallback (so a shared endpoint
 	// needs its key entered only once) — see RewriteResolvedAPIKey.
+	RewriteBackend         string `json:"rewrite_backend"` // same values as CleanerBackend
+	RewriteOwuiURL         string `json:"rewrite_owui_url"`
+	RewriteOwuiAPIKey      string `json:"rewrite_owui_api_key"`
+	RewriteOwuiModel       string `json:"rewrite_owui_model"`
 	RewriteEndpoint        string `json:"rewrite_endpoint"`
 	RewriteModel           string `json:"rewrite_model"`
 	RewriteAPIKey          string `json:"rewrite_api_key"`
 	RewriteEnableReasoning bool   `json:"rewrite_enable_reasoning"`
 	RewriteTimeoutMs       int    `json:"rewrite_timeout_ms"`
+
+	// ClaudeToken is optional: a long-lived token from `claude setup-token`.
+	// Blank = Claude Code uses its own saved sign-in. Shared by both modes.
+	ClaudeToken string `json:"claude_token"`
 
 	// RewriteStyle selects which prompt the rewrite hotkey applies:
 	// "professional", "concise", "confident", or "custom".
@@ -352,6 +371,15 @@ func LoadConfig() (Config, string, bool) {
 	if fromFile.CleanupHotkeyKey != "" {
 		cfg.CleanupHotkeyKey = fromFile.CleanupHotkeyKey
 	}
+	cfg.CleanerBackend = normalizeBackend(fromFile.CleanerBackend)
+	cfg.CleanerOwuiURL = fromFile.CleanerOwuiURL
+	cfg.CleanerOwuiAPIKey = fromFile.CleanerOwuiAPIKey
+	cfg.CleanerOwuiModel = fromFile.CleanerOwuiModel
+	cfg.RewriteBackend = normalizeBackend(fromFile.RewriteBackend)
+	cfg.RewriteOwuiURL = fromFile.RewriteOwuiURL
+	cfg.RewriteOwuiAPIKey = fromFile.RewriteOwuiAPIKey
+	cfg.RewriteOwuiModel = fromFile.RewriteOwuiModel
+	cfg.ClaudeToken = strings.TrimSpace(fromFile.ClaudeToken)
 	if fromFile.CleanerEndpoint != "" {
 		cfg.CleanerEndpoint = fromFile.CleanerEndpoint
 	}
@@ -441,12 +469,24 @@ func (c Config) EndpointConfigured() bool {
 // run (an endpoint and a model). Used to log a clear warning at startup rather
 // than failing silently on the first hotkey press.
 func (c Config) CleanerConfigured() bool {
-	return c.CleanerEndpoint != "" && c.CleanerModel != ""
+	return backendConfigured(c.CleanerBackend, c.CleanerEndpoint, c.CleanerModel, c.CleanerOwuiURL, c.CleanerOwuiModel)
+}
+
+// backendConfigured: the CLI backends need nothing here (they use the
+// CLI's own sign-in); endpoint and Open WebUI need an address and a model.
+func backendConfigured(backend, endpoint, model, owuiURL, owuiModel string) bool {
+	switch normalizeBackend(backend) {
+	case backendEndpoint:
+		return endpoint != "" && model != ""
+	case backendOWUI:
+		return owuiAPIBase(owuiURL) != "" && owuiModel != ""
+	}
+	return true
 }
 
 // RewriteConfigured reports whether rewrite mode has the minimum it needs.
 func (c Config) RewriteConfigured() bool {
-	return c.RewriteEndpoint != "" && c.RewriteModel != ""
+	return backendConfigured(c.RewriteBackend, c.RewriteEndpoint, c.RewriteModel, c.RewriteOwuiURL, c.RewriteOwuiModel)
 }
 
 // RewriteResolvedAPIKey returns the key rewrite should authenticate with: its

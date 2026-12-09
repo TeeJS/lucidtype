@@ -28,6 +28,7 @@ import (
 	"log"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -81,6 +82,8 @@ func runSettingsDialog() error {
 	var okBtn, cancelBtn *walk.PushButton
 	// Cleanup-mode widgets.
 	var endpointEdit, modelEdit, apiKeyEdit, timeoutEdit *walk.LineEdit
+	var cleanAI, rwAI aiPicker
+	var claudeTokenEdit *walk.LineEdit
 	var cleanupKeyCombo *walk.ComboBox
 	var cleanupModCtrl, cleanupModAlt, cleanupModShift, cleanupModWin, enableReasoning *walk.CheckBox
 	var promptEdit *walk.TextEdit
@@ -364,18 +367,27 @@ func runSettingsDialog() error {
 										Model:        AllowedKeys,
 										CurrentIndex: indexOf(AllowedKeys, current.CleanupHotkeyKey),
 									},
-									Label{Text: "Endpoint (OpenAI base, incl. /v1):"},
-									LineEdit{AssignTo: &endpointEdit, Text: current.CleanerEndpoint},
-									Label{Text: "Model:"},
-									LineEdit{AssignTo: &modelEdit, Text: current.CleanerModel},
-									Label{Text: "API key:"},
-									LineEdit{AssignTo: &apiKeyEdit, Text: current.APIKey, PasswordMode: true},
+									Composite{
+										ColumnSpan: 2,
+										Layout:     Grid{Columns: 2, MarginsZero: true},
+										Children: cleanAI.widgets(aiPickerInit{
+											backend: current.CleanerBackend,
+											owuiURL: current.CleanerOwuiURL, owuiKey: current.CleanerOwuiAPIKey, owuiModel: current.CleanerOwuiModel,
+										}, []Widget{
+											Label{Text: "Endpoint (OpenAI base, incl. /v1):"},
+											LineEdit{AssignTo: &endpointEdit, Text: current.CleanerEndpoint},
+											Label{Text: "Model:"},
+											LineEdit{AssignTo: &modelEdit, Text: current.CleanerModel},
+											Label{Text: "API key:"},
+											LineEdit{AssignTo: &apiKeyEdit, Text: current.APIKey, PasswordMode: true},
+											CheckBox{AssignTo: &enableReasoning, Text: "Let the model \"think\" first (slower; usually unnecessary for grammar)", Checked: current.CleanerEnableReasoning, ColumnSpan: 2},
+										}),
+									},
 									Label{Text: "Request timeout (ms):"},
 									LineEdit{AssignTo: &timeoutEdit, Text: strconv.Itoa(current.CleanerTimeoutMs)},
 									Label{Text: "System prompt:", ColumnSpan: 2},
 									TextEdit{AssignTo: &promptEdit, Text: current.CleanerSystemPrompt, ColumnSpan: 2, MinSize: Size{Height: 90}},
-									CheckBox{AssignTo: &enableReasoning, Text: "Let the model \"think\" first (slower; usually unnecessary for grammar)", Checked: current.CleanerEnableReasoning, ColumnSpan: 2},
-									Label{Text: "(Restart LucidType to apply a hotkey change. Endpoint / model / prompt apply immediately on Save.)", ColumnSpan: 2},
+									Label{Text: "(Restart LucidType to apply a hotkey change. Everything else applies on Save.)", ColumnSpan: 2},
 								},
 							},
 							VSpacer{},
@@ -405,12 +417,22 @@ func runSettingsDialog() error {
 										Model:        AllowedKeys,
 										CurrentIndex: indexOf(AllowedKeys, current.RewriteHotkeyKey),
 									},
-									Label{Text: "Endpoint (OpenAI base, incl. /v1):"},
-									LineEdit{AssignTo: &rwEndpointEdit, Text: current.RewriteEndpoint},
-									Label{Text: "Model:"},
-									LineEdit{AssignTo: &rwModelEdit, Text: current.RewriteModel},
-									Label{Text: "API key (blank = use cleanup key):"},
-									LineEdit{AssignTo: &rwApiKeyEdit, Text: current.RewriteAPIKey, PasswordMode: true},
+									Composite{
+										ColumnSpan: 2,
+										Layout:     Grid{Columns: 2, MarginsZero: true},
+										Children: rwAI.widgets(aiPickerInit{
+											backend: current.RewriteBackend,
+											owuiURL: current.RewriteOwuiURL, owuiKey: current.RewriteOwuiAPIKey, owuiModel: current.RewriteOwuiModel,
+										}, []Widget{
+											Label{Text: "Endpoint (OpenAI base, incl. /v1):"},
+											LineEdit{AssignTo: &rwEndpointEdit, Text: current.RewriteEndpoint},
+											Label{Text: "Model:"},
+											LineEdit{AssignTo: &rwModelEdit, Text: current.RewriteModel},
+											Label{Text: "API key (blank = use cleanup key):"},
+											LineEdit{AssignTo: &rwApiKeyEdit, Text: current.RewriteAPIKey, PasswordMode: true},
+											CheckBox{AssignTo: &rwReasoning, Text: "Let the model \"think\" first (slower)", Checked: current.RewriteEnableReasoning, ColumnSpan: 2},
+										}),
+									},
 									Label{Text: "Request timeout (ms):"},
 									LineEdit{AssignTo: &rwTimeoutEdit, Text: strconv.Itoa(current.RewriteTimeoutMs)},
 									Label{Text: "Style:", ColumnSpan: 2},
@@ -426,7 +448,6 @@ func runSettingsDialog() error {
 									},
 									Label{Text: "Custom prompt (used when Style = Custom):", ColumnSpan: 2},
 									TextEdit{AssignTo: &rwCustomEdit, Text: current.RewritePromptCustom, ColumnSpan: 2, MinSize: Size{Height: 90}},
-									CheckBox{AssignTo: &rwReasoning, Text: "Let the model \"think\" first (slower)", Checked: current.RewriteEnableReasoning, ColumnSpan: 2},
 									Label{Text: "(Restart LucidType to apply a hotkey change. The Professional / Concise / Confident prompts live in config.json; Custom is edited here. Other settings apply on Save.)", ColumnSpan: 2},
 								},
 							},
@@ -437,6 +458,15 @@ func runSettingsDialog() error {
 						Title:  "General",
 						Layout: VBox{},
 						Children: []Widget{
+							GroupBox{
+								Title:  "Claude sign-in (optional)",
+								Layout: Grid{Columns: 2},
+								Children: []Widget{
+									Label{Text: "Claude token:"},
+									LineEdit{AssignTo: &claudeTokenEdit, Text: current.ClaudeToken, PasswordMode: true},
+									Label{Text: "(Only used when Cleanup or Rewrite is set to Claude. Leave blank to use Claude Code's own sign-in. To make a token, run \"claude setup-token\" in a terminal and paste what it prints.)", ColumnSpan: 2},
+								},
+							},
 							GroupBox{
 								Title:  "Notifications",
 								Layout: VBox{},
@@ -549,6 +579,15 @@ func runSettingsDialog() error {
 							if cleanupKeyCombo.CurrentIndex() >= 0 {
 								next.CleanupHotkeyKey = AllowedKeys[cleanupKeyCombo.CurrentIndex()]
 							}
+							next.CleanerBackend = cleanAI.selected()
+							next.CleanerOwuiURL = strings.TrimSpace(cleanAI.owuiURL.Text())
+							next.CleanerOwuiAPIKey = strings.TrimSpace(cleanAI.owuiKey.Text())
+							next.CleanerOwuiModel = strings.TrimSpace(cleanAI.owuiModel.Text())
+							next.RewriteBackend = rwAI.selected()
+							next.RewriteOwuiURL = strings.TrimSpace(rwAI.owuiURL.Text())
+							next.RewriteOwuiAPIKey = strings.TrimSpace(rwAI.owuiKey.Text())
+							next.RewriteOwuiModel = strings.TrimSpace(rwAI.owuiModel.Text())
+							next.ClaudeToken = strings.TrimSpace(claudeTokenEdit.Text())
 							next.CleanerEndpoint = endpointEdit.Text()
 							next.CleanerModel = modelEdit.Text()
 							next.APIKey = apiKeyEdit.Text()
