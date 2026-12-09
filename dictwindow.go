@@ -52,6 +52,29 @@ func (s *dictSession) signalDone() {
 
 // openDictSession creates the capture window on its own OS-locked thread and
 // returns once it is built (or an error if creation failed).
+// lastDictation is the text the previous dictation window held when it
+// finished, kept in memory for DictateStartMode "append".
+var (
+	lastDictMu    sync.Mutex
+	lastDictation string
+)
+
+func rememberDictation(text string) {
+	lastDictMu.Lock()
+	lastDictation = text
+	lastDictMu.Unlock()
+}
+
+// dictStartText is what a new dictation window starts with.
+func dictStartText(mode string) string {
+	if mode != "append" {
+		return ""
+	}
+	lastDictMu.Lock()
+	defer lastDictMu.Unlock()
+	return lastDictation
+}
+
 func openDictSession() (*dictSession, error) {
 	s := &dictSession{
 		doneCh: make(chan struct{}),
@@ -77,14 +100,15 @@ func (s *dictSession) run(ready chan<- error) {
 		Layout:   VBox{},
 		Children: []Widget{
 			Label{Text: "Listening… speak naturally. Click \"Done Dictating\" when finished — your text goes to the review window to clean up."},
-			TextEdit{AssignTo: &s.edit, VScroll: true, MinSize: Size{Height: 240}},
+			TextEdit{AssignTo: &s.edit, VScroll: true, MinSize: Size{Height: 240},
+				Text: toCRLF(dictStartText(currentConfig().DictateStartMode))},
 			Composite{
 				Layout: HBox{},
 				Children: []Widget{
 					// "Done Dictating" sits bottom-LEFT, per the requested layout.
 					PushButton{Text: "Done Dictating", OnClicked: s.signalDone},
 					HSpacer{},
-					PushButton{Text: "Clear", OnClicked: func() { _ = s.edit.SetText("") }},
+					PushButton{Text: "Clear Text", OnClicked: func() { _ = s.edit.SetText("") }},
 				},
 			},
 		},

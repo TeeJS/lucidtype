@@ -367,6 +367,7 @@ func runContinuousDictation(hk *hotkey.Hotkey, debounceWindow time.Duration) {
 
 	text := strings.TrimSpace(sess.text())
 	sess.close()
+	rememberDictation(text)
 	if text == "" {
 		log.Print("dictation: nothing captured; not opening review")
 		return

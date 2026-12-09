@@ -87,3 +87,14 @@ func TestScrollSyncStep(t *testing.T) {
 		}
 	}
 }
+
+func TestDictStartText(t *testing.T) {
+	rememberDictation("earlier words")
+	if got := dictStartText("clear"); got != "" {
+		t.Errorf("clear: got %q", got)
+	}
+	if got := dictStartText("append"); got != "earlier words" {
+		t.Errorf("append: got %q", got)
+	}
+	rememberDictation("")
+}

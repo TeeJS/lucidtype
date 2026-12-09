@@ -83,6 +83,8 @@ func runSettingsDialog() error {
 	// Cleanup-mode widgets.
 	var endpointEdit, modelEdit, apiKeyEdit, timeoutEdit *walk.LineEdit
 	var cleanAI, rwAI aiPicker
+	var dictStartBox *walk.Composite
+	var dictStartCombo *walk.ComboBox
 	var claudeTokenEdit *walk.LineEdit
 	var cleanupKeyCombo *walk.ComboBox
 	var cleanupModCtrl, cleanupModAlt, cleanupModShift, cleanupModWin, enableReasoning *walk.CheckBox
@@ -270,7 +272,22 @@ func runSettingsDialog() error {
 								Title:  "Output",
 								Layout: VBox{},
 								Children: []Widget{
-									CheckBox{AssignTo: &dictateInWindow, Text: "Dictate in LucidType (capture in a window, then review)", Checked: current.DictateInWindow},
+									CheckBox{AssignTo: &dictateInWindow, Text: "Dictate in LucidType (capture in a window, then review)", Checked: current.DictateInWindow,
+										OnCheckedChanged: func() { dictStartBox.SetVisible(dictateInWindow.Checked()) }},
+									Composite{
+										AssignTo: &dictStartBox,
+										Visible:  current.DictateInWindow,
+										Layout:   HBox{MarginsZero: true},
+										Children: []Widget{
+											Label{Text: "When the window opens:"},
+											ComboBox{
+												AssignTo:     &dictStartCombo,
+												Model:        []string{"Start with an empty box", "Keep the last dictation and add to it"},
+												CurrentIndex: map[bool]int{false: 0, true: 1}[current.DictateStartMode == "append"],
+											},
+											HSpacer{},
+										},
+									},
 									Label{Text: "(When on, the dictation hotkey opens a LucidType window and listens continuously. Click \"Done Dictating\" — or press the hotkey again — to send the text to the review window to clean up, then it's pasted where you started. Applies on your next dictation.)"},
 								},
 							},
@@ -556,6 +573,10 @@ func runSettingsDialog() error {
 							}
 							next.SilenceDurationMs = sil
 							next.DictateInWindow = dictateInWindow.Checked()
+							next.DictateStartMode = "clear"
+							if dictStartCombo.CurrentIndex() == 1 {
+								next.DictateStartMode = "append"
+							}
 
 							// --- Cleanup mode ---
 							var cmods []string

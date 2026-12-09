@@ -105,6 +105,12 @@ type Config struct {
 	// display + edit. Auto-clean-as-you-go is a planned follow-up.)
 	DictateInWindow bool `json:"dictate_in_window"`
 
+	// DictateStartMode decides what the dictation window holds when it
+	// opens: "clear" (default) = an empty box; "append" = the last
+	// dictation's text, so new speech is added to it. Same setting as
+	// Bedrock Panel's LucidType.
+	DictateStartMode string `json:"dictate_start_mode"`
+
 	// --- Cleanup mode (the second push-to-talk feature) ---
 
 	// CleanupHotkeyModifiers / CleanupHotkeyKey define the chord that triggers
@@ -362,6 +368,10 @@ func LoadConfig() (Config, string, bool) {
 	}
 	// Boolean: absent decodes to false, which is the classic paste default.
 	cfg.DictateInWindow = fromFile.DictateInWindow
+	cfg.DictateStartMode = "clear"
+	if fromFile.DictateStartMode == "append" {
+		cfg.DictateStartMode = "append"
+	}
 
 	// Cleanup-mode fields. Same merge philosophy as above: non-empty/non-zero
 	// values from the file override the defaults; absent ones keep the default.
