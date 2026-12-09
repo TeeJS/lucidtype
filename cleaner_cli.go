@@ -133,6 +133,9 @@ func findCLI(name string) (string, error) {
 		if native := nativeFromNpmShim(name, filepath.Dir(p)); native != "" {
 			return native, nil
 		}
+		// A .cmd shim needs cmd.exe to run, and we never spawn a shell (EDR).
+		return "", fmt.Errorf("%s is installed through npm, which LucidType can't start without a shell. "+
+			"Install the standalone version instead (see the note under Settings -> AI)", backendName(name))
 	}
 	return p, nil
 }
