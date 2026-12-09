@@ -703,34 +703,4 @@ func transcribeChunk(cfg Config, chunk Chunk) (string, bool) {
 	return text, true
 }
 
-// isLikelyHallucination reports whether a chunk transcript is one of Whisper's
-// well-known "silence hallucinations" — phrases the model emits when handed
-// near-silent or noise-only audio (it learned them from training data full of
-// YouTube captions: "Thanks for watching!", "Thank you.", etc.). When a whole
-// VAD chunk transcribes to ONLY one of these, it's almost certainly noise, not
-// something the user said, so we drop it instead of pasting garbage.
-//
-// Matching is on the entire trimmed transcript (lowercased, surrounding
-// punctuation stripped) — so a real sentence that merely contains "thank you"
-// is unaffected; only a chunk that is *nothing but* the phrase is dropped.
-// It's a denylist: add to it freely if new hallucinations show up in the log.
-func isLikelyHallucination(text string) bool {
-	n := strings.ToLower(strings.TrimSpace(text))
-	n = strings.Trim(n, " .,!?-…\"'")
-	switch n {
-	case "",
-		"you",
-		"thank you",
-		"thanks",
-		"thanks for watching",
-		"thank you for watching",
-		"thank you very much",
-		"bye",
-		"bye bye",
-		"pfft",
-		"subscribe",
-		"please subscribe":
-		return true
-	}
-	return false
-}
+// isLikelyHallucination lives in noisegate.go (ported from Bedrock Panel).
