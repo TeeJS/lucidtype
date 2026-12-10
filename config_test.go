@@ -23,3 +23,25 @@ func TestSpeechEngineOmittedByDefault(t *testing.T) {
 		t.Errorf("apple choice not saved: %s", b)
 	}
 }
+
+// An older config has no dictation_mode: the old checkbox decides, so an
+// upgrade never changes anyone's mode. A saved mode always wins.
+func TestMigrateDictationMode(t *testing.T) {
+	cases := []struct {
+		saved    string
+		inWindow bool
+		want     string
+	}{
+		{"", false, dictationModeLive},
+		{"", true, dictationModeWindow},
+		{"bogus", true, dictationModeWindow},
+		{dictationModePill, false, dictationModePill},
+		{dictationModePill, true, dictationModePill},
+		{dictationModeLive, true, dictationModeLive},
+	}
+	for _, c := range cases {
+		if got := migrateDictationMode(c.saved, c.inWindow); got != c.want {
+			t.Errorf("migrateDictationMode(%q, %v) = %q, want %q", c.saved, c.inWindow, got, c.want)
+		}
+	}
+}

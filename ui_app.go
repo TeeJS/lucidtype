@@ -91,14 +91,24 @@ func runUI() {
 		// nothing when clicked, so it's disabled (drawn greyed).
 		versionItem := fyne.NewMenuItem(versionLabel(), nil)
 		versionItem.Disabled = true
-		desk.SetSystemTrayMenu(fyne.NewMenu("LucidType",
+		trayModeItem = fyne.NewMenuItem("Dictation mode", nil)
+		trayModeItem.ChildMenu = fyne.NewMenu("")
+		// Shown only in the Hands-free modes (refreshTrayModeMenu): puts a
+		// dragged recording bar back at the bottom centre (T.J. #718).
+		trayResetBarItem = fyne.NewMenuItem("Reset recording bar position", resetPillPosition)
+		trayMenuItems = []*fyne.MenuItem{
 			versionItem,
 			fyne.NewMenuItemSeparator(),
+			trayModeItem,
+			trayResetBarItem,
 			fyne.NewMenuItem("Settings…", OpenSettings),
 			fyne.NewMenuItem("Run setup again…", OpenSetup),
 			fyne.NewMenuItemSeparator(),
 			fyne.NewMenuItem("Quit", a.Quit),
-		))
+		}
+		trayMenu = fyne.NewMenu("LucidType", trayMenuItems...)
+		refreshTrayModeMenu()
+		desk.SetSystemTrayMenu(trayMenu)
 		desk.SetSystemTrayIcon(trayIconIdle)
 	}
 
@@ -173,5 +183,68 @@ func stopRecordingIndicator() {
 	}
 	if cfg.NotifyBeep {
 		beep(beepStopFreqHz, beepDurationMs)
+	}
+}
+
+// The tray menu and its "Dictation mode" submenu, kept so the submenu's
+// tick can follow the setting (a change in Settings, or a pick here).
+var (
+	trayMenu         *fyne.Menu
+	trayModeItem     *fyne.MenuItem
+	trayResetBarItem *fyne.MenuItem
+	trayMenuItems    []*fyne.MenuItem // the full menu; Reset is left out when it doesn't apply
+)
+
+// refreshTrayModeMenu rebuilds the "Dictation mode" submenu with a tick on
+// the current mode. Fyne thread.
+func refreshTrayModeMenu() {
+	if trayModeItem == nil {
+		return
+	}
+	mode := currentConfig().DictationMode
+	var items []*fyne.MenuItem
+	for _, m := range dictationModes {
+		m := m
+		it := fyne.NewMenuItem(m.Label, func() { setDictationModeFromTray(m.Key) })
+		it.Checked = m.Key == mode
+		items = append(items, it)
+	}
+	trayModeItem.ChildMenu.Items = items
+	if trayMenu != nil {
+		handsFree := mode == dictationModePill || mode == dictationModePillPolished
+		var top []*fyne.MenuItem
+		for _, it := range trayMenuItems {
+			if it == trayResetBarItem && !handsFree {
+				continue
+			}
+			top = append(top, it)
+		}
+		trayMenu.Items = top
+		trayMenu.Refresh()
+	}
+}
+
+// setDictationModeFromTray switches the dictation mode, saves it to
+// config.json, and applies it from the next press of the hotkey.
+func setDictationModeFromTray(mode string) {
+	configWriteMu.Lock()
+	defer configWriteMu.Unlock()
+	next := currentConfig()
+	if next.DictationMode == mode {
+		return
+	}
+	next.DictationMode = mode
+	next.DictateInWindow = mode == dictationModeWindow
+	if err := next.Save(); err != nil {
+		log.Printf("tray: saving dictation mode: %v", err)
+	}
+	applyConfigChange(next)
+}
+
+// trayModeChanged moves the submenu's tick after the mode changes. Safe
+// from any goroutine.
+func trayModeChanged() {
+	if fyneApp != nil {
+		fyne.Do(refreshTrayModeMenu)
 	}
 }

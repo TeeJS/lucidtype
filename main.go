@@ -161,6 +161,9 @@ func applyConfigChange(next Config) {
 		log.Printf("hotkey changed (%s → %s)", oldHotkey, newHotkey)
 	}
 	reregisterChangedHotkeys(old, next)
+	if old.DictationMode != next.DictationMode {
+		trayModeChanged() // keep the tray submenu's tick in step
+	}
 }
 
 // registerHotkey registers the user-configured push-to-talk chord as a
@@ -221,16 +224,23 @@ func registerHotkey(stop <-chan struct{}, done chan<- struct{}) {
 
 	for {
 		// Wait for the first DOWN that starts a press cycle. Which flow runs
-		// depends on the live "Dictate in LucidType" setting (snapshotted per
-		// press, so toggling it in Settings applies on the next press):
-		//   - off: classic push-to-talk — record while held, paste on release.
-		//   - on:  a continuous capture session into the dictation window.
+		// depends on the live Dictation mode setting (read per press, so a
+		// change in Settings or the tray applies on the next press):
+		//   - Live at pauses: classic push-to-talk — record while held,
+		//     paste at each pause, stop on release.
+		//   - LucidType window: a continuous capture session into the
+		//     dictation window, then the review window.
+		//   - Hands-free (raw / polished): press to start, press again
+		//     to stop, one paste (pill.go).
 		if !waitPressOrStop(hk, stop) {
 			return
 		}
-		if currentConfig().DictateInWindow {
+		switch currentConfig().DictationMode {
+		case dictationModeWindow:
 			runContinuousDictation(hk, debounceWindow)
-		} else {
+		case dictationModePill, dictationModePillPolished:
+			runPillDictation(hk, debounceWindow)
+		default:
 			runPushToTalk(hk, debounceWindow)
 		}
 	}
@@ -677,24 +687,32 @@ func startDictConsumer(rec *ChunkedRecorder, sess *dictSession) <-chan struct{} 
 // hallucinations. Returns the cleaned transcript and true if it should be
 // used, or ("", false) to skip. Shared by both dictation consumers.
 func transcribeChunk(cfg Config, chunk Chunk) (string, bool) {
+	text, ok, _ := transcribeChunkErr(cfg, chunk)
+	return text, ok
+}
+
+// transcribeChunkErr is transcribeChunk that also reports a speech-server
+// failure (as opposed to a chunk that was merely empty or a hallucination),
+// so the helper pill can tell the user the server stopped responding.
+func transcribeChunkErr(cfg Config, chunk Chunk) (string, bool, error) {
 	start := time.Now()
 	text, err := Transcribe(speechEndpoint(cfg), cfg.Language, chunk.PCM)
 	elapsed := time.Since(start)
 	if err != nil {
 		log.Printf("chunk %d transcribe failed (%.2fs): %v", chunk.Seq, elapsed.Seconds(), err)
-		return "", false
+		return "", false, err
 	}
 	text = strings.TrimSpace(text)
 	log.Printf("chunk %d transcript (%.2fs, %d bytes audio): %q",
 		chunk.Seq, elapsed.Seconds(), len(chunk.PCM), text)
 	if text == "" {
-		return "", false
+		return "", false, nil
 	}
 	if isLikelyHallucination(text) {
 		log.Printf("chunk %d skipped (likely silence hallucination): %q", chunk.Seq, text)
-		return "", false
+		return "", false, nil
 	}
-	return text, true
+	return text, true, nil
 }
 
 // isLikelyHallucination lives in noisegate.go (ported from Bedrock Panel).

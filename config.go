@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // Config mirrors config.json. Field tags map JSON keys to Go fields.
@@ -119,6 +120,30 @@ type Config struct {
 	// keeps the classic paste-at-cursor behavior. (Phase 1: capture +
 	// display + edit. Auto-clean-as-you-go is a planned follow-up.)
 	DictateInWindow bool `json:"dictate_in_window"`
+
+	// DictationMode is how the dictation hotkey behaves (Settings →
+	// Dictation): "live" = push-to-talk, pasted at each pause (classic);
+	// "window" = the LucidType dictation window (what DictateInWindow used
+	// to switch on); "pill" = Hands-free – raw: press to start, press
+	// again to stop, one paste of exactly what was said; "pill_polished" =
+	// Hands-free – polished: the same, but the text goes through Cleanup or
+	// a Style first (PillFinish). Both show the pill (pill.go). Older configs have no dictation_mode, so
+	// LoadConfig derives it from dictate_in_window; DictateInWindow is kept
+	// in step on save so an older LucidType still reads the right mode.
+	DictationMode string `json:"dictation_mode"`
+
+	// PillFinish is what Hands-free – polished does when you stop:
+	// "cleanup" (the cleanup AI) or "style" (the rewrite AI with PillStyle).
+	// The recording bar's buttons (Raw / Cleanup / Style) change it for one
+	// recording only; each new bar opens on this choice again (T.J. #811).
+	PillFinish string `json:"pill_finish"`
+	// PillStyle is the rewrite style used when PillFinish is "style":
+	// "professional", "concise", "confident" or "custom".
+	PillStyle string `json:"pill_style"`
+	// PillPos is where the user dragged the recording bar to (T.J., #659);
+	// nil = the default, bottom centre. The tray menu's "Reset recording bar
+	// position" sets it back to nil (T.J. #718).
+	PillPos *PillPos `json:"pill_pos,omitempty"`
 
 	// SetupPending is true from first run until the setup window is finished
 	// or skipped (ui_setup.go). Absent in older configs = false, so existing
@@ -308,6 +333,9 @@ func DefaultConfig() Config {
 		RestoreClipboard:  false, // reliable default: leave transcript on clipboard
 		SilenceDurationMs: 400,
 		DictateInWindow:   false, // default: paste at cursor, as classic dictation
+		DictationMode:     dictationModeLive,
+		PillFinish:        pillFinishCleanup,
+		PillStyle:         "professional",
 
 		// Cleanup mode defaults.
 		CleanupHotkeyModifiers: []string{"Ctrl", "Shift"},
@@ -422,6 +450,15 @@ func LoadConfig() (Config, string, bool) {
 	}
 	// Boolean: absent decodes to false, which is the classic paste default.
 	cfg.DictateInWindow = fromFile.DictateInWindow
+	cfg.DictationMode = migrateDictationMode(fromFile.DictationMode, fromFile.DictateInWindow)
+	cfg.DictateInWindow = cfg.DictationMode == dictationModeWindow
+	if validPillFinish(fromFile.PillFinish) {
+		cfg.PillFinish = fromFile.PillFinish
+	}
+	if validRewriteStyle(fromFile.PillStyle) {
+		cfg.PillStyle = fromFile.PillStyle
+	}
+	cfg.PillPos = fromFile.PillPos // nil (absent) = bottom centre
 	cfg.SetupPending = fromFile.SetupPending
 	cfg.DictateStartMode = "clear"
 	if fromFile.DictateStartMode == "append" {
@@ -602,4 +639,121 @@ func upgradeCleanerPrompt(saved string) string {
 		}
 	}
 	return saved
+}
+
+// Dictation modes (Config.DictationMode).
+const (
+	dictationModeLive         = "live"
+	dictationModeWindow       = "window"
+	dictationModePill         = "pill"          // Hands-free – raw
+	dictationModePillPolished = "pill_polished" // Hands-free – polished
+)
+
+// dictationModes is the one list of dictation modes, in menu order, with
+// the names the user sees. Settings and the tray menu both build from it.
+var dictationModes = []struct{ Key, Label string }{
+	{dictationModeLive, "Live at pauses"},
+	{dictationModeWindow, "LucidType window"},
+	{dictationModePill, "Hands-free – raw"},
+	{dictationModePillPolished, "Hands-free – polished"},
+}
+
+// Helper-pill finishes (Config.PillFinish).
+const (
+	pillFinishRaw     = "raw" // the pill's "Raw" button; not a saved PillFinish
+	pillFinishCleanup = "cleanup"
+	pillFinishStyle   = "style"
+)
+
+// migrateDictationMode picks the dictation mode for a loaded config. A
+// config written before dictation_mode existed only has the old
+// dictate_in_window checkbox: on means the window, off means live. So
+// nobody's mode changes when they upgrade.
+func migrateDictationMode(saved string, dictateInWindow bool) string {
+	switch saved {
+	case dictationModeLive, dictationModeWindow, dictationModePill, dictationModePillPolished:
+		return saved
+	}
+	if dictateInWindow {
+		return dictationModeWindow
+	}
+	return dictationModeLive
+}
+
+func validPillFinish(s string) bool {
+	return s == pillFinishCleanup || s == pillFinishStyle
+}
+
+// rewriteStyles is THE list of rewrite styles: the config key and the label
+// shown everywhere (Settings, the review window, the pill). Add a style here
+// and every list follows.
+var rewriteStyles = []struct{ Key, Label string }{
+	{"professional", "Professional"},
+	{"concise", "Concise"},
+	{"confident", "Confident"},
+	{"custom", "Custom"},
+}
+
+// rewriteStyleKeys / rewriteStyleLabels are rewriteStyles' two columns, in
+// order, for the Settings controls.
+func rewriteStyleKeys() []string {
+	var out []string
+	for _, s := range rewriteStyles {
+		out = append(out, s.Key)
+	}
+	return out
+}
+
+func rewriteStyleLabels() []string {
+	var out []string
+	for _, s := range rewriteStyles {
+		out = append(out, s.Label)
+	}
+	return out
+}
+
+// customNoPromptLabel is how "Custom" reads wherever it can't be used yet
+// because no custom prompt is set (the pill, the review window).
+const customNoPromptLabel = "Custom (no prompt set)"
+
+func validRewriteStyle(s string) bool {
+	for _, st := range rewriteStyles {
+		if st.Key == s {
+			return true
+		}
+	}
+	return false
+}
+
+// configWriteMu serialises every read-modify-write of config.json from
+// inside the app (Settings Save, the tray's mode switch and Reset, a drag of
+// the recording bar, a pick on it), so one can't overwrite another's field.
+var configWriteMu sync.Mutex
+
+// PillPos is a dragged pill's spot, as fractions of the screen's work area
+// (the screen minus the taskbar or Dock). Both platforms follow this text:
+//   - X: the pill's LEFT edge, as a fraction of the free width (work width
+//     minus pill width): 0 = against the left edge, 1 = against the right.
+//   - Y: the pill's BOTTOM edge, as a fraction of the work height above the
+//     work area's bottom: 0 = on the taskbar/Dock, 1 = at the top.
+//
+// The bottom edge is what stays put, so a pill that grows (the Style menu,
+// a message) grows upward wherever it is, as it does by default; if that
+// would push it off the top, it's clamped back on screen. Fractions, not
+// pixels, so one saved spot works on whichever screen the user is typing on
+// (the pill can't be dragged between screens).
+type PillPos struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+// clampUnit keeps a fraction between 0 and 1.
+func clampUnit(f float64) float64 {
+	if f < 0 {
+		return 0
+	}
+	if f > 1 {
+		return 1
+	}
+	return f
 }
