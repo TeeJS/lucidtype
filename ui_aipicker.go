@@ -12,6 +12,8 @@
 package main
 
 import (
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -33,7 +35,7 @@ type aiPicker struct {
 	codexModelRow formRow
 
 	// The setup note for the CLI-based AIs.
-	cliNote    *widget.Label
+	cliBox     *fyne.Container
 	cliNoteRow formRow
 }
 
@@ -60,27 +62,6 @@ func backendIndex(id string) int {
 		}
 	}
 	return 0
-}
-
-// cliSetupNote tells the user what a CLI backend needs. Shown instead of
-// fields, so nothing on screen is irrelevant to the chosen AI.
-func cliSetupNote(backend string) string {
-	switch backend {
-	case backendClaude:
-		return "Uses your Claude Pro or Max plan through Claude Code — no API key needed.\n" +
-			"1. Install Claude Code (claude.com/claude-code).\n" +
-			"2. Run claude once in a terminal and sign in.\n" +
-			"Optional: a token from \"claude setup-token\" goes on the General tab."
-	case backendCodex:
-		return "Uses your ChatGPT plan through OpenAI's Codex CLI — no API key needed.\n" +
-			"1. Install it: npm install -g @openai/codex\n" +
-			"2. Run codex once in a terminal and sign in with ChatGPT."
-	case backendCopilot:
-		return "Uses your GitHub Copilot plan through the Copilot CLI — no API key needed.\n" +
-			"1. Install it: winget install GitHub.Copilot\n" +
-			"2. Run copilot once in a terminal and sign in with GitHub."
-	}
-	return ""
 }
 
 // newAIPicker builds the picker. endpointRows are the tab's own endpoint
@@ -115,8 +96,8 @@ func newAIPicker(onLayoutChange func(), init aiPickerInit, endpointRows []formRo
 	}
 	p.codexModelRow = row("Model:", p.codexModel)
 
-	p.cliNote = widget.NewLabel("")
-	p.cliNoteRow = rightRow(p.cliNote)
+	p.cliBox = container.NewStack()
+	p.cliNoteRow = rightRow(p.cliBox)
 
 	p.combo = widget.NewSelect(backendLabels(), nil)
 	p.combo.SetSelectedIndex(backendIndex(init.backend))
@@ -159,7 +140,9 @@ func (p *aiPicker) refresh() {
 	}
 	// Hidden until Codex has run once and saved its model list.
 	p.codexModelRow.setVisible(b == backendCodex && len(p.codexModel.Options) > 0)
-	note := cliSetupNote(b)
-	p.cliNote.SetText(wrapText(note, narrowHintWidth))
-	p.cliNoteRow.setVisible(note != "")
+	p.cliBox.RemoveAll()
+	if c := cliSetupContent(b); c != nil {
+		p.cliBox.Add(c)
+	}
+	p.cliNoteRow.setVisible(len(p.cliBox.Objects) > 0)
 }

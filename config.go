@@ -223,7 +223,7 @@ const defaultCleanerSystemPrompt = "Fix the grammar, spelling, and punctuation i
 	"Remove any filler words like: Uh, er, ah, mm, mmm, like (when used unnecessarily). " +
 	"Combine fragmented or run-on sentences into clear, complete ones, and remove false starts " +
 	"and repeated words, while keeping the original meaning and voice. " +
-	"If the text is long, break it into paragraphs where the topic changes; keep short text as one paragraph. " +
+	"If the text has more than about five sentences, split it into short paragraphs of two to four related sentences each, separated by a blank line; keep shorter text as one paragraph. " +
 	"Output only the corrected text, with no preamble, quotes, or explanation."
 
 // oldDefaultCleanerSystemPrompts are earlier shipped defaults. A saved prompt
@@ -236,6 +236,14 @@ var oldDefaultCleanerSystemPrompts = []string{
 		"Remove any filler words like: Uh, er, ah, mm, mmm, like (when used unnecessarily). " +
 		"Combine fragmented or run-on sentences into clear, complete ones, and remove false starts " +
 		"and repeated words, while keeping the original meaning and voice. " +
+		"Output only the corrected text, with no preamble, quotes, or explanation.",
+	// 0.2.0-dev: the first paragraph sentence (too weak: one-topic text stayed one block).
+	"Fix the grammar, spelling, and punctuation in the user's text. " +
+		"Preserve the author's original wording, tone, and voice as much as possible. " +
+		"Remove any filler words like: Uh, er, ah, mm, mmm, like (when used unnecessarily). " +
+		"Combine fragmented or run-on sentences into clear, complete ones, and remove false starts " +
+		"and repeated words, while keeping the original meaning and voice. " +
+		"If the text is long, break it into paragraphs where the topic changes; keep short text as one paragraph. " +
 		"Output only the corrected text, with no preamble, quotes, or explanation.",
 }
 
