@@ -71,7 +71,7 @@ On **both** Windows and the Mac, with the release build:
 
 **Paste:** one paste at the end, into the app that has the cursor **when you stop** (not the one in front when you started). It goes through the same paste-at-cursor path as today (Windows `sendCtrlV`; Mac Choose Apps, with the clipboard-only fallback and notice). If that app is LucidType itself, the text goes in directly, as setup's Try-it box already does.
 
-*PROPOSED, needs T.J.:* **Speech server fails mid-recording:** the pill shows the error at once, and when you stop, the text transcribed so far is pasted (as Raw, Cleanup or Style), so what did get through isn't lost. The alternative is to throw the whole recording away.
+*PROPOSED, needs T.J.:* **Speech server fails mid-recording:** the pill shows "Speech server stopped responding; the rest wasn't transcribed" at once. When you stop, the text transcribed so far is pasted as Raw (no AI step), so what did get through isn't lost. If nothing was transcribed, nothing is pasted. The alternative is to throw the whole recording away.
 
 **Nothing said:** if the recording is silent or contains only a known Whisper hallucination, the pill closes, nothing is pasted, and no AI call is made.
 
