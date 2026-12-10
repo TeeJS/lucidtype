@@ -206,15 +206,23 @@ func newPasteSetupStep(cfg Config) setupStep {
 	}
 	steps.SetText(wrapText(keystrokeHowTo(paste.NotGranted, true), hintWidth))
 	start, stop := watchWhileShown(paste.CanPostEvents, show)
+	ready := false // the initial SetSelected below is not a user choice
 	choice = widget.NewRadioGroup([]string{pasteForMe, pasteClipboard}, func(s string) {
 		note.SetText(wrapText(pasteMethodNote(s), hintWidth))
 		setShown(permBox, s == pasteForMe)
+		if ready {
+			// Apply the choice the moment it's clicked, not only on Next:
+			// T.J. switched to "Paste for me", dictated without pressing
+			// Next, and the old "clipboard" setting was still in force.
+			savePasteMethodFn(pasteMethodValue(s))
+		}
 	})
 	if cfg.PasteMethod == pasteMethodClipboard {
 		choice.SetSelected(pasteClipboard)
 	} else {
 		choice.SetSelected(pasteForMe)
 	}
+	ready = true
 	return setupStep{
 		title: "Pasting",
 		body: container.NewVBox(
@@ -229,4 +237,23 @@ func newPasteSetupStep(cfg Config) setupStep {
 			return nil
 		},
 	}
+}
+
+// savePasteMethodFn is savePasteMethod; tests swap it out so clicking
+// through steps never writes the real config.json.
+var savePasteMethodFn = savePasteMethod
+
+// savePasteMethod saves and applies just the paste method, right away.
+func savePasteMethod(v string) {
+	c := currentConfig()
+	if c.PasteMethod == v {
+		return
+	}
+	c.PasteMethod = v
+	if err := c.Save(); err != nil {
+		log.Printf("setup: couldn't save the paste method: %v", err)
+		return
+	}
+	applyConfigChange(c)
+	log.Printf("setup: paste method is now %q", v)
 }

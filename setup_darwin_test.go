@@ -23,6 +23,10 @@ const setupContentWidth = 680 - 26 - 8
 // stay static").
 func TestMacSetupStepsFitWindow(t *testing.T) {
 	test.NewTempApp(t)
+	// Clicking the radios must not save anything to the real config.
+	saved := savePasteMethodFn
+	savePasteMethodFn = func(string) {}
+	t.Cleanup(func() { savePasteMethodFn = saved })
 	cfg := DefaultConfig()
 	steps := append([]setupStep{setupSpeechStep(cfg)}, setupPermissionSteps(cfg)...)
 	for _, s := range steps {
