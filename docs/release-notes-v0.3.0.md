@@ -1,25 +1,29 @@
 # LucidType v0.3.0
 
-**New dictation mode: the helper pill.** Press the hotkey once, talk as long as you like, press it again, and the text lands at your cursor. You don't have to hold anything down.
+**New: hands-free dictation.** Press the hotkey once, talk as long as you like, press it again, and the text lands at your cursor. You don't have to hold anything down.
 
 ## New
 
-- **Helper pill** (Windows and Mac). In Settings → Dictation, set **Dictation mode** to **Helper pill**. Then:
+- **Two hands-free dictation modes** (Windows and Mac). In Settings → Dictation, set **Dictation mode** to:
+  - **Hands-free – raw:** pastes exactly what you said.
+  - **Hands-free – polished:** cleans up or restyles it first.
+
+  Then:
   1. **Press the Dictate hotkey once.** A small pill appears at the bottom of the screen, on the monitor you're working on, with a mic icon, a live level bar, **Raw | Cleanup | Style▾** and an **X**.
   2. **Talk.** Pauses are fine. LucidType transcribes as you go, so stopping is quick.
-  3. **Press the hotkey again.** The whole text is pasted at your cursor in one go, in the way the pill shows:
+  3. **Press the hotkey again.** The whole text is pasted at your cursor in one go, in the way the pill shows. It starts on your mode's choice, and a click changes it for that recording only:
      - **Raw:** exactly what you said.
      - **Cleanup:** grammar, punctuation and filler words fixed first.
      - **Style:** rewritten as Professional, Concise, Confident or Custom.
   4. **Changed your mind?** Press **Esc** or click **X** at any time, even while the pill is working. The recording is thrown away and nothing is pasted.
 
   The pill never takes the cursor away from your app, even when you click its buttons, so the text goes where you were typing. There's no review window in this mode; Cleanup and Rewrite hotkeys still give you one.
-- **"When you stop" setting.** Choose what the pill starts on (Raw, Cleanup or a Style) in Settings → Dictation. A click on the pill changes it for that recording only.
-- **Dictation mode in the tray menu.** Right-click the tray icon (Mac: click the menu-bar icon) → **Dictation mode** to switch between **Live at pauses**, **LucidType window** and **Helper pill** without opening Settings.
+- **"When you stop" setting.** For **Hands-free – polished**, choose Cleanup or a Style in Settings → Dictation. That's what the pill starts on.
+- **Dictation mode in the tray menu.** Right-click the tray icon (Mac: click the menu-bar icon) → **Dictation mode** to switch between **Live at pauses**, **LucidType window**, **Hands-free – raw** and **Hands-free – polished** without opening Settings.
 
 ## Changed
 
-- **Settings → Dictation has a Dictation mode choice.** The old "Dictate in LucidType" checkbox is now the **LucidType window** mode. Your current mode carries over, so nothing changes until you pick the pill.
+- **Settings → Dictation has a Dictation mode choice.** The old "Dictate in LucidType" checkbox is now the **LucidType window** mode. Your current mode carries over, so nothing changes until you pick a hands-free mode.
 
 ## If something goes wrong, you don't lose what you said
 
