@@ -104,8 +104,14 @@ sips -z 16 16 "$ICONSET/icon_32x32.png" --out "$ICONSET/icon_16x16.png" >/dev/nu
 iconutil -c icns "$ICONSET" -o "$RES/LucidType.icns"
 
 # 5. Sign ad-hoc: helper first, then the app.
-codesign --force --options runtime --sign - "$MACOS/lucidtype-speech"
-codesign --force --options runtime --entitlements "$HERE/entitlements.plist" --sign - "$APP"
+# SIGN_ID: "-" (default) signs ad-hoc. A real identity, e.g.
+#   SIGN_ID="Developer ID Application: Thomas Schmitz (6JAQ2U3T48)"
+# is needed to TEST permissions: macOS 27 silently ignores Accessibility /
+# keystroke-permission requests from ad-hoc apps (no prompt, not listed),
+# and a stable identity keeps a granted permission across rebuilds.
+SIGN_ID=${SIGN_ID:--}
+codesign --force --options runtime --timestamp=none --sign "$SIGN_ID" "$MACOS/lucidtype-speech"
+codesign --force --options runtime --timestamp=none --entitlements "$HERE/entitlements.plist" --sign "$SIGN_ID" "$APP"
 codesign --verify --strict "$APP"
 
 echo "build-app: built $APP ($(lipo -archs "$MACOS/LucidType"))"
