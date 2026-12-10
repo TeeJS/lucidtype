@@ -131,6 +131,70 @@ static void ltRememberPillScreen(void) { ltPillArea = ltActiveVisibleFrame(); }
 // ltPlaceBottomCentre: bottom centre of the remembered area, gap points
 // above the Dock. Cocoa's origin is bottom-left, so keeping the origin
 // while the pill grows (the Style menu) makes it grow upward.
+// ltClampToArea keeps a frame of size sz inside the remembered area.
+static NSPoint ltClampToArea(NSPoint o, NSSize sz) {
+	NSRect a = ltPillArea;
+	if (a.size.width <= 0) {
+		a = NSScreen.mainScreen.visibleFrame;
+	}
+	o.x = MAX(NSMinX(a), MIN(o.x, NSMaxX(a) - sz.width));
+	o.y = MAX(NSMinY(a), MIN(o.y, NSMaxY(a) - sz.height));
+	return o;
+}
+
+// Dragging: follow the cursor's SCREEN position from where the drag
+// started (not Fyne's in-window deltas, which jump once the window moves
+// under the pointer). Both points are Cocoa screen coordinates, so the
+// difference needs no flip.
+static NSPoint ltDragMouse0, ltDragOrigin0;
+
+static int ltLeftButtonDown(void) { return ([NSEvent pressedMouseButtons] & 1) ? 1 : 0; }
+
+static void ltDragStart(uintptr_t p) {
+	NSWindow *w = (__bridge NSWindow *)(void *)p;
+	ltDragMouse0 = [NSEvent mouseLocation];
+	ltDragOrigin0 = w.frame.origin;
+}
+
+static void ltDragMove(uintptr_t p) {
+	NSWindow *w = (__bridge NSWindow *)(void *)p;
+	NSPoint m = [NSEvent mouseLocation];
+	NSPoint o = NSMakePoint(ltDragOrigin0.x + (m.x - ltDragMouse0.x),
+		ltDragOrigin0.y + (m.y - ltDragMouse0.y));
+	[w setFrameOrigin:ltClampToArea(o, w.frame.size)];
+}
+
+// ltPillFraction: where the pill sits in the remembered area, as the
+// shared convention (config.go PillPos): fx = left edge's share of the
+// free width; fy = bottom edge's height above the area's bottom, as a
+// share of the area's height.
+static int ltPillFraction(uintptr_t p, double *fx, double *fy) {
+	NSWindow *w = (__bridge NSWindow *)(void *)p;
+	NSRect a = ltPillArea, f = w.frame;
+	if (a.size.width <= 0 || a.size.height <= 0) {
+		return 0;
+	}
+	double free = a.size.width - f.size.width;
+	*fx = free > 0 ? (f.origin.x - NSMinX(a)) / free : 0.5;
+	*fy = (f.origin.y - NSMinY(a)) / a.size.height;
+	*fx = MAX(0, MIN(1, *fx));
+	*fy = MAX(0, MIN(1, *fy));
+	return 1;
+}
+
+// ltPlaceAtFraction: the reverse of ltPillFraction, clamped so the whole
+// pill stays on screen. Keeping the bottom edge means a growing pill
+// (the Style menu) grows upward, as at the default spot.
+static void ltPlaceAtFraction(uintptr_t p, double width, double fx, double fy) {
+	NSWindow *w = (__bridge NSWindow *)(void *)p;
+	NSRect a = ltPillArea;
+	if (a.size.width <= 0) {
+		a = NSScreen.mainScreen.visibleFrame;
+	}
+	NSPoint o = NSMakePoint(NSMinX(a) + fx * (a.size.width - width), NSMinY(a) + fy * a.size.height);
+	[w setFrameOrigin:ltClampToArea(o, NSMakeSize(width, w.frame.size.height))];
+}
+
 static void ltPlaceBottomCentre(uintptr_t p, double width, double gap) {
 	NSWindow *w = (__bridge NSWindow *)(void *)p;
 	NSRect a = ltPillArea;
@@ -201,6 +265,46 @@ func PlacePill(nsWindow uintptr, width, gap float64) {
 		return
 	}
 	C.ltPlaceBottomCentre(C.uintptr_t(nsWindow), C.double(width), C.double(gap))
+}
+
+// PillDragStart records where a drag of the pill began. Main thread only.
+func PillDragStart(nsWindow uintptr) {
+	if nsWindow != 0 {
+		C.ltDragStart(C.uintptr_t(nsWindow))
+	}
+}
+
+// LeftButtonDown reports whether the left mouse button is held right now
+// (read from the system, so it works without any events reaching us).
+func LeftButtonDown() bool { return C.ltLeftButtonDown() == 1 }
+
+// PillDragMove moves the pill to follow the cursor since PillDragStart,
+// kept on its screen. It never activates LucidType. Main thread only.
+func PillDragMove(nsWindow uintptr) {
+	if nsWindow != 0 {
+		C.ltDragMove(C.uintptr_t(nsWindow))
+	}
+}
+
+// PillFraction reports the pill's spot as the shared fractions (see
+// config.go PillPos); ok is false if the screen is unknown. Main thread only.
+func PillFraction(nsWindow uintptr) (fx, fy float64, ok bool) {
+	if nsWindow == 0 {
+		return 0, 0, false
+	}
+	var cx, cy C.double
+	if C.ltPillFraction(C.uintptr_t(nsWindow), &cx, &cy) == 0 {
+		return 0, 0, false
+	}
+	return float64(cx), float64(cy), true
+}
+
+// PlacePillAt puts the pill at saved fractions (see PillFraction) on the
+// remembered screen, kept fully on it. width is in points. Main thread only.
+func PlacePillAt(nsWindow uintptr, width, fx, fy float64) {
+	if nsWindow != 0 {
+		C.ltPlaceAtFraction(C.uintptr_t(nsWindow), C.double(width), C.double(fx), C.double(fy))
+	}
 }
 
 // Beep plays the user's system alert sound (System Settings → Sound),
