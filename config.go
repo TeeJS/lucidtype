@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // Config mirrors config.json. Field tags map JSON keys to Go fields.
@@ -724,6 +725,11 @@ func validRewriteStyle(s string) bool {
 	}
 	return false
 }
+
+// configWriteMu serialises every read-modify-write of config.json from
+// inside the app (Settings Save, the tray's mode switch and Reset, a drag of
+// the recording bar, a pick on it), so one can't overwrite another's field.
+var configWriteMu sync.Mutex
 
 // PillPos is a dragged pill's spot, as fractions of the screen's work area
 // (the screen minus the taskbar or Dock). Both platforms follow this text:

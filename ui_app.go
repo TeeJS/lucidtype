@@ -227,6 +227,8 @@ func refreshTrayModeMenu() {
 // setDictationModeFromTray switches the dictation mode, saves it to
 // config.json, and applies it from the next press of the hotkey.
 func setDictationModeFromTray(mode string) {
+	configWriteMu.Lock()
+	defer configWriteMu.Unlock()
 	next := currentConfig()
 	if next.DictationMode == mode {
 		return

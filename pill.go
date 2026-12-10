@@ -173,6 +173,8 @@ func pillDragEnded(w fyne.Window) {
 // savePillPos stores the pill's spot in config.json. It changes only that
 // one field, starting from the live config, so nothing else moves.
 func savePillPos(p *PillPos) {
+	configWriteMu.Lock()
+	defer configWriteMu.Unlock()
 	next := currentConfig()
 	next.PillPos = p
 	if err := next.Save(); err != nil {
@@ -355,13 +357,21 @@ func (s *pillSession) choose(finish, style string) {
 	// is its own mode. In Hands-free – raw nothing is remembered, so that
 	// mode always starts on Raw.
 	if s.polished && finish != pillFinishRaw {
-		go savePillFinish(finish, style)
+		go s.saveChoice()
 	}
 }
 
-// savePillFinish stores the polished mode's starting choice in config.json,
-// changing only those two fields of the live config.
-func savePillFinish(finish, style string) {
+// saveChoice stores the polished mode's starting choice in config.json,
+// changing only those two fields of the live config. It reads the choice
+// under the lock, not from the click that started it, so after two quick
+// clicks the last one is what's saved whichever goroutine runs first.
+func (s *pillSession) saveChoice() {
+	configWriteMu.Lock()
+	defer configWriteMu.Unlock()
+	finish, style := s.chosen()
+	if finish == pillFinishRaw {
+		return // Raw is for this recording only
+	}
 	next := currentConfig()
 	if next.PillFinish == finish && next.PillStyle == style {
 		return

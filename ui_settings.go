@@ -443,20 +443,15 @@ func buildSettingsWindow() fyne.Window {
 			return
 		}
 		next.SilenceDurationMs = sil
-		// Only change the mode if it was changed HERE: the tray submenu may
-		// have switched it while this window was open, and Save must not
-		// quietly put the old one back.
+		// The mode, the recording bar's spot and its starting choice can
+		// change while this window is open (tray menu, a drag, a click on
+		// the bar). They're taken from the live config at the moment of
+		// saving (below, under configWriteMu), unless changed HERE, so
+		// Save never quietly puts an old value back.
 		if modeTouched {
 			next.DictationMode = modeKeys[indexOf(modeLabels, modeRadio.Selected)]
-		} else {
-			next.DictationMode = currentConfig().DictationMode
 		}
-		next.DictateInWindow = next.DictationMode == dictationModeWindow
-		next.PillPos = currentConfig().PillPos // dragged/reset live, never from this window
-		if !finishTouched {
-			live := currentConfig()
-			next.PillFinish, next.PillStyle = live.PillFinish, live.PillStyle
-		} else {
+		if finishTouched {
 			if i := pillFinishSelect.SelectedIndex(); i >= 0 {
 				next.PillFinish = finishKeys[i]
 			}
@@ -507,10 +502,6 @@ func buildSettingsWindow() fyne.Window {
 		}
 		next.RewriteTimeoutMs = rwto
 		next.RewritePromptCustom = rwCustomEdit.Text
-		if next.DictationMode == dictationModePillPolished && next.PillFinish == pillFinishStyle && next.PillStyle == "custom" && strings.TrimSpace(next.RewritePromptCustom) == "" {
-			showError("Custom needs a prompt", "Hands-free – polished is set to the Custom style, but no custom prompt is set. Type one in the Rewrite tab's Custom prompt box, or pick another style under Dictation → When you stop.")
-			return
-		}
 		next.RewriteStyle = "professional"
 		for i, l := range styleLabels {
 			if l == rwStyle.Selected {
@@ -518,12 +509,32 @@ func buildSettingsWindow() fyne.Window {
 			}
 		}
 
-		// Persist + apply.
-		if err := next.Save(); err != nil {
+		// Persist + apply, holding configWriteMu so a tray click, drag or
+		// bar click can't save in between and be overwritten.
+		configWriteMu.Lock()
+		live := currentConfig()
+		if !modeTouched {
+			next.DictationMode = live.DictationMode
+		}
+		next.DictateInWindow = next.DictationMode == dictationModeWindow
+		next.PillPos = live.PillPos // dragged/reset live, never from this window
+		if !finishTouched {
+			next.PillFinish, next.PillStyle = live.PillFinish, live.PillStyle
+		}
+		if next.DictationMode == dictationModePillPolished && next.PillFinish == pillFinishStyle && next.PillStyle == "custom" && strings.TrimSpace(next.RewritePromptCustom) == "" {
+			configWriteMu.Unlock()
+			showError("Custom needs a prompt", "Hands-free – polished is set to the Custom style, but no custom prompt is set. Type one in the Rewrite tab's Custom prompt box, or pick another style under Dictation → When you stop.")
+			return
+		}
+		err = next.Save()
+		if err == nil {
+			applyConfigChange(next)
+		}
+		configWriteMu.Unlock()
+		if err != nil {
 			showError("Save failed", err.Error())
 			return
 		}
-		applyConfigChange(next)
 		w.Close()
 	}
 
