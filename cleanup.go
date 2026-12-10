@@ -140,7 +140,7 @@ func runReviewFlow(startOption string) {
 		log.Printf("review(%s): clipboard didn't change after Ctrl+C (nothing selected?); aborting", startOption)
 		return
 	}
-	original, ok := readClipboardText()
+	original, ok := readClipboardTextWait(time.Second)
 	if !ok || strings.TrimSpace(original) == "" {
 		log.Printf("review(%s): no usable text on clipboard after copy; aborting", startOption)
 		return
@@ -177,7 +177,7 @@ func runReviewFlow(startOption string) {
 		cleanupFailBeep()
 		return
 	}
-	if err := sendCtrlV(); err != nil {
+	if err := sendCtrlVAfterRelease(); err != nil {
 		log.Printf("review(%s): send Ctrl+V failed: %v", startOption, err)
 		cleanupFailBeep()
 		return
