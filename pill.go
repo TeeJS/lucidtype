@@ -174,7 +174,7 @@ func savePillPos(p *PillPos) {
 	next := currentConfig()
 	next.PillPos = p
 	if err := next.Save(); err != nil {
-		log.Printf("pill: saving position: %v", err)
+		log.Printf("recording bar: saving position: %v", err)
 	}
 	appConfig.Store(&next)
 }
@@ -228,7 +228,7 @@ func openPill(cfg Config) *pillSession {
 func (s *pillSession) build(customSet bool) {
 	drv, ok := fyneApp.Driver().(desktop.Driver)
 	if !ok {
-		log.Print("pill: this platform can't make a borderless window")
+		log.Print("recording bar: this platform can't make a borderless window")
 		s.win = fyneApp.NewWindow("LucidType")
 	} else {
 		s.win = drv.CreateSplashWindow() // borderless, no title bar
@@ -496,7 +496,7 @@ func startPillConsumer(rec *ChunkedRecorder, sess *pillSession) *pillCollector {
 			sess.showWarning(pillNoServerText)
 			for range rec.Chunks() {
 			}
-			log.Print("pill: transcribe skipped: speech server not set (Settings → Dictation)")
+			log.Print("recording bar: transcribe skipped: speech server not set (Settings → Dictation)")
 			return
 		}
 		for chunk := range rec.Chunks() {
@@ -529,7 +529,7 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	waitForRelease(hk, debounceWindow) // consume the press that started it
 
 	sess := openPill(cfg)
-	log.Print("pill: recording started")
+	log.Print("recording bar: recording started")
 	esc, escDone := registerPillEsc(sess.cancel)
 	startRecordingIndicator()
 	rec := StartChunkedRecordingWithLevel(cfg.SilenceDurationMs, sess.setLevel)
@@ -539,10 +539,10 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	select {
 	case <-hk.Keydown():
 		waitForRelease(hk, debounceWindow)
-		log.Print("pill: hotkey — stopping")
+		log.Print("recording bar: hotkey — stopping")
 	case <-sess.cancelled():
 		cancelled = true
-		log.Print("pill: cancelled (X or Esc) — discarding")
+		log.Print("recording bar: cancelled (X or Esc) — discarding")
 	}
 	// Esc stays claimed until the pill closes: X and Esc cancel at any
 	// time, including "Working…" (T.J., #574).
@@ -554,7 +554,7 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	defer stopIgnoring()
 
 	if _, err := rec.Stop(); err != nil {
-		log.Printf("pill: recording failed: %v", err)
+		log.Printf("recording bar: recording failed: %v", err)
 	}
 	stopRecordingIndicator()
 	<-col.done
@@ -580,7 +580,7 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 			sess.showMessage(pillSpeechFailedText)
 			waitOrCancel(sess, 3*time.Second)
 		}
-		log.Print("pill: nothing said; nothing pasted")
+		log.Print("recording bar: nothing said; nothing pasted")
 		sess.close()
 		return
 	}
@@ -611,14 +611,14 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		case <-sess.cancelled():
 			// Cancelled while the AI works: throw it all away. The AI call
 			// finishes on its own (bounded by its timeout) and is ignored.
-			log.Print("pill: cancelled during Working… — discarding")
+			log.Print("recording bar: cancelled during Working… — discarding")
 			sess.close()
 			return
 		}
 		res, err := r.out, r.err
 		if err != nil || strings.TrimSpace(res) == "" {
 			// A: the AI failed or timed out — paste what was said instead.
-			log.Printf("pill: %s failed, pasting raw text: %v", option, err)
+			log.Printf("recording bar: %s failed, pasting raw text: %v", option, err)
 			errText = "The AI step failed, so what you said was pasted as is."
 			if err != nil {
 				errText = "The AI step failed (" + err.Error() + "), so what you said was pasted as is."
@@ -632,12 +632,12 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	}
 
 	if isClosed(sess.cancelled()) {
-		log.Print("pill: cancelled — discarding")
+		log.Print("recording bar: cancelled — discarding")
 		sess.close()
 		return
 	}
 	pastePillText(out)
-	log.Printf("pill: pasted %d chars (%s)", len(out), finish)
+	log.Printf("recording bar: pasted %d chars (%s)", len(out), finish)
 	if errText != "" {
 		sess.showMessage(errText)
 		waitOrCancel(sess, 4*time.Second) // X / Esc closes the message early
@@ -650,14 +650,14 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 func pastePillText(text string) {
 	if clipboardOnly() {
 		if err := writeClipboardText(text); err != nil {
-			log.Printf("pill: clipboard write failed: %v", err)
+			log.Printf("recording bar: clipboard write failed: %v", err)
 			return
 		}
 		noticeClipboardReady()
 		return
 	}
 	if err := Paste(text); err != nil {
-		log.Printf("pill: paste failed: %v", err)
+		log.Printf("recording bar: paste failed: %v", err)
 	}
 }
 
@@ -672,7 +672,7 @@ func ignoreHotkeyPresses(hk *platformHotkey) (stop func()) {
 		for {
 			select {
 			case <-hk.Keydown():
-				log.Print("pill: hotkey ignored while finishing")
+				log.Print("recording bar: hotkey ignored while finishing")
 			case <-hk.Keyup():
 			case <-quit:
 				return
@@ -692,7 +692,7 @@ func registerPillEsc(onEsc func()) (*platformHotkey, chan struct{}) {
 	done := make(chan struct{})
 	hk := newPlatformHotkey(nil, pillEscKey)
 	if err := registerPlatformHotkey(hk); err != nil {
-		log.Printf("pill: could not claim Esc (the X still cancels): %v", err)
+		log.Printf("recording bar: could not claim Esc (the X still cancels): %v", err)
 		return nil, done
 	}
 	go func() {
@@ -713,7 +713,7 @@ func unregisterPillEsc(hk *platformHotkey, done chan struct{}) {
 		return
 	}
 	if err := unregisterPlatformHotkey(hk); err != nil {
-		log.Printf("pill: releasing Esc: %v", err)
+		log.Printf("recording bar: releasing Esc: %v", err)
 	}
 }
 

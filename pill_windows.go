@@ -71,7 +71,7 @@ var pillWork windows.Rect
 func makePillNonActivating(w fyne.Window) {
 	nw, ok := w.(driver.NativeWindow)
 	if !ok {
-		log.Print("pill: window has no native handle")
+		log.Print("recording bar: window has no native handle")
 		return
 	}
 	nw.RunNative(func(ctx any) {
