@@ -333,6 +333,8 @@ func newTrySetupStep(cfg Config) setupStep {
 			box,
 			pasteNote,
 			hint("Nothing appears? Press Back to the speech step and press Check to test the connection."),
+			widget.NewSeparator(),
+			hint("More options are in Settings: rewrite styles, prompts, the microphone level, sounds and more. To open it, "+trayMenuWhere+" and choose Settings…"),
 		),
 		onShow: func() {
 			setShown(pasteNote, tryItPasteNote() != "")
