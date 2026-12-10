@@ -51,6 +51,11 @@ func main() {
 	// (see platform_windows.go for why this moved out of the manifest).
 	setProcessDPIAware()
 	log.Print("lucidtype starting")
+	if !acquireSingleInstance(configPath()) {
+		log.Print("another LucidType is already running with this config; exiting")
+		showAlreadyRunning()
+		return
+	}
 	cfg, cfgPath, existed := LoadConfig()
 	appConfig.Store(&cfg)
 	configExisted = existed

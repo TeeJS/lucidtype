@@ -24,7 +24,7 @@ import (
 // the user's Config at startup (wired up in a later sub-step).
 type LLMConfig struct {
 	// Endpoint is the OpenAI-compatible base URL, including the /v1 segment,
-	// e.g. "https://lite.schmitzplex.com/v1". Clean() appends "/chat/completions".
+	// e.g. "https://your-litellm-host/v1". Clean() appends "/chat/completions".
 	Endpoint string
 	// Model is the public model name the proxy advertises, e.g. "glm-4.7-flash"
 	// (NOT litellm's internal "openai/glm-4.7-flash" routing name).

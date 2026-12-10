@@ -155,7 +155,7 @@ type Config struct {
 	CleanerCodexModel string `json:"cleaner_codex_model,omitempty"`
 
 	// CleanerEndpoint is the OpenAI-compatible base URL (including the /v1
-	// segment) of the litellm gateway, e.g. "https://lite.schmitzplex.com/v1".
+	// segment) of the litellm gateway, e.g. "https://your-litellm-host/v1".
 	CleanerEndpoint string `json:"cleaner_endpoint"`
 
 	// CleanerModel is the public model name to request, e.g. "glm-4.7-flash".
@@ -312,19 +312,19 @@ func DefaultConfig() Config {
 		// Cleanup mode defaults.
 		CleanupHotkeyModifiers: []string{"Ctrl", "Shift"},
 		CleanupHotkeyKey:       "Backtick",
-		CleanerEndpoint:        "https://lite.schmitzplex.com/v1",
-		CleanerModel:           "glm-4.7-flash",
+		CleanerEndpoint:        "", // blank: each user picks their own AI in setup (T.J., 2026-12-09)
+		CleanerModel:           "",
 		APIKey:                 "", // must be set in the local config.json
 		CleanerSystemPrompt:    defaultCleanerSystemPrompt,
 		CleanerEnableReasoning: false, // fast by default; see field doc
 		CleanerTimeoutMs:       30000,
 
-		// Rewrite mode defaults. Endpoint/model mirror cleanup so it works out
-		// of the box; point RewriteModel at a bigger model if you want.
+		// Rewrite mode defaults. Blank like cleanup; setup gives both the
+		// same AI, and Settings can point rewrite at a bigger model.
 		RewriteHotkeyModifiers:    []string{"Ctrl", "Alt"},
 		RewriteHotkeyKey:          "Backtick",
-		RewriteEndpoint:           "https://lite.schmitzplex.com/v1",
-		RewriteModel:              "glm-4.7-flash",
+		RewriteEndpoint:           "",
+		RewriteModel:              "",
 		RewriteAPIKey:             "", // blank → falls back to the cleanup APIKey
 		RewriteEnableReasoning:    false,
 		RewriteTimeoutMs:          30000,

@@ -19,3 +19,6 @@ Thumbs.db
 
 # Azure Trusted Signing client (fetched per machine)
 .signing/
+
+# Packaging output (Mac app bundle, zips)
+build/
