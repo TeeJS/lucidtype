@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	engineWhisper = "Whisper server"
+	engineWhisper = "Speech-to-text server"
 	engineApple   = "Apple speech (on this Mac)"
 )
 

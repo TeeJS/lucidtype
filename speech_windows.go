@@ -17,7 +17,7 @@ func speechEndpoint(cfg Config) string     { return cfg.Endpoint() }
 type speechEngineUI struct{}
 
 func newSpeechEngineUI(Config, []formRow, func()) speechEngineUI { return speechEngineUI{} }
-func (speechEngineUI) title() string                             { return "Whisper Server" }
+func (speechEngineUI) title() string                             { return "Speech-to-text server" }
 func (speechEngineUI) rows() []formRow                           { return nil }
 func (speechEngineUI) apply(*Config)                             {}
 func (speechEngineUI) close()                                    {}

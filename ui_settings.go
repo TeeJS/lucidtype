@@ -79,9 +79,6 @@ func buildSettingsWindow() fyne.Window {
 	languageEdit := newEntry(current.Language)
 	serverRow := row("Host (IP or DNS):", serverEdit)
 	portRow := row("Port:", portEdit)
-	// The speech-engine choice (Apple speech on a Mac; nothing on Windows,
-	// so there this section is exactly the Whisper server lines).
-	engine := newSpeechEngineUI(current, []formRow{serverRow, portRow}, relayout)
 	dictMods := newModifierChecks(current.HotkeyModifiers)
 	keyCombo := newKeySelect(current.HotkeyKey)
 	silenceEdit := newEntry(strconv.Itoa(current.SilenceDurationMs))
@@ -103,11 +100,45 @@ func buildSettingsWindow() fyne.Window {
 	})
 	dictateInWindow.SetChecked(current.DictateInWindow)
 
+	// "Connected: …" line: asks the server what it is (Wyoming describe), on
+	// open and on "Check". Runs off the UI thread; a dead server only costs
+	// a 3 s timeout there, never a frozen window.
+	serverStatus := widget.NewLabel("")
+	checkServer := func() {
+		ep := strings.TrimSpace(serverEdit.Text) + ":" + strings.TrimSpace(portEdit.Text)
+		if strings.TrimSpace(serverEdit.Text) == "" {
+			serverStatus.SetText("Not set")
+			return
+		}
+		serverStatus.SetText("Checking…")
+		go func() {
+			label, err := DescribeServer(ep)
+			fyne.Do(func() {
+				if err != nil {
+					serverStatus.SetText("Not connected: " + err.Error())
+				} else {
+					serverStatus.SetText("Connected: " + label)
+				}
+			})
+		}()
+	}
+	checkServerBtn := widget.NewButton("Check", checkServer)
+	checkServer()
+	checkRow := rightRow(container.NewHBox(checkServerBtn, serverStatus))
+	wyomingHintRow := rightRow(narrowHint("(Works with any Wyoming speech server: Whisper, Parakeet, …)"))
+
+	// The speech-engine choice (Apple speech on a Mac; nothing on Windows,
+	// so there this section is exactly the speech-to-text server lines).
+	// On a Mac the server lines hide while Apple speech is chosen.
+	engine := newSpeechEngineUI(current, []formRow{serverRow, portRow, checkRow, wyomingHintRow}, relayout)
+
 	dictationTab := container.NewVBox(
 		group(engine.title(), form(append(engine.rows(),
 			serverRow,
 			portRow,
 			row("Language:", languageEdit),
+			checkRow,
+			wyomingHintRow,
 		)...)),
 		widget.NewSeparator(),
 		group("Hotkey",
