@@ -125,8 +125,9 @@ func runReviewFlow(startOption string) {
 	defer replaceBusy.Store(false)
 
 	// Capture the source window BEFORE anything steals focus, so we can paste
-	// back into it after the review window closes.
-	srcHWND := getForegroundWindow()
+	// back into it after the review window closes. (sourceApp is an HWND on
+	// Windows, the frontmost app on macOS; see paster_<os>.go.)
+	src := captureSourceApp()
 
 	// (1) stale-clipboard guard: record the sequence number, copy, confirm it changed.
 	beforeSeq := getClipboardSequenceNumber()
@@ -150,7 +151,7 @@ func runReviewFlow(startOption string) {
 	// styles, switchable, plus Refine on the edited text). It calls transformText
 	// with either the original (on selector change) or the current edited text
 	// (on Refine). Blocks until the user applies or cancels.
-	applied, edited := showReviewWindow(original, startOption, transformText)
+	applied, edited := showReviewWindow(original, startOption, transformText, src)
 	if !applied {
 		log.Printf("review(%s): cancelled; selection untouched", startOption)
 		return
@@ -170,7 +171,7 @@ func runReviewFlow(startOption string) {
 	edited = leading + edited + trailing
 
 	// (3) Return focus to the source window, then paste over the selection.
-	setForegroundWindow(srcHWND)
+	restoreSourceApp(src)
 	time.Sleep(100 * time.Millisecond) // let focus/caret settle before pasting
 	if err := writeClipboardText(edited); err != nil {
 		log.Printf("review(%s): write clipboard failed: %v", startOption, err)

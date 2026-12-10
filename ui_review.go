@@ -143,10 +143,12 @@ func diffSegments(segs []diffSegment) []widget.RichTextSegment {
 // immediately. `transform(option, text)` is the per-option LLM call, provided
 // by the caller so this file stays engine-agnostic. Blocks until the window
 // closes; returns whether the user applied and the final (possibly edited)
-// text, with this OS's clipboard line endings.
+// text, with this OS's clipboard line endings. `src` is the app the text came
+// from; on Apply it gets the focus back BEFORE this window closes (see
+// handBackFocus in paster_<os>.go: macOS needs that order, Windows doesn't).
 //
 // Must NOT be called from Fyne's thread (it waits for the window to close).
-func showReviewWindow(original, startOption string, transform func(option, text string) (string, error)) (applied bool, edited string) {
+func showReviewWindow(original, startOption string, transform func(option, text string) (string, error), src sourceApp) (applied bool, edited string) {
 	if !reviewOpen.CompareAndSwap(false, true) {
 		log.Print("review: window already open; ignoring duplicate request")
 		return false, ""
@@ -159,7 +161,7 @@ func showReviewWindow(original, startOption string, transform func(option, text 
 	}
 	resCh := make(chan result, 1)
 	fyne.Do(func() {
-		buildReviewWindow(original, startOption, transform, func(ok bool, text string) { resCh <- result{ok, text} })
+		buildReviewWindow(original, startOption, transform, src, func(ok bool, text string) { resCh <- result{ok, text} })
 	})
 	res := <-resCh
 	if !res.applied {
@@ -171,7 +173,7 @@ func showReviewWindow(original, startOption string, transform func(option, text 
 // buildReviewWindow creates and shows the window. finish is called exactly
 // once, when the window goes away (Apply → true + text; anything else → false).
 // Fyne thread only.
-func buildReviewWindow(original, startOption string, transform func(option, text string) (string, error), finish func(bool, string)) {
+func buildReviewWindow(original, startOption string, transform func(option, text string) (string, error), src sourceApp, finish func(bool, string)) {
 	w := fyneApp.NewWindow("LucidType — Review")
 
 	customEnabled := strings.TrimSpace(currentConfig().RewritePromptCustom) != ""
@@ -211,6 +213,11 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 		reviewApplyMu.Lock()
 		reviewApplyFn = nil
 		reviewApplyMu.Unlock()
+		if ok {
+			// Give the source app the focus while this window is still
+			// active (a no-op on Windows; required on macOS).
+			handBackFocus(src)
+		}
 		w.Close()
 		finish(ok, text)
 	}

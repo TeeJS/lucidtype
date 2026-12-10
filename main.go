@@ -278,7 +278,7 @@ func runPushToTalk(hk *hotkey.Hotkey, debounceWindow time.Duration) {
 func runContinuousDictation(hk *hotkey.Hotkey, debounceWindow time.Duration) {
 	// Capture the source window BEFORE our window steals focus, so the final
 	// paste lands where the user started.
-	srcHWND := getForegroundWindow()
+	src := captureSourceApp()
 
 	sess, err := openDictSession()
 	if err != nil {
@@ -336,7 +336,7 @@ func runContinuousDictation(hk *hotkey.Hotkey, debounceWindow time.Duration) {
 	}
 	resCh := make(chan reviewResult, 1)
 	go func() {
-		applied, edited := showReviewWindow(text, "cleanup", transformText)
+		applied, edited := showReviewWindow(text, "cleanup", transformText, src)
 		resCh <- reviewResult{applied, edited}
 	}()
 
@@ -369,7 +369,7 @@ watch:
 	if err := writeClipboardText(edited); err != nil {
 		log.Printf("dictation: clipboard write failed: %v", err)
 	}
-	setForegroundWindow(srcHWND)
+	restoreSourceApp(src)
 	time.Sleep(100 * time.Millisecond) // let focus/caret settle before pasting
 	if err := sendCtrlVAfterRelease(); err != nil {
 		log.Printf("dictation: paste failed (text is on the clipboard): %v", err)
