@@ -45,11 +45,14 @@ GO_PKG=${GO_PKG:-.}
 VERSION_FROM_ENV=${VERSION:-}
 VERSION=${VERSION:-$(git -C "$REPO" describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')}
 VERSION=${VERSION:-0.0.0}
-# The version the app shows in its menu (version.go). A build that isn't
-# exactly on a release tag (and wasn't given VERSION) says so: "0.1.0-dev".
+# The version the app shows in its menu (version.go). A tagged or VERSION=
+# build shows that number. A test build off a tag shows the NEXT release
+# plus "-dev", the same as Windows test builds. Bump NEXT_VERSION after
+# each release.
+NEXT_VERSION=0.2.0
 GOVERSION=$VERSION
 if [ -z "${VERSION_FROM_ENV:-}" ] && ! git -C "$REPO" describe --tags --exact-match >/dev/null 2>&1; then
-    GOVERSION="$VERSION-dev"
+    GOVERSION="$NEXT_VERSION-dev"
 fi
 BUILD=${BUILD:-$(git -C "$REPO" rev-list --count HEAD 2>/dev/null || echo 1)}
 export MACOSX_DEPLOYMENT_TARGET=14.0
