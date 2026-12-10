@@ -134,7 +134,15 @@ func (g *pillGrip) MouseUp(*desktop.MouseEvent) {}
 // menu doesn't snap it back) and saves it for the next one.
 func (g *pillGrip) DragEnd() {
 	g.dragging = false // the next press starts afresh
-	fx, fy, ok := pillPositionFraction(g.s.win)
+	pillDragEnded(g.s.win)
+}
+
+// pillDragEnded remembers where a drag left the pill and saves it. Every
+// way of dragging (Fyne's drag events on Windows; a platform's own window
+// drag, if one needs it) ends here, so the spot is saved one way only.
+// Fyne thread.
+func pillDragEnded(w fyne.Window) {
+	fx, fy, ok := pillPositionFraction(w)
 	if !ok {
 		return
 	}
