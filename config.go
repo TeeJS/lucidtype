@@ -289,15 +289,16 @@ func DefaultConfig() Config {
 	}
 }
 
-// configPath returns the absolute path to config.json (next to the .exe).
-// Falls back to the current working directory if os.Executable fails —
-// shouldn't happen in practice but we don't want to crash over it.
+// configPath returns the absolute path to config.json: next to the .exe on
+// Windows, in ~/Library/Application Support/LucidType on a Mac (configDir in
+// paths_<os>.go). Falls back to the current working directory if that
+// fails — shouldn't happen in practice but we don't want to crash over it.
 func configPath() string {
-	exePath, err := os.Executable()
+	dir, err := configDir()
 	if err != nil {
 		return configFilename
 	}
-	return filepath.Join(filepath.Dir(exePath), configFilename)
+	return filepath.Join(dir, configFilename)
 }
 
 // LoadConfig reads config.json. Returns:

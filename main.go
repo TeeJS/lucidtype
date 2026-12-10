@@ -105,11 +105,10 @@ func main() {
 // We'll address it later if it ever bites us; for now, "no logs" is an
 // acceptable failure mode for milestone 2.
 func setupLogging() {
-	appData := os.Getenv("LOCALAPPDATA")
-	if appData == "" {
+	dir := logDir() // %LOCALAPPDATA%\lucidtype, or ~/Library/Logs/LucidType on a Mac
+	if dir == "" {
 		return
 	}
-	dir := filepath.Join(appData, "lucidtype")
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return
 	}
@@ -501,12 +500,12 @@ func registerRewriteHotkey() {
 // Only called when LUCIDTYPE_DEBUG_WAV is set (see the call site) — it's a
 // debugging aid, not something that should run on every dictation.
 func saveCapturedWAV(pcm []byte) {
-	appData := os.Getenv("LOCALAPPDATA")
-	if appData == "" {
+	dir := dataDir() // %LOCALAPPDATA%\lucidtype, or ~/Library/Application Support/LucidType
+	if dir == "" {
 		log.Printf("LOCALAPPDATA not set; can't save WAV")
 		return
 	}
-	path := filepath.Join(appData, "lucidtype", "test.wav")
+	path := filepath.Join(dir, "test.wav")
 	if err := writeWAV(path, pcm, captureSampleRate, captureChannels, captureBitsPerSample); err != nil {
 		log.Printf("WAV write failed: %v", err)
 		return
