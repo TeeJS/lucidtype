@@ -315,7 +315,7 @@ func newTrySetupStep(cfg Config) setupStep {
 		),
 		onShow: func() {
 			setShown(pasteNote, tryItPasteNote() != "")
-			pasteNote.SetText(tryItPasteNote())
+			pasteNote.SetText(wrapText(tryItPasteNote(), hintWidth))
 			if setupWin != nil {
 				setupWin.Canvas().Focus(box)
 			}

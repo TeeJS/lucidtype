@@ -120,7 +120,7 @@ func newMicSetupStep() setupStep {
 		case audio.NotDetermined:
 			status.SetText("Not asked yet")
 		default:
-			status.SetText("Not allowed: click \"Open Microphone settings\" and switch LucidType on.")
+			status.SetText(wrapText("Not allowed: click \"Open Microphone settings\" and switch LucidType on.", hintWidth))
 		}
 		setShown(allow, st == audio.NotDetermined)
 		setShown(open, st == audio.Denied || st == audio.Restricted)
@@ -154,10 +154,16 @@ func newPasteSetupStep(cfg Config) setupStep {
 	permBox := container.NewVBox(container.NewHBox(allow, open), status, fallback)
 
 	var choice *widget.RadioGroup
+	// fallbackText, once the 2 s fallback has fired, replaces "Not allowed
+	// yet" so the once-a-second check doesn't wipe the instructions.
+	fallbackText := ""
 	show := func(granted bool) {
-		if granted {
+		switch {
+		case granted:
 			status.SetText("✓ Allowed")
-		} else {
+		case fallbackText != "":
+			status.SetText(fallbackText)
+		default:
 			status.SetText("Not allowed yet")
 		}
 		setShown(allow, !granted)
@@ -184,13 +190,16 @@ func newPasteSetupStep(cfg Config) setupStep {
 			time.Sleep(700 * time.Millisecond)
 			paste.RevealApp()
 			fyne.Do(func() {
-				status.SetText("In System Settings, switch LucidType ON. Not in the list? Drag LucidType " +
-					"from the Finder window into the list, then switch it on.")
+				// Pre-broken like every hint: an unbroken long label widens
+				// the window and pushes its buttons off screen.
+				fallbackText = wrapText("In System Settings, switch LucidType ON. Not in the list? Drag LucidType "+
+					"from the Finder window into the list, then switch it on.", hintWidth)
+				show(paste.CanPostEvents())
 			})
 		}()
 	}
 	choice = widget.NewRadioGroup([]string{pasteForMe, pasteClipboard}, func(s string) {
-		note.SetText(pasteMethodNote(s))
+		note.SetText(wrapText(pasteMethodNote(s), hintWidth))
 		setShown(permBox, s == pasteForMe)
 	})
 	if cfg.PasteMethod == pasteMethodClipboard {

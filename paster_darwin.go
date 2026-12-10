@@ -186,7 +186,7 @@ type pasteMethodUI struct {
 func newPasteMethodUI(current Config) pasteMethodUI {
 	u := pasteMethodUI{note: hint("")}
 	u.choice = widget.NewRadioGroup([]string{pasteForMe, pasteClipboard}, func(s string) {
-		u.note.SetText(pasteMethodNote(s))
+		u.note.SetText(wrapText(pasteMethodNote(s), hintWidth))
 	})
 	if current.PasteMethod == pasteMethodClipboard {
 		u.choice.SetSelected(pasteClipboard)
