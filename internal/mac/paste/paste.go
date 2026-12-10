@@ -82,6 +82,28 @@ static int ltRequestPermission(void) {
 	return ok;
 }
 
+// --- macOS 27.3+: "System & App Protection Override" ---
+//
+// On 27.3 Apple stopped letting apps prompt for this permission or add
+// themselves to its list (tccd: "kTCCServiceAccessibility does not allow
+// prompting"); the user adds the app with "+". Adding it offers "Choose
+// Apps" (control only listed apps: AXIsProcessTrusted still says yes, but
+// keystrokes into other apps are silently dropped) or "Override System
+// Protections" (all apps, what pasting anywhere needs). The full grant is
+// tested by asking about every target app at once, "*". The constant for
+// that key isn't in the 27.2 SDK, so the string is spelled out. (Source:
+// VoiceInk PR #1096; Cap PR #4424 measured the no-prompt behaviour.)
+
+static int ltIs273OrLater(void) {
+	NSOperatingSystemVersion v = {27, 3, 0};
+	return [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:v] ? 1 : 0;
+}
+
+static int ltAXFullAccess(void) {
+	NSDictionary *opts = @{@"AXTrustedCheckOptionTargetBundleIdentifier": @"*"};
+	return AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts) ? 1 : 0;
+}
+
 // ltRevealApp opens a Finder window with this app selected, so the user can
 // drag it into the Accessibility list if macOS didn't add it.
 static void ltRevealApp(void) {
@@ -302,19 +324,63 @@ func AXTrusted(prompt bool) bool {
 	return C.ltAXTrusted(C.int(p)) == 1
 }
 
-// CanPostEvents reports whether LucidType may send keystrokes, through
-// either grant: Accessibility, or the narrower post-event permission.
-// It never prompts.
-func CanPostEvents() bool { return C.ltPostEventAllowed() == 1 || AXTrusted(false) }
+// Permission is how far macOS lets LucidType send keystrokes.
+type Permission int
 
-// RequestPostEvents asks macOS for permission to send keystrokes: macOS
-// shows its own dialog (once per app build) and adds LucidType to the list
-// in System Settings, switched off. Returns true if already granted.
-func RequestPostEvents() bool { return C.ltRequestPermission() == 1 }
+const (
+	NotGranted     Permission = iota
+	ChosenAppsOnly            // 27.3+ "Choose Apps": only listed apps; pastes elsewhere are dropped
+	Granted                   // may send keystrokes to any app
+)
 
-// PermissionState describes both keystroke grants, for the log.
+func (p Permission) String() string {
+	switch p {
+	case Granted:
+		return "granted"
+	case ChosenAppsOnly:
+		return "chosen-apps-only"
+	}
+	return "not-granted"
+}
+
+// CanPrompt reports whether macOS still lets an app ask for the keystroke
+// permission itself. False from macOS 27.3: the user adds the app with "+".
+func CanPrompt() bool { return C.ltIs273OrLater() == 0 }
+
+// KeystrokePermission reports the grant. It never prompts.
+func KeystrokePermission() Permission {
+	if C.ltIs273OrLater() == 1 {
+		if !AXTrusted(false) {
+			return NotGranted
+		}
+		if C.ltAXFullAccess() == 1 {
+			return Granted
+		}
+		return ChosenAppsOnly
+	}
+	if AXTrusted(false) || C.ltPostEventAllowed() == 1 {
+		return Granted
+	}
+	return NotGranted
+}
+
+// CanPostEvents reports whether LucidType may send keystrokes to any app.
+func CanPostEvents() bool { return KeystrokePermission() == Granted }
+
+// RequestPostEvents asks macOS for the keystroke permission where macOS
+// still allows that (before 27.3: Apple's own box, which also lists the
+// app). On 27.3+ it does nothing; the user adds LucidType with "+".
+// Returns true if granted.
+func RequestPostEvents() bool {
+	if CanPrompt() {
+		C.ltRequestPermission()
+	}
+	return CanPostEvents()
+}
+
+// PermissionState describes the grant, for the log.
 func PermissionState() string {
-	return fmt.Sprintf("accessibility=%v postEvent=%v", AXTrusted(false), C.ltPostEventAllowed() == 1)
+	return fmt.Sprintf("keystrokes=%s (macOS 27.3+ rules: %v)", KeystrokePermission(), !CanPrompt())
 }
 
 // RevealApp opens Finder with LucidType.app selected (for dragging it into

@@ -167,59 +167,45 @@ func newMacMicSetupStep(cfg Config) setupStep {
 }
 
 func newPasteSetupStep(cfg Config) setupStep {
+	// macOS 27.3+ doesn't let an app ask for this permission or add itself
+	// to the list, so the step shows the exact steps and opens the page;
+	// older macOS still gets Apple's own box from "Allow pasting".
 	status := widget.NewLabel("")
-	allow := widget.NewButton("Allow pasting", nil)
-	open := widget.NewButton("Open the settings page", func() { paste.OpenAccessibilitySettings() })
-	fallback := hint("Didn't see a box from macOS? Click \"Open the settings page\" and switch LucidType on " +
-		"(the list is called Accessibility, or \"System & App Protection Override\" on newer macOS).")
+	steps := hint("")
+	allow := widget.NewButton("Allow pasting", func() {
+		log.Printf("setup: Allow pasting: before %s", paste.PermissionState())
+		paste.RequestPostEvents() // Apple's box (before macOS 27.3)
+		log.Printf("setup: Allow pasting: after %s", paste.PermissionState())
+	})
+	open := widget.NewButton("Open System Settings", func() {
+		log.Printf("setup: opening the keystroke permission page (%s)", paste.PermissionState())
+		paste.OpenAccessibilitySettings()
+	})
+	if !paste.CanPrompt() {
+		allow.Hide()
+		open.Importance = widget.HighImportance
+	}
 	note := hint("")
-	permBox := container.NewVBox(container.NewHBox(allow, open), status, fallback)
+	permBox := container.NewVBox(steps, container.NewHBox(allow, open), status)
 
 	var choice *widget.RadioGroup
-	// fallbackText, once the 2 s fallback has fired, replaces "Not allowed
-	// yet" so the once-a-second check doesn't wipe the instructions.
-	fallbackText := ""
-	show := func(granted bool) {
-		switch {
-		case granted:
-			status.SetText("✓ Allowed")
-		case fallbackText != "":
-			status.SetText(fallbackText)
+	show := func(bool) {
+		perm := paste.KeystrokePermission()
+		switch perm {
+		case paste.Granted:
+			status.SetText("✓ Allowed: LucidType can paste into any app.")
+		case paste.ChosenAppsOnly:
+			status.SetText(wrapText("Limited: "+keystrokeHowTo(perm, true), hintWidth))
 		default:
-			status.SetText("Not allowed yet")
+			status.SetText("Not allowed yet.")
 		}
-		setShown(allow, !granted)
+		granted := perm == paste.Granted
+		setShown(steps, !granted)
 		setShown(open, !granted)
-		setShown(fallback, !granted)
+		setShown(allow, !granted && paste.CanPrompt())
 	}
+	steps.SetText(wrapText(keystrokeHowTo(paste.NotGranted, true), hintWidth))
 	start, stop := watchWhileShown(paste.CanPostEvents, show)
-	allow.OnTapped = func() {
-		// On Fyne's (main) thread: macOS's own box, which also lists LucidType.
-		log.Printf("setup: Allow pasting: before %s", paste.PermissionState())
-		paste.RequestPostEvents()
-		log.Printf("setup: Allow pasting: after %s", paste.PermissionState())
-		// Fallback: if nothing is granted 2 s later (no box, or the user
-		// hasn't flipped the switch yet), open the page AND show LucidType
-		// in Finder, so it can be dragged into the list. Never leave the
-		// button doing nothing visible.
-		go func() {
-			time.Sleep(2 * time.Second)
-			if paste.CanPostEvents() {
-				return
-			}
-			log.Printf("setup: still not granted (%s); opening the settings page and revealing the app", paste.PermissionState())
-			paste.OpenAccessibilitySettings()
-			time.Sleep(700 * time.Millisecond)
-			paste.RevealApp()
-			fyne.Do(func() {
-				// Pre-broken like every hint: an unbroken long label widens
-				// the window and pushes its buttons off screen.
-				fallbackText = wrapText("In System Settings, switch LucidType ON. Not in the list? Drag LucidType "+
-					"from the Finder window into the list, then switch it on.", hintWidth)
-				show(paste.CanPostEvents())
-			})
-		}()
-	}
 	choice = widget.NewRadioGroup([]string{pasteForMe, pasteClipboard}, func(s string) {
 		note.SetText(wrapText(pasteMethodNote(s), hintWidth))
 		setShown(permBox, s == pasteForMe)

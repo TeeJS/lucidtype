@@ -8,6 +8,8 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
+
+	"github.com/TeeJS/lucidtype/internal/mac/paste"
 )
 
 // setupContentWidth is the room a step has inside the 680-wide setup window
@@ -53,6 +55,8 @@ func TestMacSetupStepsFitWindow(t *testing.T) {
 	}
 	// The longest status lines the steps can show.
 	for _, txt := range []string{
+		wrapText(keystrokeHowTo(paste.NotGranted, true), hintWidth),
+		wrapText("Limited: "+keystrokeHowTo(paste.ChosenAppsOnly, true), hintWidth),
 		wrapText("In System Settings, switch LucidType ON. Not in the list? Drag LucidType from the Finder window into the list, then switch it on.", hintWidth),
 		wrapText(pasteMethodNote(pasteClipboard), hintWidth),
 		wrapText("Clipboard only: when you let go, your words go on the clipboard. Click in the box and press ⌘V to paste them.", hintWidth),

@@ -20,6 +20,9 @@ package main
 import (
 	"errors"
 	"log"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -75,15 +78,13 @@ var (
 	axPrompted   bool // asked macOS to list LucidType (once per run)
 )
 
-// requireAccessibility returns nil if LucidType may send keystrokes. If not,
-// it tells the user why nothing happened and gets them to the switch.
+// requireAccessibility returns nil if LucidType may send keystrokes to any
+// app. If not, it tells the user why nothing happened and how to fix it, at
+// most once a minute so a held hotkey doesn't flood.
 //
-// The first time in a run, it asks macOS itself (CGRequestPostEventAccess).
-// That shows Apple's own dialog AND adds LucidType to the list, switched off.
-// (The AX prompt option, tried first, showed nothing on macOS 27.) Only opening the settings page,
-// as we did at first, leaves LucidType out of the list entirely, so the user
-// had to find it with "+". After that, a repeat opens the page directly.
-// Either way, at most once a minute so a held hotkey doesn't flood.
+// Before macOS 27.3 the first block asks macOS itself (Apple's box, which
+// also lists LucidType). From 27.3 Apple doesn't let apps ask any more, so
+// LucidType opens the settings page and the notice gives the exact steps.
 func requireAccessibility() error {
 	if paste.CanPostEvents() {
 		return nil
@@ -99,23 +100,57 @@ func requireAccessibility() error {
 	}
 	axNoticeMu.Unlock()
 	if show {
-		go showTrayNotice("LucidType can't paste yet", axNoticeText, true)
-		if firstAsk {
+		perm := paste.KeystrokePermission()
+		go showTrayNotice("LucidType can't paste yet", keystrokeHowTo(perm, false), true)
+		if firstAsk && paste.CanPrompt() {
 			log.Printf("paste: keystroke permission not granted (%s); asking macOS", paste.PermissionState())
 			paste.RequestPostEvents()
-			log.Printf("paste: after asking: %s", paste.PermissionState())
 		} else {
-			log.Print("paste: Accessibility not granted; opening System Settings")
+			log.Printf("paste: keystroke permission not granted (%s); opening System Settings", paste.PermissionState())
 			paste.OpenAccessibilitySettings()
 		}
 	}
 	return errNoAccessibility
 }
 
-// axNoticeText names the setting both ways: macOS 27 retitled the
-// Accessibility list "System & App Protection Override".
-const axNoticeText = "Switch LucidType ON in System Settings → Privacy & Security → Accessibility " +
-	"(\"System & App Protection Override\" on newer macOS), then try again."
+// keystrokeHowTo is what the user must do to let LucidType paste for them,
+// for the current macOS and grant. numbered=true gives the setup window's
+// step-by-step form; false gives the one-paragraph notice form.
+func keystrokeHowTo(perm paste.Permission, numbered bool) string {
+	if perm == paste.ChosenAppsOnly {
+		return "LucidType may only control the apps you chose, so pasting anywhere else fails. " +
+			"In System Settings → Privacy & Security → System & App Protection Override, click ⓘ next to " +
+			"LucidType and turn on \"Control your entire Mac and all apps\"."
+	}
+	if paste.CanPrompt() {
+		return "Switch LucidType ON in System Settings → Privacy & Security → Accessibility, then try again."
+	}
+	where := appLocation()
+	if numbered {
+		return "On the System & App Protection Override page:\n" +
+			"1. Click + below the list.\n" +
+			"2. Pick LucidType (in " + where + ") and click Open.\n" +
+			"3. Choose \"Override System Protections\", not \"Choose Apps\".\n" +
+			"4. Click OK on each box macOS shows, then enter your Mac password."
+	}
+	return "In System Settings → Privacy & Security → System & App Protection Override (opening it now): " +
+		"click +, pick LucidType (in " + where + "), choose \"Override System Protections\", " +
+		"then OK each box and enter your password."
+}
+
+// appLocation names the folder LucidType.app is in, the way Finder's
+// sidebar would, so the user can find it in the "+" file picker.
+func appLocation() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return "Applications"
+	}
+	home, _ := os.UserHomeDir()
+	if home != "" && strings.HasPrefix(exe, filepath.Join(home, "Applications")+"/") {
+		return "the Applications folder inside your home folder"
+	}
+	return "Applications"
+}
 
 // sourceApp is where the user was working when a flow started: on macOS,
 // the frontmost app. (paster_windows.go keeps an HWND instead.)
@@ -214,7 +249,7 @@ func pasteMethodNote(choice string) string {
 		return "(No permission needed. Dictation and Apply put the text on the clipboard; press ⌘V to paste. " +
 			"For cleanup or rewrite, copy the text with ⌘C first, then press the hotkey.)"
 	}
-	return "(LucidType types ⌘C / ⌘V for you. macOS asks once for permission to send keystrokes.)"
+	return "(LucidType types ⌘C / ⌘V for you. That needs macOS's permission to control other apps, set once below.)"
 }
 
 // tryItPasteNote is the setup Try-it step's extra line in clipboard-only
