@@ -249,12 +249,25 @@ func claudeEnv(base []string, token string) []string {
 	return append(out, "CLAUDE_CODE_OAUTH_TOKEN="+token)
 }
 
+// claudeArgs runs Claude Code as a plain text-in/text-out model call, NOT as
+// the user's full coding agent. Without these flags `claude -p` loads the
+// user's CLAUDE.md, skills, hooks, every MCP server and every tool on each
+// call. That made cleanup ~3x slower (7.2 s vs 2.6 s measured) and let the
+// agent's habits leak commentary into the result.
+//   --safe-mode               skip CLAUDE.md, skills, plugins, hooks, MCP
+//   --tools ""                no built-in tools (it only needs to answer)
+//   --strict-mcp-config       with no --mcp-config: zero MCP servers
+//   --no-session-persistence  don't save a session per cleanup
+// (Not --bare: that also skips the saved sign-in.) Same set Bedrock Panel
+// uses for unattended analysis.
+var claudeArgs = []string{"-p", "--safe-mode", "--tools", "", "--strict-mcp-config", "--no-session-persistence"}
+
 func runClaudeCLI(ctx context.Context, input, token string) (string, error) {
 	exe, err := findCLI("claude")
 	if err != nil {
 		return "", err
 	}
-	cmd := newCLICommand(ctx, exe, "-p")
+	cmd := newCLICommand(ctx, exe, claudeArgs...)
 	cmd.Env = claudeEnv(os.Environ(), token)
 	return runOnce(ctx, "Claude", cmd, input)
 }

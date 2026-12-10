@@ -140,3 +140,17 @@ func TestCliErrorDetail(t *testing.T) {
 		t.Errorf("empty: got %q", got)
 	}
 }
+
+// TestClaudeArgsIsolated pins the isolation flags: dropping any of them
+// brings back the slow, chatty full-agent mode (see claudeArgs).
+func TestClaudeArgsIsolated(t *testing.T) {
+	want := []string{"-p", "--safe-mode", "--tools", "", "--strict-mcp-config", "--no-session-persistence"}
+	if len(claudeArgs) != len(want) {
+		t.Fatalf("claudeArgs = %q, want %q", claudeArgs, want)
+	}
+	for i := range want {
+		if claudeArgs[i] != want[i] {
+			t.Fatalf("claudeArgs = %q, want %q", claudeArgs, want)
+		}
+	}
+}
