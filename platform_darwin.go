@@ -59,3 +59,9 @@ const (
 	micLevelHint      = "(System-wide: this is the Input level in System Settings → Sound, for every app, not just LucidType.)"
 	copilotInstallCmd = "npm install -g @github/copilot"
 )
+
+// The review window's Apply shortcut: Ctrl+Enter as on Windows, plus the
+// Mac's usual Cmd+Enter.
+var applyModifiers = []fyne.KeyModifier{fyne.KeyModifierControl, fyne.KeyModifierSuper}
+
+const applyButtonLabel = "Apply (⌘Enter)"

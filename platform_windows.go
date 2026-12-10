@@ -108,3 +108,8 @@ const (
 	micLevelHint      = "(System-wide: changes the Windows mic level for every app, not just LucidType.)"
 	copilotInstallCmd = "winget install GitHub.Copilot"
 )
+
+// The review window's Apply shortcut: Ctrl+Enter.
+var applyModifiers = []fyne.KeyModifier{fyne.KeyModifierControl}
+
+const applyButtonLabel = "Apply (Ctrl+Enter)"

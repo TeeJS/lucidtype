@@ -119,8 +119,15 @@ func (e *reviewEntry) TypedKey(k *fyne.KeyEvent) {
 // isCtrlEnter reports whether a shortcut is Ctrl+Enter / Ctrl+keypad-Enter.
 func isCtrlEnter(s fyne.Shortcut) bool {
 	cs, ok := s.(*desktop.CustomShortcut)
-	return ok && cs.Modifier == fyne.KeyModifierControl &&
-		(cs.KeyName == fyne.KeyReturn || cs.KeyName == fyne.KeyEnter)
+	if !ok || (cs.KeyName != fyne.KeyReturn && cs.KeyName != fyne.KeyEnter) {
+		return false
+	}
+	for _, m := range applyModifiers { // Ctrl; on a Mac also Cmd
+		if cs.Modifier == m {
+			return true
+		}
+	}
+	return false
 }
 
 // diffSegments renders diff segments: words the proposal changes or removes
@@ -321,7 +328,7 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 	}
 
 	refineBtn = widget.NewButton("Refine", func() { runTransform(currentOption, proposed.Text) })
-	applyBtn = widget.NewButton("Apply (Ctrl+Enter)", doApply)
+	applyBtn = widget.NewButton(applyButtonLabel, doApply)
 	applyBtn.Importance = widget.HighImportance
 	cancelBtn := widget.NewButton("Cancel (Esc)", doCancel)
 
@@ -337,7 +344,9 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 	// Ctrl+Enter / Esc when the proposed box does NOT have the focus (Fyne
 	// sends keys to the window only when no text box takes them first).
 	for _, k := range []fyne.KeyName{fyne.KeyReturn, fyne.KeyEnter} {
-		w.Canvas().AddShortcut(&desktop.CustomShortcut{KeyName: k, Modifier: fyne.KeyModifierControl}, func(fyne.Shortcut) { doApply() })
+		for _, m := range applyModifiers {
+			w.Canvas().AddShortcut(&desktop.CustomShortcut{KeyName: k, Modifier: m}, func(fyne.Shortcut) { doApply() })
+		}
 	}
 	w.Canvas().SetOnTypedKey(func(k *fyne.KeyEvent) {
 		if k.Name == fyne.KeyEscape {
