@@ -88,7 +88,10 @@ func (c *CLICleaner) Clean(ctx context.Context, text string) (string, error) {
 	var err error
 	switch c.Backend {
 	case backendClaude:
-		out, err = runClaudeCLI(ctx, input, c.ClaudeToken)
+		// Claude gets the prompt as its real system prompt and ONLY the text on
+		// stdin. Measured: more reliable (the combined form sometimes came back
+		// unchanged) and slightly faster than the combined input.
+		out, err = runClaudeCLI(ctx, strings.TrimSpace(c.SystemPrompt), text, c.ClaudeToken)
 	case backendCodex:
 		out, err = runCodexCLI(ctx, input)
 	case backendCopilot:
@@ -258,18 +261,21 @@ func claudeEnv(base []string, token string) []string {
 //   --tools ""                no built-in tools (it only needs to answer)
 //   --strict-mcp-config       with no --mcp-config: zero MCP servers
 //   --no-session-persistence  don't save a session per cleanup
+// runClaudeCLI adds --system-prompt <the cleanup/rewrite prompt>, which
+// REPLACES Claude Code's own agent prompt (the part that makes it chatty).
 // (Not --bare: that also skips the saved sign-in.) Same set Bedrock Panel
 // uses for unattended analysis.
 var claudeArgs = []string{"-p", "--safe-mode", "--tools", "", "--strict-mcp-config", "--no-session-persistence"}
 
-func runClaudeCLI(ctx context.Context, input, token string) (string, error) {
+func runClaudeCLI(ctx context.Context, systemPrompt, text, token string) (string, error) {
 	exe, err := findCLI("claude")
 	if err != nil {
 		return "", err
 	}
-	cmd := newCLICommand(ctx, exe, claudeArgs...)
+	args := append(append([]string{}, claudeArgs...), "--system-prompt", systemPrompt)
+	cmd := newCLICommand(ctx, exe, args...)
 	cmd.Env = claudeEnv(os.Environ(), token)
-	return runOnce(ctx, "Claude", cmd, input)
+	return runOnce(ctx, "Claude", cmd, text)
 }
 
 // ---- Codex ----
