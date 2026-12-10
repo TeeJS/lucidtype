@@ -108,7 +108,9 @@ func requireAccessibility(forCopy bool) error {
 	}
 	front := paste.FrontmostApp()
 	if perm == paste.ChosenAppsOnly {
-		if paste.CanControl(front) {
+		// Our own window (setup's Try-it box) is never on the user's list,
+		// and needs no grant to type into; never nag about it.
+		if front.IsSelf() || paste.CanControl(front) {
 			return nil
 		}
 		log.Printf("paste: %q (%s) isn't on LucidType's Choose Apps list; trying anyway", front.Name, front.BundleID)
