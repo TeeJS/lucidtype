@@ -2,7 +2,8 @@
 // raw / Hands-free – polished). Press the dictation hotkey: a small pill appears at the bottom
 // of the screen and listens. Press the hotkey again: what you said is pasted
 // once, at the cursor, as Raw (exactly what you said), Cleanup or Style.
-// Esc or the pill's X cancels and throws the recording away.
+// The pill's X cancels and throws the recording away (Esc was dropped,
+// T.J. #891: it never worked reliably).
 //
 // The pill must NEVER take keyboard focus, or the paste would land in the
 // pill instead of the app you're typing in. Two pieces make that true:
@@ -56,7 +57,7 @@ func shortMessage(s string) string {
 }
 
 // pillSession is one helper-pill recording: its window, the finish chosen on
-// it, and the channel the X button / Esc closes to cancel.
+// it, and the channel the X button closes to cancel.
 type pillSession struct {
 	win fyne.Window
 
@@ -414,7 +415,7 @@ func (s *pillSession) chosen() (finish, style string) {
 	return s.finish, s.style
 }
 
-// cancel is the X button and Esc: throw the recording away.
+// cancel is the X button: throw the recording away.
 func (s *pillSession) cancel() {
 	s.cancelOnce.Do(func() { close(s.cancelCh) })
 }
@@ -557,7 +558,6 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 
 	sess := openPill(cfg)
 	log.Print("recording bar: recording started")
-	esc, escDone := registerPillEsc(sess.cancel)
 	startRecordingIndicator()
 	rec := StartChunkedRecordingWithLevel(cfg.SilenceDurationMs, sess.setLevel)
 	col := startPillConsumer(rec, sess)
@@ -569,11 +569,8 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		log.Print("recording bar: hotkey — stopping")
 	case <-sess.cancelled():
 		cancelled = true
-		log.Print("recording bar: cancelled (X or Esc) — discarding")
+		log.Print("recording bar: cancelled (X) — discarding")
 	}
-	// Esc stays claimed until the pill closes: X and Esc cancel at any
-	// time, including "Working…" (T.J., #574).
-	defer unregisterPillEsc(esc, escDone)
 
 	// From here until the pill closes, presses of the hotkey are ignored,
 	// so a quick double press can't start a second recording on top.
@@ -667,7 +664,7 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	log.Printf("recording bar: pasted %d chars (%s)", len(out), finish)
 	if errText != "" {
 		sess.showMessage(errText)
-		waitOrCancel(sess, 4*time.Second) // X / Esc closes the message early
+		waitOrCancel(sess, 4*time.Second) // X closes the message early
 	}
 	sess.close()
 }
@@ -709,41 +706,6 @@ func ignoreHotkeyPresses(hk *platformHotkey) (stop func()) {
 	return func() { close(quit); <-finished }
 }
 
-// registerPillEsc claims Esc (no modifier keys) only while the pill is
-// recording; any other time Esc reaches your app as usual. A press calls
-// onEsc. Returns nil if Esc couldn't be claimed (the X still works). The
-// done channel ends the watcher: on the Mac, unregistering doesn't close
-// the hotkey's channel, so without it each recording would leave one
-// goroutine waiting forever.
-func registerPillEsc(onEsc func()) (*platformHotkey, chan struct{}) {
-	done := make(chan struct{})
-	hk := newPlatformHotkey(nil, pillEscKey)
-	if err := registerPlatformHotkey(hk); err != nil {
-		log.Printf("recording bar: could not claim Esc (the X still cancels): %v", err)
-		return nil, done
-	}
-	go func() {
-		select {
-		case _, ok := <-hk.Keydown():
-			if ok {
-				onEsc()
-			}
-		case <-done:
-		}
-	}()
-	return hk, done
-}
-
-func unregisterPillEsc(hk *platformHotkey, done chan struct{}) {
-	close(done)
-	if hk == nil {
-		return
-	}
-	if err := unregisterPlatformHotkey(hk); err != nil {
-		log.Printf("recording bar: releasing Esc: %v", err)
-	}
-}
-
 // isClosed reports whether ch has been closed, without blocking.
 func isClosed(ch <-chan struct{}) bool {
 	select {
@@ -754,7 +716,7 @@ func isClosed(ch <-chan struct{}) bool {
 	}
 }
 
-// waitOrCancel shows a message for d, or less if the user cancels (X/Esc).
+// waitOrCancel shows a message for d, or less if the user cancels (X).
 func waitOrCancel(sess *pillSession, d time.Duration) {
 	t := time.NewTimer(d)
 	defer t.Stop()

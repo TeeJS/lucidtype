@@ -11,13 +11,8 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver"
-	"golang.design/x/hotkey"
 	"golang.org/x/sys/windows"
 )
-
-// pillEscKey is Esc's virtual-key code, claimed (with no modifier keys) only
-// while the pill records.
-const pillEscKey = hotkey.KeyEscape
 
 var (
 	procGetWindowLongPtrW = user32.NewProc("GetWindowLongPtrW")

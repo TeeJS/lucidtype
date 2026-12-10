@@ -12,13 +12,7 @@ import (
 	"fyne.io/fyne/v2/driver"
 
 	"github.com/TeeJS/lucidtype/internal/mac/appkit"
-	machotkey "github.com/TeeJS/lucidtype/internal/mac/hotkey"
 )
-
-// pillEscKey is Esc (macOS virtual key 0x35), claimed with no modifier keys
-// only while the pill records, as a Carbon hotkey like our other hotkeys (no
-// extra permission).
-const pillEscKey = machotkey.Key(0x35)
 
 // pillNSWindow returns the pill's NSWindow, or 0. Fyne thread only.
 func pillNSWindow(w fyne.Window) uintptr {
