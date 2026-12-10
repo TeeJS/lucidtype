@@ -84,11 +84,18 @@ func runUI() {
 		// on a mobile build, which LucidType isn't.
 		log.Print("ui: this platform has no system tray; Settings is unreachable")
 	} else {
-		// Menu items, in display order: Settings, a separator, then Quit.
+		// Menu items, in display order: version, Settings, setup, Quit.
 		// Fyne recognises the "Quit" label as its quit item, so it doesn't
 		// add a second one of its own.
+		// The first line shows the version (T.J., 2026-12-09); it does
+		// nothing when clicked, so it's disabled (drawn greyed).
+		versionItem := fyne.NewMenuItem(versionLabel(), nil)
+		versionItem.Disabled = true
 		desk.SetSystemTrayMenu(fyne.NewMenu("LucidType",
+			versionItem,
+			fyne.NewMenuItemSeparator(),
 			fyne.NewMenuItem("Settings…", OpenSettings),
+			fyne.NewMenuItem("Run setup again…", OpenSetup),
 			fyne.NewMenuItemSeparator(),
 			fyne.NewMenuItem("Quit", a.Quit),
 		))
@@ -104,11 +111,10 @@ func runUI() {
 		go registerCleanupHotkey()
 		go registerRewriteHotkey()
 
-		// First-run UX: if config.json didn't exist at startup, the user
-		// almost certainly hasn't set the Whisper server yet. Open Settings
-		// automatically so they don't have to discover the tray menu first.
-		if !configExisted {
-			OpenSettings()
+		// First run (or a setup that was closed before finishing): open the
+		// setup window, which walks through server, AI and a test.
+		if currentConfig().SetupPending {
+			OpenSetup()
 		}
 	})
 

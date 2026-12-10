@@ -57,6 +57,8 @@ func main() {
 	appConfig.Store(&cfg)
 	configExisted = existed
 	if !configExisted {
+		cfg.SetupPending = true // ui_setup.go opens and clears it
+		appConfig.Store(&cfg)
 		// First run: write the defaults to disk so the user has a file
 		// to inspect/edit and to anchor the settings GUI's auto-open
 		// behavior. Failure to write is logged but non-fatal.

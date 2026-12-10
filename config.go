@@ -105,6 +105,11 @@ type Config struct {
 	// display + edit. Auto-clean-as-you-go is a planned follow-up.)
 	DictateInWindow bool `json:"dictate_in_window"`
 
+	// SetupPending is true from first run until the setup window is finished
+	// or skipped (ui_setup.go). Absent in older configs = false, so existing
+	// users never see the setup window unless they pick "Run setup again".
+	SetupPending bool `json:"setup_pending,omitempty"`
+
 	// DictateStartMode decides what the dictation window holds when it
 	// opens: "clear" (default) = an empty box; "append" = the last
 	// dictation's text, so new speech is added to it. Same setting as
@@ -218,7 +223,21 @@ const defaultCleanerSystemPrompt = "Fix the grammar, spelling, and punctuation i
 	"Remove any filler words like: Uh, er, ah, mm, mmm, like (when used unnecessarily). " +
 	"Combine fragmented or run-on sentences into clear, complete ones, and remove false starts " +
 	"and repeated words, while keeping the original meaning and voice. " +
+	"If the text is long, break it into paragraphs where the topic changes; keep short text as one paragraph. " +
 	"Output only the corrected text, with no preamble, quotes, or explanation."
+
+// oldDefaultCleanerSystemPrompts are earlier shipped defaults. A saved prompt
+// that still matches one exactly was never edited by the user, so LoadConfig
+// upgrades it to the current default (T.J., 2026-12-09: the paragraph
+// sentence). Edited prompts are left alone.
+var oldDefaultCleanerSystemPrompts = []string{
+	"Fix the grammar, spelling, and punctuation in the user's text. " +
+		"Preserve the author's original wording, tone, and voice as much as possible. " +
+		"Remove any filler words like: Uh, er, ah, mm, mmm, like (when used unnecessarily). " +
+		"Combine fragmented or run-on sentences into clear, complete ones, and remove false starts " +
+		"and repeated words, while keeping the original meaning and voice. " +
+		"Output only the corrected text, with no preamble, quotes, or explanation.",
+}
 
 // The three built-in rewrite-style prompts live in rewrite_prompts.json — a
 // plain data file, NOT Go source — so they can be edited as text. The file is
@@ -407,7 +426,7 @@ func LoadConfig() (Config, string, bool) {
 		cfg.APIKey = fromFile.APIKey
 	}
 	if fromFile.CleanerSystemPrompt != "" {
-		cfg.CleanerSystemPrompt = fromFile.CleanerSystemPrompt
+		cfg.CleanerSystemPrompt = upgradeCleanerPrompt(fromFile.CleanerSystemPrompt)
 	}
 	// Boolean: absent decodes to false, which is our intended fast default.
 	cfg.CleanerEnableReasoning = fromFile.CleanerEnableReasoning
@@ -536,4 +555,14 @@ func (c Config) RewritePromptForStyle(style string) string {
 	default: // "professional" or anything unrecognized
 		return c.RewritePromptProfessional
 	}
+}
+
+// upgradeCleanerPrompt swaps an unedited old default for the current one.
+func upgradeCleanerPrompt(saved string) string {
+	for _, old := range oldDefaultCleanerSystemPrompts {
+		if saved == old {
+			return defaultCleanerSystemPrompt
+		}
+	}
+	return saved
 }
