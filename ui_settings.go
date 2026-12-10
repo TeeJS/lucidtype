@@ -136,7 +136,7 @@ func buildSettingsWindow() fyne.Window {
 			dictMods.box(),
 			widget.NewLabel("Key:"),
 			keyCombo,
-			widget.NewLabel("(Restart LucidType to apply hotkey changes.)"),
+			widget.NewLabel("(Hotkey changes apply when you press Save.)"),
 		),
 		widget.NewSeparator(),
 		group("Streaming",
@@ -235,7 +235,7 @@ func buildSettingsWindow() fyne.Window {
 			form(cleanupRows...),
 			widget.NewLabel("System prompt:"),
 			promptEdit,
-			hint("(Restart LucidType to apply a hotkey change. Everything else applies on Save.)"),
+			hint("(Everything here applies when you press Save.)"),
 		),
 	)
 
@@ -286,7 +286,7 @@ func buildSettingsWindow() fyne.Window {
 			rwStyle,
 			widget.NewLabel("Custom prompt (used when Style = Custom):"),
 			rwCustomEdit,
-			hint("(Restart LucidType to apply a hotkey change. The Professional / Concise / Confident prompts live in config.json; Custom is edited here. Other settings apply on Save.)"),
+			hint("(The Professional / Concise / Confident prompts live in config.json; Custom is edited here. Other settings apply on Save.)"),
 		),
 	)
 

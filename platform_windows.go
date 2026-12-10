@@ -100,3 +100,21 @@ func setProcessDPIAware() {
 // "\r\n" — the old walk text boxes returned exactly that, and some targets
 // (classic EDIT controls, some Outlook paths) show a lone "\n" as nothing.
 func platformEOL(s string) string { return toCRLF(s) }
+
+// trayMenuWhere tells the user how to reach the tray menu (setup text).
+const trayMenuWhere = "right-click the LucidType tray icon"
+
+// openURL opens a web link in the default browser through the Windows shell
+// (ShellExecute "open"). Fyne's own OpenURL starts "rundll32 url.dll,..."
+// as a child process, a pattern endpoint protection watches for, so links
+// in our windows call this instead.
+func openURL(u string) {
+	verb, _ := windows.UTF16PtrFromString("open")
+	target, err := windows.UTF16PtrFromString(u)
+	if err != nil {
+		return
+	}
+	if err := windows.ShellExecute(0, verb, target, nil, nil, windows.SW_SHOWNORMAL); err != nil {
+		log.Printf("open link %s: %v", u, err)
+	}
+}

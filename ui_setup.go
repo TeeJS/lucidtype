@@ -21,6 +21,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -181,23 +182,61 @@ func buildSetupWindow() fyne.Window {
 	return w
 }
 
-// ---- Step: Welcome ----
+// ---- Step: Hotkeys (T.J., 2026-12-09: choose the hotkeys during setup) ----
+
+// hotkeyPicker is one chord's modifier checkboxes + key dropdown, the same
+// controls as Settings.
+type hotkeyPicker struct {
+	what string
+	mods *modifierChecks
+	key  *widget.Select
+}
+
+func (h hotkeyPicker) keyName() string {
+	if i := h.key.SelectedIndex(); i >= 0 {
+		return AllowedKeys[i]
+	}
+	return ""
+}
 
 func newWelcomeSetupStep(cfg Config) setupStep {
-	hotkeys := form(
-		row("Dictate:", widget.NewLabel(HotkeyDisplay(cfg.HotkeyModifiers, cfg.HotkeyKey)+"   hold, speak, release")),
-		row("Clean up:", widget.NewLabel(HotkeyDisplay(cfg.CleanupHotkeyModifiers, cfg.CleanupHotkeyKey)+"   with text selected")),
-		row("Rewrite:", widget.NewLabel(HotkeyDisplay(cfg.RewriteHotkeyModifiers, cfg.RewriteHotkeyKey)+"   with text selected")),
-	)
+	pickers := []hotkeyPicker{
+		{"Dictate", newModifierChecks(cfg.HotkeyModifiers), newKeySelect(cfg.HotkeyKey)},
+		{"Clean up", newModifierChecks(cfg.CleanupHotkeyModifiers), newKeySelect(cfg.CleanupHotkeyKey)},
+		{"Rewrite", newModifierChecks(cfg.RewriteHotkeyModifiers), newKeySelect(cfg.RewriteHotkeyKey)},
+	}
+	rows := []formRow{}
+	for _, h := range pickers {
+		rows = append(rows, row(h.what+":", container.NewHBox(h.mods.box(), h.key)))
+	}
 	return setupStep{
-		title: "Welcome to LucidType",
+		title: "Welcome to LucidType: your hotkeys",
 		body: container.NewVBox(
 			hint("LucidType types what you say into any app, and fixes or restyles text you've selected. "+
-				"Everything starts from a hotkey:"),
-			hotkeys,
+				"Each of the three starts from a hotkey. Keep these, or pick your own:"),
+			form(rows...),
+			hint("Dictate: hold it, speak, let go. Clean up and Rewrite: select text first, then press it."),
 			hint("This setup takes about two minutes. You can change everything later in Settings "+
-				"(right-click the LucidType tray icon), or run this setup again from the same menu."),
+				"("+trayMenuWhere+"), or run this setup again from the same menu."),
 		),
+		onLeave: func(d *Config) error {
+			seen := map[string]string{}
+			for _, h := range pickers {
+				m := h.mods.selected()
+				if len(m) == 0 {
+					return fmt.Errorf("%s needs at least one of Ctrl, Alt, Shift or Win.", h.what)
+				}
+				chord := HotkeyDisplay(m, h.keyName())
+				if other, dup := seen[chord]; dup {
+					return fmt.Errorf("%s and %s are both %s; give each its own hotkey.", other, h.what, chord)
+				}
+				seen[chord] = h.what
+			}
+			d.HotkeyModifiers, d.HotkeyKey = pickers[0].mods.selected(), pickers[0].keyName()
+			d.CleanupHotkeyModifiers, d.CleanupHotkeyKey = pickers[1].mods.selected(), pickers[1].keyName()
+			d.RewriteHotkeyModifiers, d.RewriteHotkeyKey = pickers[2].mods.selected(), pickers[2].keyName()
+			return nil
+		},
 	}
 }
 
@@ -240,6 +279,7 @@ func newServerSetupStep(cfg Config) setupStep {
 				rightRow(container.NewHBox(check, status)),
 			),
 			hint("(The server's address and port come from whoever set it up; Wyoming speech servers usually use port 10300.)"),
+			ttsSttLink(),
 		),
 		onShow: func() {
 			if setupWin != nil {
@@ -308,18 +348,22 @@ func newTrySetupStep(cfg Config) setupStep {
 	box.Wrapping = fyne.TextWrapWord
 	box.SetPlaceHolder("Your words appear here.")
 	box.SetMinRowsVisible(6)
-	dict := HotkeyDisplay(cfg.HotkeyModifiers, cfg.HotkeyKey)
-	clean := HotkeyDisplay(cfg.CleanupHotkeyModifiers, cfg.CleanupHotkeyKey)
+	steps := widget.NewLabel("")
 	return setupStep{
 		title: "Try it",
 		body: container.NewVBox(
-			hint("1. Click in the box below.\n"+
-				"2. Hold "+dict+", say a sentence, then let go. Your words should appear in the box.\n"+
-				"3. Optional: select the text and press "+clean+" to try cleanup. Apply puts the result back."),
+			steps,
 			box,
 			hint("Nothing appears? Press Back to the speech step and press Check to test the connection."),
 		),
 		onShow: func() {
+			// Read the hotkeys now: the user may have just changed them.
+			c := currentConfig()
+			dict := HotkeyDisplay(c.HotkeyModifiers, c.HotkeyKey)
+			clean := HotkeyDisplay(c.CleanupHotkeyModifiers, c.CleanupHotkeyKey)
+			steps.SetText(wrapText("1. Click in the box below.\n"+
+				"2. Hold "+dict+", say a sentence, then let go. Your words should appear in the box.\n"+
+				"3. Optional: select the text and press "+clean+" to try cleanup. Apply puts the result back.", hintWidth))
 			if setupWin != nil {
 				setupWin.Canvas().Focus(box)
 			}
@@ -357,4 +401,17 @@ func newMicSetupStep(cfg Config) setupStep {
 			return nil
 		},
 	}
+}
+
+// ttsSttDownloadURL is T.J.'s free Windows speech server (Wyoming STT + TTS).
+const ttsSttDownloadURL = "https://github.com/TeeJS/tts-stt-windows/releases"
+
+// ttsSttLink is "No server yet? Download TTS-STT for Windows", opened through
+// openURL (platform seam) rather than Fyne's default, see platform_windows.go.
+func ttsSttLink() fyne.CanvasObject {
+	u, _ := url.Parse(ttsSttDownloadURL)
+	link := widget.NewHyperlink("Download TTS-STT for Windows", u)
+	link.OnTapped = func() { openURL(ttsSttDownloadURL) }
+	return container.NewHBox(widget.NewLabel("No server yet?"), link,
+		widget.NewLabel("(runs on a Windows PC)"))
 }
