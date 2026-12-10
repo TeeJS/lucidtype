@@ -57,6 +57,12 @@ type ChunkedRecorder struct {
 	// only by Stop() after waiting on doneCh — no concurrent access.
 	fullPCM []byte
 	err     error
+
+	// onLevel, if set, gets each audio frame's loudness (RMS) as it's
+	// captured. The helper pill draws its level bar from it, so the pill
+	// never opens a second microphone stream. Set before the worker starts;
+	// called on the recorder's thread, so it must be quick.
+	onLevel func(rms float64)
 }
 
 // StartChunkedRecording begins capturing and returns a recorder. The
@@ -67,6 +73,16 @@ type ChunkedRecorder struct {
 // silenceDurationMs controls how long a pause must last (in milliseconds)
 // before the recorder cuts a chunk boundary. Comes from config.
 func StartChunkedRecording(silenceDurationMs int) *ChunkedRecorder {
+	return startChunkedRecording(silenceDurationMs, nil)
+}
+
+// StartChunkedRecordingWithLevel is StartChunkedRecording plus a loudness
+// callback for every captured frame (see ChunkedRecorder.onLevel).
+func StartChunkedRecordingWithLevel(silenceDurationMs int, onLevel func(rms float64)) *ChunkedRecorder {
+	return startChunkedRecording(silenceDurationMs, onLevel)
+}
+
+func startChunkedRecording(silenceDurationMs int, onLevel func(rms float64)) *ChunkedRecorder {
 	silenceFrames := silenceDurationMs / vadFrameMs
 	if silenceFrames < 1 {
 		silenceFrames = 1
@@ -77,7 +93,8 @@ func StartChunkedRecording(silenceDurationMs int) *ChunkedRecorder {
 		// hundreds of ms, downstream paster drains quickly).
 		chunks: make(chan Chunk, 16),
 		stopCh: make(chan struct{}),
-		doneCh: make(chan struct{}),
+		doneCh:  make(chan struct{}),
+		onLevel: onLevel,
 	}
 	go r.run()
 	return r
@@ -237,8 +254,12 @@ func (c *chunker) processFrame(frame []byte) {
 	isSpeech := c.vad.IsSpeech(frame)
 
 	c.totalFrames++
-	if lvl := frameRMS(frame); lvl > c.peakRMS {
+	lvl := frameRMS(frame)
+	if lvl > c.peakRMS {
 		c.peakRMS = lvl
+	}
+	if c.r.onLevel != nil {
+		c.r.onLevel(lvl)
 	}
 	if isSpeech {
 		c.totalVoiced++

@@ -120,6 +120,24 @@ type Config struct {
 	// display + edit. Auto-clean-as-you-go is a planned follow-up.)
 	DictateInWindow bool `json:"dictate_in_window"`
 
+	// DictationMode is how the dictation hotkey behaves (Settings →
+	// Dictation): "live" = push-to-talk, pasted at each pause (classic);
+	// "window" = the LucidType dictation window (what DictateInWindow used
+	// to switch on); "pill" = the helper pill: press to start, press again
+	// to stop, then one paste. Older configs have no dictation_mode, so
+	// LoadConfig derives it from dictate_in_window; DictateInWindow is kept
+	// in step on save so an older LucidType still reads the right mode.
+	DictationMode string `json:"dictation_mode"`
+
+	// PillFinish is the helper pill's "When you stop" default: "raw" (paste
+	// exactly what was said), "cleanup" (the cleanup AI) or "style" (the
+	// rewrite AI with PillStyle). A click on the pill overrides it for one
+	// recording only.
+	PillFinish string `json:"pill_finish"`
+	// PillStyle is the rewrite style used when PillFinish is "style":
+	// "professional", "concise", "confident" or "custom".
+	PillStyle string `json:"pill_style"`
+
 	// SetupPending is true from first run until the setup window is finished
 	// or skipped (ui_setup.go). Absent in older configs = false, so existing
 	// users never see the setup window unless they pick "Run setup again".
@@ -308,6 +326,9 @@ func DefaultConfig() Config {
 		RestoreClipboard:  false, // reliable default: leave transcript on clipboard
 		SilenceDurationMs: 400,
 		DictateInWindow:   false, // default: paste at cursor, as classic dictation
+		DictationMode:     dictationModeLive,
+		PillFinish:        pillFinishRaw,
+		PillStyle:         "professional",
 
 		// Cleanup mode defaults.
 		CleanupHotkeyModifiers: []string{"Ctrl", "Shift"},
@@ -422,6 +443,14 @@ func LoadConfig() (Config, string, bool) {
 	}
 	// Boolean: absent decodes to false, which is the classic paste default.
 	cfg.DictateInWindow = fromFile.DictateInWindow
+	cfg.DictationMode = migrateDictationMode(fromFile.DictationMode, fromFile.DictateInWindow)
+	cfg.DictateInWindow = cfg.DictationMode == dictationModeWindow
+	if validPillFinish(fromFile.PillFinish) {
+		cfg.PillFinish = fromFile.PillFinish
+	}
+	if validRewriteStyle(fromFile.PillStyle) {
+		cfg.PillStyle = fromFile.PillStyle
+	}
 	cfg.SetupPending = fromFile.SetupPending
 	cfg.DictateStartMode = "clear"
 	if fromFile.DictateStartMode == "append" {
@@ -602,4 +631,45 @@ func upgradeCleanerPrompt(saved string) string {
 		}
 	}
 	return saved
+}
+
+// Dictation modes (Config.DictationMode).
+const (
+	dictationModeLive   = "live"
+	dictationModeWindow = "window"
+	dictationModePill   = "pill"
+)
+
+// Helper-pill finishes (Config.PillFinish).
+const (
+	pillFinishRaw     = "raw"
+	pillFinishCleanup = "cleanup"
+	pillFinishStyle   = "style"
+)
+
+// migrateDictationMode picks the dictation mode for a loaded config. A
+// config written before dictation_mode existed only has the old
+// dictate_in_window checkbox: on means the window, off means live. So
+// nobody's mode changes when they upgrade.
+func migrateDictationMode(saved string, dictateInWindow bool) string {
+	switch saved {
+	case dictationModeLive, dictationModeWindow, dictationModePill:
+		return saved
+	}
+	if dictateInWindow {
+		return dictationModeWindow
+	}
+	return dictationModeLive
+}
+
+func validPillFinish(s string) bool {
+	return s == pillFinishRaw || s == pillFinishCleanup || s == pillFinishStyle
+}
+
+func validRewriteStyle(s string) bool {
+	switch s {
+	case "professional", "concise", "confident", "custom":
+		return true
+	}
+	return false
 }

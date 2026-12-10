@@ -1,0 +1,523 @@
+// pill.go: the helper pill, the third dictation mode (Settings → Dictation →
+// Helper pill). Press the dictation hotkey: a small pill appears at the bottom
+// of the screen and listens. Press the hotkey again: what you said is pasted
+// once, at the cursor, as Raw (exactly what you said), Cleanup or Style.
+// Esc or the pill's X cancels and throws the recording away.
+//
+// The pill must NEVER take keyboard focus, or the paste would land in the
+// pill instead of the app you're typing in. Two pieces make that true:
+//   - GLFW (Fyne's window layer) focuses a window when it's shown, unless the
+//     FocusOnShow hint is off; showPillWindow turns it off around Show.
+//   - makePillNonActivating (pill_windows.go / pill_darwin.go) tells the OS
+//     that clicking the pill must not activate it.
+//
+// Transcription runs in the background while you talk (one chunk at a time,
+// in order, the same as live mode), so stopping only waits for the last chunk
+// and the AI step.
+package main
+
+import (
+	"log"
+	"math"
+	"strings"
+	"sync"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+	"github.com/go-gl/glfw/v3.4/glfw"
+)
+
+// pillRowHeight is the height of the pill's one row, in Fyne units.
+const pillRowHeight = 44
+
+// pillStyles are the rewrite styles the pill's Style menu offers, in order.
+var pillStyles = []struct{ key, label string }{
+	{"professional", "Professional"},
+	{"concise", "Concise"},
+	{"confident", "Confident"},
+	{"custom", "Custom"},
+}
+
+func pillStyleLabel(key string) string {
+	for _, s := range pillStyles {
+		if s.key == key {
+			return s.label
+		}
+	}
+	return "Professional"
+}
+
+// pillSession is one helper-pill recording: its window, the finish chosen on
+// it, and the channel the X button / Esc closes to cancel.
+type pillSession struct {
+	win fyne.Window
+
+	mu     sync.Mutex
+	finish string // pillFinishRaw / pillFinishCleanup / pillFinishStyle
+	style  string // the rewrite style, when finish is pillFinishStyle
+
+	cancelOnce sync.Once
+	cancelCh   chan struct{}
+
+	// Widgets, touched only on the Fyne thread.
+	levelBar  *canvas.Rectangle
+	levelBox  *fyne.Container
+	rawBtn    *widget.Button
+	cleanBtn  *widget.Button
+	styleBtn  *widget.Button
+	row       *fyne.Container
+	status    *widget.Label
+	menu      *fyne.Container
+	body      *fyne.Container
+	lastLevel time.Time
+}
+
+// openPill builds and shows the pill for one recording, starting on the
+// "When you stop" choice from Settings. Safe to call from any goroutine.
+func openPill(cfg Config) *pillSession {
+	s := &pillSession{
+		finish:   cfg.PillFinish,
+		style:    cfg.PillStyle,
+		cancelCh: make(chan struct{}),
+	}
+	if !validPillFinish(s.finish) {
+		s.finish = pillFinishRaw
+	}
+	if !validRewriteStyle(s.style) {
+		s.style = "professional"
+	}
+	// Custom needs a custom prompt; without one, Style falls back to
+	// Professional so the pill never offers something that can't work.
+	customSet := strings.TrimSpace(cfg.RewritePromptCustom) != ""
+	if s.style == "custom" && !customSet {
+		s.style = "professional"
+	}
+
+	ready := make(chan struct{})
+	fyne.Do(func() {
+		s.build(customSet)
+		showPillWindow(s.win)
+		close(ready)
+	})
+	<-ready
+	return s
+}
+
+func (s *pillSession) build(customSet bool) {
+	drv, ok := fyneApp.Driver().(desktop.Driver)
+	if !ok {
+		log.Print("pill: this platform can't make a borderless window")
+		s.win = fyneApp.NewWindow("LucidType")
+	} else {
+		s.win = drv.CreateSplashWindow() // borderless, no title bar
+	}
+
+	mic := widget.NewIcon(theme.MediaRecordIcon())
+
+	// Level bar: a filled bar inside a fixed track, redrawn from the
+	// recording's own loudness (setLevel).
+	track := canvas.NewRectangle(theme.Color(theme.ColorNameInputBorder))
+	track.CornerRadius = 3
+	s.levelBar = canvas.NewRectangle(theme.Color(theme.ColorNamePrimary))
+	s.levelBar.CornerRadius = 3
+	s.levelBox = container.NewWithoutLayout(track, s.levelBar)
+	track.Resize(fyne.NewSize(40, 8))
+	track.Move(fyne.NewPos(0, 0))
+	s.levelBar.Resize(fyne.NewSize(0, 8))
+	levelSlot := container.NewCenter(container.NewGridWrap(fyne.NewSize(40, 8), s.levelBox))
+
+	s.rawBtn = widget.NewButton("Raw", func() { s.choose(pillFinishRaw, "") })
+	s.cleanBtn = widget.NewButton("Cleanup", func() { s.choose(pillFinishCleanup, "") })
+	s.styleBtn = widget.NewButton("", s.toggleMenu)
+	closeBtn := widget.NewButtonWithIcon("", theme.CancelIcon(), s.cancel)
+	closeBtn.Importance = widget.LowImportance
+
+	s.status = widget.NewLabel("")
+	s.status.Wrapping = fyne.TextWrapWord
+	s.status.Hide()
+
+	s.row = container.NewHBox(mic, levelSlot, s.rawBtn, s.cleanBtn, s.styleBtn, layout.NewSpacer(), closeBtn)
+
+	// The Style menu opens ABOVE the row by growing the pill upward (a Fyne
+	// pop-up can't leave a 44-unit-tall window).
+	var items []fyne.CanvasObject
+	for _, st := range pillStyles {
+		st := st
+		b := widget.NewButton(st.label, func() { s.choose(pillFinishStyle, st.key); s.toggleMenu() })
+		b.Alignment = widget.ButtonAlignLeading
+		b.Importance = widget.LowImportance
+		if st.key == "custom" && !customSet {
+			b.SetText("Custom (no prompt set)")
+			b.Disable()
+		}
+		items = append(items, b)
+	}
+	s.menu = container.NewVBox(items...)
+	s.menu.Hide()
+
+	bg := canvas.NewRectangle(theme.Color(theme.ColorNameOverlayBackground))
+	bg.CornerRadius = 12
+	bg.StrokeColor = theme.Color(theme.ColorNameSeparator)
+	bg.StrokeWidth = 1
+	s.body = container.NewVBox(s.menu, s.row, s.status)
+	s.win.SetContent(container.NewStack(bg, container.NewPadded(s.body)))
+	s.refreshChoice()
+}
+
+// showPillWindow shows the pill without ever taking keyboard focus, then
+// sizes and places it (bottom centre of the active window's screen).
+// Must run on the Fyne thread.
+func showPillWindow(w fyne.Window) {
+	// GLFW focuses a window when it's first shown. Turn that off for the
+	// pill only, and back on so every other window behaves as before.
+	glfw.WindowHint(glfw.FocusOnShow, glfw.False)
+	w.Show()
+	glfw.WindowHint(glfw.FocusOnShow, glfw.True)
+	makePillNonActivating(w)
+	fitPill(w)
+}
+
+// fitPill sizes the pill to its content and anchors it at the bottom centre
+// of the screen it opened on. Called again whenever the content grows or
+// shrinks (the Style menu, an error message).
+func fitPill(w fyne.Window) {
+	size := w.Content().MinSize()
+	if size.Width < 260 {
+		size.Width = 260
+	}
+	w.Resize(size)
+	placePill(w, size)
+}
+
+// choose sets the finish for THIS recording only (Settings keeps its own).
+func (s *pillSession) choose(finish, style string) {
+	s.mu.Lock()
+	s.finish = finish
+	if style != "" {
+		s.style = style
+	}
+	s.mu.Unlock()
+	s.refreshChoice()
+}
+
+// refreshChoice highlights the chosen finish. Fyne thread.
+func (s *pillSession) refreshChoice() {
+	s.mu.Lock()
+	finish, style := s.finish, s.style
+	s.mu.Unlock()
+	for _, b := range []*widget.Button{s.rawBtn, s.cleanBtn, s.styleBtn} {
+		b.Importance = widget.LowImportance
+	}
+	switch finish {
+	case pillFinishCleanup:
+		s.cleanBtn.Importance = widget.HighImportance
+	case pillFinishStyle:
+		s.styleBtn.Importance = widget.HighImportance
+	default:
+		s.rawBtn.Importance = widget.HighImportance
+	}
+	label := "Style ▾"
+	if finish == pillFinishStyle {
+		label = pillStyleLabel(style) + " ▾"
+	}
+	s.styleBtn.SetText(label)
+	s.rawBtn.Refresh()
+	s.cleanBtn.Refresh()
+	s.styleBtn.Refresh()
+}
+
+// toggleMenu opens or closes the Style menu above the row. Fyne thread.
+func (s *pillSession) toggleMenu() {
+	if s.menu.Visible() {
+		s.menu.Hide()
+	} else {
+		s.menu.Show()
+	}
+	fitPill(s.win)
+}
+
+// chosen returns the finish and style picked for this recording.
+func (s *pillSession) chosen() (finish, style string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.finish, s.style
+}
+
+// cancel is the X button and Esc: throw the recording away.
+func (s *pillSession) cancel() {
+	s.cancelOnce.Do(func() { close(s.cancelCh) })
+}
+
+func (s *pillSession) cancelled() <-chan struct{} { return s.cancelCh }
+
+// setLevel moves the level bar. Called on the recorder's thread for every
+// audio frame, so it hands at most ~20 updates a second to the Fyne thread.
+func (s *pillSession) setLevel(rms float64) {
+	now := time.Now()
+	if now.Sub(s.lastLevel) < 50*time.Millisecond {
+		return
+	}
+	s.lastLevel = now
+	// Loudness on a log scale: about 100 RMS (a quiet room) is empty,
+	// about 5000 (loud speech) is full.
+	frac := 0.0
+	if rms > 100 {
+		frac = math.Log10(rms/100) / math.Log10(50)
+	}
+	frac = math.Max(0, math.Min(1, frac))
+	fyne.Do(func() { s.levelBar.Resize(fyne.NewSize(float32(40*frac), 8)) })
+}
+
+// showMessage swaps the row for a line of text ("Working…" or an error).
+// Safe from any goroutine.
+func (s *pillSession) showMessage(text string) {
+	fyne.Do(func() {
+		s.menu.Hide()
+		s.row.Hide()
+		s.status.SetText(text)
+		s.status.Show()
+		fitPill(s.win)
+	})
+}
+
+// showWarning shows a problem while the recording keeps going (the speech
+// server failing mid-recording): the row stays, the text appears under it.
+func (s *pillSession) showWarning(text string) {
+	fyne.Do(func() {
+		s.status.SetText(text)
+		s.status.Show()
+		fitPill(s.win)
+	})
+}
+
+// close removes the pill. Safe from any goroutine; waits until it's gone.
+func (s *pillSession) close() {
+	done := make(chan struct{})
+	fyne.Do(func() {
+		s.win.Close()
+		close(done)
+	})
+	<-done
+}
+
+// ---- The recording flow ----
+
+// pillSpeechFailedText is shown when the speech server stops answering
+// mid-recording (charter item B).
+const pillSpeechFailedText = "Speech server stopped responding; the rest wasn't transcribed."
+
+// pillCollector gathers the transcript while the user talks.
+type pillCollector struct {
+	mu           sync.Mutex
+	parts        []string
+	speechFailed bool
+	done         chan struct{}
+}
+
+func (c *pillCollector) text() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return strings.Join(c.parts, " ")
+}
+
+func (c *pillCollector) failed() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.speechFailed
+}
+
+// startPillConsumer transcribes chunks serially, in order, as they arrive.
+// After the first speech-server failure it stops sending audio (the server
+// is down) and keeps only what got through.
+func startPillConsumer(rec *ChunkedRecorder, sess *pillSession) *pillCollector {
+	c := &pillCollector{done: make(chan struct{})}
+	cfg := currentConfig()
+	go func() {
+		defer close(c.done)
+		if !speechConfigured(cfg) {
+			for range rec.Chunks() {
+			}
+			log.Print("pill: transcribe skipped: speech server not set (Settings → Dictation)")
+			return
+		}
+		for chunk := range rec.Chunks() {
+			if c.failed() {
+				continue // drain; the server already failed once
+			}
+			text, ok, err := transcribeChunkErr(cfg, chunk)
+			if err != nil {
+				c.mu.Lock()
+				c.speechFailed = true
+				c.mu.Unlock()
+				sess.showWarning(pillSpeechFailedText)
+				continue
+			}
+			if ok {
+				c.mu.Lock()
+				c.parts = append(c.parts, text)
+				c.mu.Unlock()
+			}
+		}
+	}()
+	return c
+}
+
+// runPillDictation is one helper-pill recording, from the press that starts
+// it to the paste (or the cancel). Runs on the dictation hotkey's goroutine,
+// so no second recording can start until it returns.
+func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
+	cfg := currentConfig()
+	waitForRelease(hk, debounceWindow) // consume the press that started it
+
+	sess := openPill(cfg)
+	log.Print("pill: recording started")
+	esc := registerPillEsc(sess.cancel)
+	startRecordingIndicator()
+	rec := StartChunkedRecordingWithLevel(cfg.SilenceDurationMs, sess.setLevel)
+	col := startPillConsumer(rec, sess)
+
+	cancelled := false
+	select {
+	case <-hk.Keydown():
+		waitForRelease(hk, debounceWindow)
+		log.Print("pill: hotkey — stopping")
+	case <-sess.cancelled():
+		cancelled = true
+		log.Print("pill: cancelled (X or Esc) — discarding")
+	}
+	unregisterPillEsc(esc)
+
+	// From here until the pill closes, presses of the hotkey are ignored,
+	// so a quick double press can't start a second recording on top.
+	stopIgnoring := ignoreHotkeyPresses(hk)
+	defer stopIgnoring()
+
+	if _, err := rec.Stop(); err != nil {
+		log.Printf("pill: recording failed: %v", err)
+	}
+	stopRecordingIndicator()
+	<-col.done
+
+	if cancelled {
+		sess.close()
+		return
+	}
+
+	text := strings.TrimSpace(col.text())
+	speechFailed := col.failed()
+	if text == "" {
+		// Silence, only a known Whisper hallucination, or nothing got
+		// through before the server failed: paste nothing, no AI call.
+		if speechFailed {
+			sess.showMessage(pillSpeechFailedText)
+			time.Sleep(3 * time.Second)
+		}
+		log.Print("pill: nothing said; nothing pasted")
+		sess.close()
+		return
+	}
+
+	finish, style := sess.chosen()
+	if speechFailed {
+		finish = pillFinishRaw // B: paste what got through, as Raw
+	}
+	out, errText := text, ""
+	if finish != pillFinishRaw {
+		option := "cleanup"
+		if finish == pillFinishStyle {
+			option = style
+		}
+		sess.showMessage("Working…")
+		res, err := transformText(option, text)
+		if err != nil || strings.TrimSpace(res) == "" {
+			// A: the AI failed or timed out — paste what was said instead.
+			log.Printf("pill: %s failed, pasting raw text: %v", option, err)
+			errText = "The AI step failed, so what you said was pasted as is."
+			if err != nil {
+				errText = "The AI step failed (" + err.Error() + "), so what you said was pasted as is."
+			}
+		} else {
+			out = strings.TrimSpace(res)
+		}
+	}
+	if speechFailed {
+		errText = pillSpeechFailedText
+	}
+
+	pastePillText(out)
+	log.Printf("pill: pasted %d chars (%s)", len(out), finish)
+	if errText != "" {
+		sess.showMessage(errText)
+		time.Sleep(4 * time.Second)
+	}
+	sess.close()
+}
+
+// pastePillText pastes the finished text once, at the cursor of the app in
+// front now (the pill never took focus, so that's where the user is typing).
+func pastePillText(text string) {
+	if clipboardOnly() {
+		if err := writeClipboardText(text); err != nil {
+			log.Printf("pill: clipboard write failed: %v", err)
+			return
+		}
+		noticeClipboardReady()
+		return
+	}
+	if err := Paste(text); err != nil {
+		log.Printf("pill: paste failed: %v", err)
+	}
+}
+
+// ignoreHotkeyPresses swallows presses of hk until the returned stop func
+// is called. The hotkey library queues every press, so without this a press
+// during "Working…" would start a new recording the moment we return.
+func ignoreHotkeyPresses(hk *platformHotkey) (stop func()) {
+	quit := make(chan struct{})
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		for {
+			select {
+			case <-hk.Keydown():
+				log.Print("pill: hotkey ignored while finishing")
+			case <-hk.Keyup():
+			case <-quit:
+				return
+			}
+		}
+	}()
+	return func() { close(quit); <-finished }
+}
+
+// registerPillEsc claims Esc (no modifier keys) only while the pill is
+// recording; any other time Esc reaches your app as usual. A press calls
+// onEsc. Returns nil if Esc couldn't be claimed (the X still works).
+func registerPillEsc(onEsc func()) *platformHotkey {
+	hk := newPlatformHotkey(nil, pillEscKey)
+	if err := registerPlatformHotkey(hk); err != nil {
+		log.Printf("pill: could not claim Esc (the X still cancels): %v", err)
+		return nil
+	}
+	go func() {
+		if _, ok := <-hk.Keydown(); ok {
+			onEsc()
+		}
+	}()
+	return hk
+}
+
+func unregisterPillEsc(hk *platformHotkey) {
+	if hk == nil {
+		return
+	}
+	if err := unregisterPlatformHotkey(hk); err != nil {
+		log.Printf("pill: releasing Esc: %v", err)
+	}
+}

@@ -92,12 +92,57 @@ func buildSettingsWindow() fyne.Window {
 	// The start-mode line only matters when "Dictate in LucidType" is on, so
 	// it's shown only then.
 	dictStartBox := container.NewBorder(nil, nil, widget.NewLabel("When the window opens:"), nil, dictStartCombo)
-	setShown(dictStartBox, current.DictateInWindow)
-	dictateInWindow := widget.NewCheck("Dictate in LucidType (capture in a window, then review)", func(on bool) {
-		setShown(dictStartBox, on)
+
+	// Dictation mode: three choices, each showing only its own lines.
+	// "Live at pauses" is classic push-to-talk; "LucidType window" is the
+	// old "Dictate in LucidType" checkbox; "Helper pill" is press-to-start,
+	// press-to-stop with one paste at the end (pill.go).
+	modeLabels := []string{"Live at pauses", "LucidType window", "Helper pill"}
+	modeKeys := []string{dictationModeLive, dictationModeWindow, dictationModePill}
+	liveHint := hint("(Hold the hotkey and talk. Text is pasted at the cursor each time you pause. Let go to stop.)")
+	windowHint := hint("(The hotkey opens a LucidType window and listens until you click \"Done Dictating\" or press the hotkey again. Then the review window lets you clean it up before it's pasted where you started.)")
+	pillHint := hint("(Press the hotkey to start: a small pill appears at the bottom of the screen. Press it again to stop, and the text is pasted once at the cursor. Esc or the pill's X cancels and throws it away. You can change the choice below on the pill itself, for one recording.)")
+
+	finishLabels := []string{"Raw: paste exactly what I said", "Cleanup: fix grammar and punctuation first", "Style: rewrite it in a style first"}
+	finishKeys := []string{pillFinishRaw, pillFinishCleanup, pillFinishStyle}
+	pillStyleLabels := []string{"Professional", "Concise", "Confident", "Custom"}
+	styleKeys := []string{"professional", "concise", "confident", "custom"}
+	pillStyleSelect := widget.NewSelect(pillStyleLabels, nil)
+	pillStyleSelect.SetSelectedIndex(0)
+	for i, k := range styleKeys {
+		if k == current.PillStyle {
+			pillStyleSelect.SetSelectedIndex(i)
+		}
+	}
+	pillStyleBox := container.NewBorder(nil, nil, widget.NewLabel("Style:"), nil, pillStyleSelect)
+	pillFinishSelect := widget.NewSelect(finishLabels, func(string) {})
+	pillFinishBox := container.NewBorder(nil, nil, widget.NewLabel("When you stop:"), nil, pillFinishSelect)
+	pillFinishSelect.OnChanged = func(string) {
+		setShown(pillStyleBox, pillFinishSelect.SelectedIndex() == 2)
 		relayout()
-	})
-	dictateInWindow.SetChecked(current.DictateInWindow)
+	}
+	pillFinishSelect.SetSelectedIndex(0)
+	for i, k := range finishKeys {
+		if k == current.PillFinish {
+			pillFinishSelect.SetSelectedIndex(i)
+		}
+	}
+	setShown(pillStyleBox, pillFinishSelect.SelectedIndex() == 2)
+	pillStyleHint := hint("(Style uses the AI and prompts in Settings → Rewrite. Custom needs a custom prompt there.)")
+
+	modeRadio := widget.NewRadioGroup(modeLabels, nil)
+	showMode := func(i int) {
+		setShown(liveHint, i == 0)
+		setShown(dictStartBox, i == 1)
+		setShown(windowHint, i == 1)
+		setShown(pillHint, i == 2)
+		setShown(pillFinishBox, i == 2)
+		setShown(pillStyleBox, i == 2 && pillFinishSelect.SelectedIndex() == 2)
+		setShown(pillStyleHint, i == 2)
+	}
+	modeRadio.OnChanged = func(string) { showMode(indexOf(modeLabels, modeRadio.Selected)); relayout() }
+	modeRadio.SetSelected(modeLabels[indexOf(modeKeys, current.DictationMode)])
+	showMode(indexOf(modeKeys, current.DictationMode))
 
 	// "Connected: …" line: asks the server what it is (Wyoming describe), on
 	// open and on "Check". Runs off the UI thread; a dead server only costs
@@ -150,10 +195,15 @@ func buildSettingsWindow() fyne.Window {
 			hint("(How long you must pause for a chunk to be sent. Shorter = more responsive, less accurate. ~400ms is a good starting point.)"),
 		),
 		widget.NewSeparator(),
-		group("Output",
-			dictateInWindow,
+		group("Dictation mode",
+			modeRadio,
+			liveHint,
 			dictStartBox,
-			hint("(When on, the dictation hotkey opens a LucidType window and listens continuously. Click \"Done Dictating\" — or press the hotkey again — to send the text to the review window to clean up, then it's pasted where you started. Applies on your next dictation.)"),
+			windowHint,
+			pillHint,
+			pillFinishBox,
+			pillStyleBox,
+			pillStyleHint,
 		),
 	)
 
@@ -373,7 +423,16 @@ func buildSettingsWindow() fyne.Window {
 			return
 		}
 		next.SilenceDurationMs = sil
-		next.DictateInWindow = dictateInWindow.Checked
+		if i := indexOf(modeLabels, modeRadio.Selected); i >= 0 {
+			next.DictationMode = modeKeys[i]
+		}
+		next.DictateInWindow = next.DictationMode == dictationModeWindow
+		if i := pillFinishSelect.SelectedIndex(); i >= 0 {
+			next.PillFinish = finishKeys[i]
+		}
+		if i := pillStyleSelect.SelectedIndex(); i >= 0 {
+			next.PillStyle = styleKeys[i]
+		}
 		next.DictateStartMode = "clear"
 		if dictStartCombo.SelectedIndex() == 1 {
 			next.DictateStartMode = "append"
@@ -474,3 +533,4 @@ func buildSettingsWindow() fyne.Window {
 	log.Printf("settings: opened (%d microphones listed)", len(mic.ids)-1)
 	return w
 }
+

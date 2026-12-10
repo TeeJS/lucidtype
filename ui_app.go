@@ -91,14 +91,19 @@ func runUI() {
 		// nothing when clicked, so it's disabled (drawn greyed).
 		versionItem := fyne.NewMenuItem(versionLabel(), nil)
 		versionItem.Disabled = true
-		desk.SetSystemTrayMenu(fyne.NewMenu("LucidType",
+		trayModeItem = fyne.NewMenuItem("Dictation mode", nil)
+		trayModeItem.ChildMenu = fyne.NewMenu("")
+		refreshTrayModeMenu()
+		trayMenu = fyne.NewMenu("LucidType",
 			versionItem,
 			fyne.NewMenuItemSeparator(),
+			trayModeItem,
 			fyne.NewMenuItem("Settings…", OpenSettings),
 			fyne.NewMenuItem("Run setup again…", OpenSetup),
 			fyne.NewMenuItemSeparator(),
 			fyne.NewMenuItem("Quit", a.Quit),
-		))
+		)
+		desk.SetSystemTrayMenu(trayMenu)
 		desk.SetSystemTrayIcon(trayIconIdle)
 	}
 
@@ -173,5 +178,59 @@ func stopRecordingIndicator() {
 	}
 	if cfg.NotifyBeep {
 		beep(beepStopFreqHz, beepDurationMs)
+	}
+}
+
+// The tray menu and its "Dictation mode" submenu, kept so the submenu's
+// tick can follow the setting (a change in Settings, or a pick here).
+var (
+	trayMenu     *fyne.Menu
+	trayModeItem *fyne.MenuItem
+)
+
+// refreshTrayModeMenu rebuilds the "Dictation mode" submenu with a tick on
+// the current mode. Fyne thread.
+func refreshTrayModeMenu() {
+	if trayModeItem == nil {
+		return
+	}
+	mode := currentConfig().DictationMode
+	var items []*fyne.MenuItem
+	for _, m := range []struct{ key, label string }{
+		{dictationModeLive, "Live at pauses"},
+		{dictationModeWindow, "LucidType window"},
+		{dictationModePill, "Helper pill"},
+	} {
+		m := m
+		it := fyne.NewMenuItem(m.label, func() { setDictationModeFromTray(m.key) })
+		it.Checked = m.key == mode
+		items = append(items, it)
+	}
+	trayModeItem.ChildMenu.Items = items
+	if trayMenu != nil {
+		trayMenu.Refresh()
+	}
+}
+
+// setDictationModeFromTray switches the dictation mode, saves it to
+// config.json, and applies it from the next press of the hotkey.
+func setDictationModeFromTray(mode string) {
+	next := currentConfig()
+	if next.DictationMode == mode {
+		return
+	}
+	next.DictationMode = mode
+	next.DictateInWindow = mode == dictationModeWindow
+	if err := next.Save(); err != nil {
+		log.Printf("tray: saving dictation mode: %v", err)
+	}
+	applyConfigChange(next)
+}
+
+// trayModeChanged moves the submenu's tick after the mode changes. Safe
+// from any goroutine.
+func trayModeChanged() {
+	if fyneApp != nil {
+		fyne.Do(refreshTrayModeMenu)
 	}
 }
