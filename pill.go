@@ -17,12 +17,12 @@
 package main
 
 import (
-	"time"
 	"image/color"
 	"log"
 	"math"
 	"strings"
 	"sync"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
