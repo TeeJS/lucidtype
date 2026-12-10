@@ -74,9 +74,12 @@ type pillSession struct {
 	styleBtn  *widget.Button
 	row       *fyne.Container
 	status    *widget.Label
+	msgClose  *widget.Button // the X beside a message, when the row is hidden
+	msgBox    *fyne.Container
 	menu      *fyne.Container
 	body      *fyne.Container
 	lastLevel time.Time
+	closed    bool // set when the window closes; Fyne thread only
 }
 
 // openPill builds and shows the pill for one recording, starting on the
@@ -104,6 +107,7 @@ func openPill(cfg Config) *pillSession {
 	fyne.Do(func() {
 		s.build(customSet)
 		showPillWindow(s.win)
+		s.fit()
 		close(ready)
 	})
 	<-ready
@@ -141,7 +145,13 @@ func (s *pillSession) build(customSet bool) {
 
 	s.status = widget.NewLabel("")
 	s.status.Wrapping = fyne.TextWrapWord
-	s.status.Hide()
+	// The message line: its own X, shown while the row (and its X) is
+	// hidden, so the pill can be cancelled at any time — even "Working…".
+	s.msgClose = widget.NewButtonWithIcon("", theme.CancelIcon(), s.cancel)
+	s.msgClose.Importance = widget.LowImportance
+	s.msgClose.Hide()
+	s.msgBox = container.NewBorder(nil, nil, nil, s.msgClose, s.status)
+	s.msgBox.Hide()
 
 	s.row = container.NewHBox(mic, levelSlot, s.rawBtn, s.cleanBtn, s.styleBtn, layout.NewSpacer(), closeBtn)
 
@@ -166,7 +176,7 @@ func (s *pillSession) build(customSet bool) {
 	bg.CornerRadius = 12
 	bg.StrokeColor = theme.Color(theme.ColorNameSeparator)
 	bg.StrokeWidth = 1
-	s.body = container.NewVBox(s.menu, s.row, s.status)
+	s.body = container.NewVBox(s.menu, s.row, s.msgBox)
 	s.win.SetContent(container.NewStack(bg, container.NewPadded(s.body)))
 	s.refreshChoice()
 }
@@ -181,22 +191,35 @@ func showPillWindow(w fyne.Window) {
 	w.Show()
 	glfw.WindowHint(glfw.FocusOnShow, glfw.True)
 	makePillNonActivating(w)
-	fitPill(w)
 }
 
-// fitPill sizes the pill to its content and anchors it at the bottom centre
+// fit sizes the pill to its content and anchors it at the bottom centre
 // of the screen it opened on. Called again whenever the content grows or
 // shrinks (the Style menu, an error message).
-func fitPill(w fyne.Window) {
+func (s *pillSession) fit() {
+	w := s.win
 	size := w.Content().MinSize()
 	if size.Width < 260 {
 		size.Width = 260
 	}
 	w.Resize(size)
+	// A word-wrapped message only knows how many lines it needs once it has
+	// its width, so measure again after the first resize.
+	if h := w.Content().MinSize().Height; h > size.Height {
+		size.Height = h
+		w.Resize(size)
+	}
 	placePill(w, size)
 	// Fyne can apply the resize a frame later, growing the window downward
 	// from where we just put it. Place it once more after that lands.
-	time.AfterFunc(80*time.Millisecond, func() { fyne.Do(func() { placePill(w, size) }) })
+	// (Skipped if the pill closed in the meantime.)
+	time.AfterFunc(80*time.Millisecond, func() {
+		fyne.Do(func() {
+			if !s.closed {
+				placePill(w, size)
+			}
+		})
+	})
 }
 
 // choose sets the finish for THIS recording only (Settings keeps its own).
@@ -243,7 +266,7 @@ func (s *pillSession) toggleMenu() {
 	} else {
 		s.menu.Show()
 	}
-	fitPill(s.win)
+	s.fit()
 }
 
 // chosen returns the finish and style picked for this recording.
@@ -286,7 +309,9 @@ func (s *pillSession) showMessage(text string) {
 		s.row.Hide()
 		s.status.SetText(shortMessage(text))
 		s.status.Show()
-		fitPill(s.win)
+		s.msgClose.Show()
+		s.msgBox.Show()
+		s.fit()
 	})
 }
 
@@ -296,7 +321,8 @@ func (s *pillSession) showWarning(text string) {
 	fyne.Do(func() {
 		s.status.SetText(shortMessage(text))
 		s.status.Show()
-		fitPill(s.win)
+		s.msgBox.Show()
+		s.fit()
 	})
 }
 
@@ -304,6 +330,7 @@ func (s *pillSession) showWarning(text string) {
 func (s *pillSession) close() {
 	done := make(chan struct{})
 	fyne.Do(func() {
+		s.closed = true
 		s.win.Close()
 		close(done)
 	})
@@ -403,7 +430,9 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		cancelled = true
 		log.Print("pill: cancelled (X or Esc) — discarding")
 	}
-	unregisterPillEsc(esc, escDone)
+	// Esc stays claimed until the pill closes: X and Esc cancel at any
+	// time, including "Working…" (T.J., #574).
+	defer unregisterPillEsc(esc, escDone)
 
 	// From here until the pill closes, presses of the hotkey are ignored,
 	// so a quick double press can't start a second recording on top.
@@ -416,6 +445,9 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	stopRecordingIndicator()
 	<-col.done
 
+	if isClosed(sess.cancelled()) {
+		cancelled = true
+	}
 	if cancelled {
 		sess.close()
 		return
@@ -429,10 +461,10 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		switch {
 		case col.notSetUp:
 			sess.showMessage(pillNoServerText)
-			time.Sleep(4 * time.Second)
+			waitOrCancel(sess, 4*time.Second)
 		case speechFailed:
 			sess.showMessage(pillSpeechFailedText)
-			time.Sleep(3 * time.Second)
+			waitOrCancel(sess, 3*time.Second)
 		}
 		log.Print("pill: nothing said; nothing pasted")
 		sess.close()
@@ -450,7 +482,26 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 			option = style
 		}
 		sess.showMessage("Working…")
-		res, err := transformText(option, text)
+		type result struct {
+			out string
+			err error
+		}
+		resCh := make(chan result, 1)
+		go func() {
+			o, e := transformText(option, text)
+			resCh <- result{o, e}
+		}()
+		var r result
+		select {
+		case r = <-resCh:
+		case <-sess.cancelled():
+			// Cancelled while the AI works: throw it all away. The AI call
+			// finishes on its own (bounded by its timeout) and is ignored.
+			log.Print("pill: cancelled during Working… — discarding")
+			sess.close()
+			return
+		}
+		res, err := r.out, r.err
 		if err != nil || strings.TrimSpace(res) == "" {
 			// A: the AI failed or timed out — paste what was said instead.
 			log.Printf("pill: %s failed, pasting raw text: %v", option, err)
@@ -466,11 +517,16 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		errText = pillSpeechFailedText
 	}
 
+	if isClosed(sess.cancelled()) {
+		log.Print("pill: cancelled — discarding")
+		sess.close()
+		return
+	}
 	pastePillText(out)
 	log.Printf("pill: pasted %d chars (%s)", len(out), finish)
 	if errText != "" {
 		sess.showMessage(errText)
-		time.Sleep(4 * time.Second)
+		waitOrCancel(sess, 4*time.Second) // X / Esc closes the message early
 	}
 	sess.close()
 }
@@ -544,5 +600,25 @@ func unregisterPillEsc(hk *platformHotkey, done chan struct{}) {
 	}
 	if err := unregisterPlatformHotkey(hk); err != nil {
 		log.Printf("pill: releasing Esc: %v", err)
+	}
+}
+
+// isClosed reports whether ch has been closed, without blocking.
+func isClosed(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
+}
+
+// waitOrCancel shows a message for d, or less if the user cancels (X/Esc).
+func waitOrCancel(sess *pillSession, d time.Duration) {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-sess.cancelled():
 	}
 }
