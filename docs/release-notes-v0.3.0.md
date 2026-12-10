@@ -9,7 +9,7 @@
   - **Hands-free – polished:** cleans up or restyles it first.
 
   Then:
-  1. **Press the Dictate hotkey once.** A small recording bar with a blue outline appears at the bottom of the screen you're working on, with a mic icon, a live level meter, **Raw | Cleanup | Style▾** and an **X**.
+  1. **Press the Dictate hotkey once.** A small recording bar with a blue outline appears at the bottom of the screen you're working on (or wherever you last moved it), with a mic icon, a live level meter, **Raw | Cleanup | Style▾** and an **X**.
   2. **Talk.** Pauses are fine. LucidType transcribes as you go, so stopping is quick.
   3. **Press the hotkey again.** The whole text is pasted at your cursor in one go, in the way the recording bar shows. It starts on your mode's choice, and a click changes it for that recording only:
      - **Raw:** exactly what you said.
@@ -30,6 +30,7 @@
 
 - **The AI step fails or takes too long:** the raw text is pasted and the recording bar shows the error for a few seconds.
 - **The speech server stops mid-recording:** the recording bar says so straight away. When you stop, what was transcribed before that is pasted as Raw.
+- **No speech server is set up yet:** the recording bar says so and points you to Settings → Dictation.
 - **Nothing was said:** the recording bar closes and nothing is pasted.
 - **Custom** is greyed out on the recording bar until you set a custom prompt in Settings → Rewrite.
 - Pressing the hotkey while the recording bar shows "Working…" or an error does nothing, so a second recording can't start on top of the first.
