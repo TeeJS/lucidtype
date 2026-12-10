@@ -105,8 +105,8 @@ func buildSettingsWindow() fyne.Window {
 	}
 	liveHint := hint("(Hold the hotkey and talk. Text is pasted at the cursor each time you pause. Let go to stop.)")
 	windowHint := hint("(The hotkey opens a LucidType window and listens until you click \"Done Dictating\" or press the hotkey again. Then the review window lets you clean it up before it's pasted where you started.)")
-	pillHint := hint("(Press the hotkey to start: a small recording bar appears (at the bottom of the screen, or where you last dragged it). Press it again to stop, and everything you said is pasted once at the cursor, exactly as you said it. Esc or the bar's X cancels and throws it away. The bar's Cleanup and Style buttons polish one recording.)")
-	polishedHint := hint("(Press the hotkey to start: a small recording bar appears (at the bottom of the screen, or where you last dragged it). Press it again to stop: the text is polished as chosen below, then pasted once at the cursor. Esc or the bar's X cancels and throws it away, even while it's working. The bar's buttons change the choice for one recording.)")
+	pillHint := hint("(Press the hotkey to start: a small recording bar appears (at the bottom of the screen, or where you last dragged it). Press it again to stop, and everything you said is pasted once at the cursor, exactly as you said it. Esc or the bar's X cancels and throws it away. The bar's Cleanup and Style buttons polish one recording. Drag the bar by its ⋮ handle to move it; to put it back at the bottom centre, " + trayMenuWhere + " → Reset recording bar position.)")
+	polishedHint := hint("(Press the hotkey to start: a small recording bar appears (at the bottom of the screen, or where you last dragged it). Press it again to stop: the text is polished as chosen below, then pasted once at the cursor. Esc or the bar's X cancels and throws it away, even while it's working. Clicking Cleanup or Style on the bar also makes it the choice below for next time. Drag the bar by its ⋮ handle to move it; to put it back at the bottom centre, " + trayMenuWhere + " → Reset recording bar position.)")
 
 	finishLabels := []string{"Cleanup: fix grammar and punctuation", "Style: rewrite it in a style"}
 	finishKeys := []string{pillFinishCleanup, pillFinishStyle}
@@ -122,7 +122,12 @@ func buildSettingsWindow() fyne.Window {
 	pillStyleBox := container.NewBorder(nil, nil, widget.NewLabel("Style:"), nil, pillStyleSelect)
 	pillFinishSelect := widget.NewSelect(finishLabels, func(string) {})
 	pillFinishBox := container.NewBorder(nil, nil, widget.NewLabel("When you stop:"), nil, pillFinishSelect)
+	// finishTouched: set once the user changes "When you stop" or its Style
+	// here. Otherwise Save keeps the live value, which a click on the
+	// recording bar may have changed while this window was open.
+	finishTouched := false
 	pillFinishSelect.OnChanged = func(string) {
+		finishTouched = true
 		setShown(pillStyleBox, pillFinishSelect.SelectedIndex() == 1)
 		relayout()
 	}
@@ -133,16 +138,8 @@ func buildSettingsWindow() fyne.Window {
 		}
 	}
 	setShown(pillStyleBox, pillFinishSelect.SelectedIndex() == 1)
-	// Reset pill position: puts a dragged pill back at the bottom centre.
-	// Saved at once (like the tray menu), not on Save, so there's no way
-	// for it to be lost; Save keeps whatever is live.
-	pillResetBtn := widget.NewButton("Reset recording bar position", nil)
-	pillResetHint := hint("(Drag the recording bar by its ⋮ handle to move it; it opens there next time. This puts it back at the bottom centre.)")
-	pillResetBtn.OnTapped = func() {
-		savePillPos(nil)
-		pillResetBtn.SetText("Reset recording bar position ✓")
-	}
-	pillResetBox := container.NewHBox(pillResetBtn)
+	pillStyleSelect.OnChanged = func(string) { finishTouched = true }
+	finishTouched = false // the SetSelectedIndex calls above weren't the user
 	pillStyleHint := hint("(Style uses the AI and prompts in Settings → Rewrite. Custom needs a custom prompt there.)")
 
 	modeRadio := widget.NewRadioGroup(modeLabels, nil)
@@ -155,8 +152,6 @@ func buildSettingsWindow() fyne.Window {
 		setShown(pillFinishBox, i == 3)
 		setShown(pillStyleBox, i == 3 && pillFinishSelect.SelectedIndex() == 1)
 		setShown(pillStyleHint, i == 3)
-		setShown(pillResetBox, i == 2 || i == 3)
-		setShown(pillResetHint, i == 2 || i == 3)
 	}
 	modeTouched := false // set once the user changes the mode here
 	modeRadio.OnChanged = func(string) {
@@ -229,8 +224,6 @@ func buildSettingsWindow() fyne.Window {
 			pillFinishBox,
 			pillStyleBox,
 			pillStyleHint,
-			pillResetBox,
-			pillResetHint,
 		),
 	)
 
@@ -460,11 +453,16 @@ func buildSettingsWindow() fyne.Window {
 		}
 		next.DictateInWindow = next.DictationMode == dictationModeWindow
 		next.PillPos = currentConfig().PillPos // dragged/reset live, never from this window
-		if i := pillFinishSelect.SelectedIndex(); i >= 0 {
-			next.PillFinish = finishKeys[i]
-		}
-		if i := pillStyleSelect.SelectedIndex(); i >= 0 {
-			next.PillStyle = styleKeys[i]
+		if !finishTouched {
+			live := currentConfig()
+			next.PillFinish, next.PillStyle = live.PillFinish, live.PillStyle
+		} else {
+			if i := pillFinishSelect.SelectedIndex(); i >= 0 {
+				next.PillFinish = finishKeys[i]
+			}
+			if i := pillStyleSelect.SelectedIndex(); i >= 0 {
+				next.PillStyle = styleKeys[i]
+			}
 		}
 		next.DictateStartMode = "clear"
 		if dictStartCombo.SelectedIndex() == 1 {

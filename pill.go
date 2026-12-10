@@ -60,6 +60,8 @@ func shortMessage(s string) string {
 type pillSession struct {
 	win fyne.Window
 
+	polished bool // Hands-free – polished: a Cleanup/Style click is remembered
+
 	mu     sync.Mutex
 	finish string // pillFinishRaw / pillFinishCleanup / pillFinishStyle
 	style  string // the rewrite style, when finish is pillFinishStyle
@@ -194,6 +196,7 @@ func openPill(cfg Config) *pillSession {
 		cancelCh: make(chan struct{}),
 	}
 	if cfg.DictationMode == dictationModePillPolished {
+		s.polished = true
 		s.finish = cfg.PillFinish
 		if !validPillFinish(s.finish) {
 			s.finish = pillFinishCleanup
@@ -343,8 +346,31 @@ func (s *pillSession) choose(finish, style string) {
 	if style != "" {
 		s.style = style
 	}
+	style = s.style
 	s.mu.Unlock()
 	s.refreshChoice()
+	// In Hands-free – polished, a Cleanup or Style click becomes the new
+	// starting choice ("When you stop" in Settings), so the next recording
+	// opens on it (T.J. #750, #757). Raw is only for this recording: raw
+	// is its own mode. In Hands-free – raw nothing is remembered, so that
+	// mode always starts on Raw.
+	if s.polished && finish != pillFinishRaw {
+		go savePillFinish(finish, style)
+	}
+}
+
+// savePillFinish stores the polished mode's starting choice in config.json,
+// changing only those two fields of the live config.
+func savePillFinish(finish, style string) {
+	next := currentConfig()
+	if next.PillFinish == finish && next.PillStyle == style {
+		return
+	}
+	next.PillFinish, next.PillStyle = finish, style
+	if err := next.Save(); err != nil {
+		log.Printf("recording bar: saving the starting choice: %v", err)
+	}
+	appConfig.Store(&next)
 }
 
 // refreshChoice highlights the chosen finish. Fyne thread.
