@@ -9,7 +9,7 @@
   - **Hands-free – polished:** cleans up or restyles it first.
 
   Then:
-  1. **Press the Dictate hotkey once.** A small pill appears at the bottom of the screen, on the monitor you're working on, with a mic icon, a live level bar, **Raw | Cleanup | Style▾** and an **X**.
+  1. **Press the Dictate hotkey once.** A small pill with a blue outline appears at the bottom of the screen you're working on, with a mic icon, a live level bar, **Raw | Cleanup | Style▾** and an **X**.
   2. **Talk.** Pauses are fine. LucidType transcribes as you go, so stopping is quick.
   3. **Press the hotkey again.** The whole text is pasted at your cursor in one go, in the way the pill shows. It starts on your mode's choice, and a click changes it for that recording only:
      - **Raw:** exactly what you said.
@@ -18,6 +18,7 @@
   4. **Changed your mind?** Press **Esc** or click **X** at any time, even while the pill is working. The recording is thrown away and nothing is pasted.
 
   The pill never takes the cursor away from your app, even when you click its buttons, so the text goes where you were typing. There's no review window in these modes; the Cleanup and Rewrite hotkeys still give you one.
+- **Move the pill.** If it's covering something, drag it by the **⋮** handle at its left end. It opens in that spot next time, on whichever screen you're typing on. **Settings → Dictation → Reset pill position** puts it back at the bottom centre.
 - **"When you stop" setting.** For **Hands-free – polished**, choose Cleanup or a Style in Settings → Dictation. That's what the pill starts on.
 - **Dictation mode in the tray menu.** Right-click the tray icon (Mac: click the menu-bar icon) → **Dictation mode** to switch between **Live at pauses**, **LucidType window**, **Hands-free – raw** and **Hands-free – polished** without opening Settings.
 
