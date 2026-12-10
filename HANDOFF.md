@@ -37,7 +37,7 @@ LucidType = FreeWhisper (push-to-talk dictation) **plus** a new push-to-talk **t
 ## Hard-won lessons from the FreeWhisper session (apply to cleanup)
 - **Clipboard restore race:** restoring the user's prior clipboard can race the target's paste on DLP/corporate machines → the *old* text pastes. FreeWhisper made restore opt-in (default = leave our text on the clipboard). The copy→clean→paste-over flow touches the clipboard heavily — design with this in mind. (See FreeWhisper `paster.go` `Paste()` and `restore_clipboard`.)
 - **Modifier neutralization:** `sendCtrlV` lifts any held chord modifiers in one atomic `SendInput` batch (else Ctrl+Alt+V etc.). `sendCtrlC` must do the same.
-- **EDR (FortiEDR) + clipboard DLP** on the work laptop make synthetic input/clipboard touchy; read the `%LOCALAPPDATA%` log to isolate which stage fails. (On the work PC the real culprit for "bugs" was often the *mic*, not the code — debug by stage, from the logs.)
+- **EDR + clipboard DLP** on managed machines make synthetic input/clipboard touchy; read the `%LOCALAPPDATA%` log to isolate which stage fails. (On a managed PC the real culprit for "bugs" was often the *mic*, not the code — debug by stage, from the logs.)
 - **The "paste over selection" trick works** because Ctrl+C leaves the selection highlighted; Ctrl+V overwrites it.
 
 ## Phase 0 — rebrand (first coding task)

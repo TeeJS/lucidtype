@@ -52,7 +52,7 @@ type wyomingHeader struct {
 // format produced by recorder.go) to the Wyoming whisper server at endpoint
 // and returns the recognized text.
 //
-// endpoint format: "host:port" (no scheme). Example: "192.168.1.25:10300".
+// endpoint format: "host:port" (no scheme). Example: "192.168.1.50:10300".
 // language: BCP-47-ish code, e.g. "en". Empty for auto-detect.
 //
 // Network errors and unexpected responses propagate as Go errors so the

@@ -21,7 +21,7 @@ Let me **select text in ANY Windows app, press a hotkey, and get a cleaned-up ve
 
 ## 4. Deployment target + backup
 - Windows 10/11 x64, single self-contained `.exe` (inherits FreeWhisper's build).
-- Cleaner = local LLM via **litellm** at `https://lite.schmitzplex.com/` (homelab; NOT Rosie / no extra VRAM), spoken to over the **OpenAI-compatible** API so the model is swappable without code changes.
+- Cleaner = local LLM via a self-hosted **litellm** gateway (no extra VRAM), spoken to over the **OpenAI-compatible** API so the model is swappable without code changes.
 - Backup = this git repo (`github.com/TeeJS/lucidtype`).
 
 ## 5. How we'll verify it's done
@@ -30,7 +30,7 @@ Let me **select text in ANY Windows app, press a hotkey, and get a cleaned-up ve
 
 ## Resolved decisions (signed off 2026-06-02)
 1. **Engine for v1:** LLM-via-litellm, built behind a pluggable `Cleaner` interface so other engines (e.g. LanguageTool) can slot in later. ✅
-2. **Endpoint/model:** litellm at `https://lite.schmitzplex.com/`, called over the **OpenAI-compatible** API (`/chat/completions`). Current model: `glm-4.7-flash`, but the model name is **config-driven** so it can be changed at will without recompiling. ✅
+2. **Endpoint/model:** the self-hosted litellm gateway, called over the **OpenAI-compatible** API (`/chat/completions`). Current model: `glm-4.7-flash`, but the model name is **config-driven** so it can be changed at will without recompiling. ✅
 3. **Phase-1 default behavior:** **paste-in-place immediately** (no review gate in Phase 1). We will exercise it with **test data only** until functionality is trusted; the review window is Phase 2. ✅
 4. **Cleanup hotkey chord:** **Ctrl+Shift+\`** — pairs with dictation's Ctrl+\` and backtick rarely collides with app shortcuts. Configurable in `config.json` / Settings GUI (restart to apply, like the dictation hotkey). ✅
 5. **LLM system prompt:** **fix grammar only**, preserve the author's voice (~80%). The prompt is **user-editable without recompiling** — exposed in config (file) and/or the Settings GUI — so it can be tuned freely. ✅

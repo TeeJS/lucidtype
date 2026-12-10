@@ -1,74 +1,85 @@
-# lucidtype
+# LucidType
 
-A push-to-talk dictation tool for Windows. Hold a global hotkey, speak, release — and the transcribed text is pasted into whatever window has focus. Audio is captured locally and transcribed by a self-hosted [faster-whisper](https://github.com/SYSTRAN/faster-whisper) server speaking the [Wyoming protocol](https://github.com/rhasspy/wyoming) on your LAN. A Wispr Flow alternative with no cloud, no subscription, and no Python on the client.
+Dictation, cleanup and rewriting for Windows and Mac, using **your own** speech server and AI. Press a hotkey in any app, speak or select text, and the result lands at your cursor. No LucidType cloud, no subscription.
 
-LucidType is a superset of [FreeWhisper](https://github.com/TeeJS/freewhisper): it keeps the dictation mode unchanged and is adding a second push-to-talk **text-cleanup** mode (select text, press a hotkey, get a cleaned-up version back in place via a local LLM). See [`PROJECT.md`](./PROJECT.md) for the charter.
+LucidType grew out of [FreeWhisper](https://github.com/TeeJS/freewhisper), which stays "just dictation".
 
-**Status:** Dictation is working — single self-contained `.exe`, no installer or runtime dependencies. Cleanup mode is in development.
+## What it does
 
-## How it works
+Three hotkeys, the same on Windows and Mac. You can change them in Settings.
 
-```
-hold hotkey ─▶ capture mic (WASAPI) ─▶ VAD splits speech into chunks at pauses
-                                              │
-                                  each chunk ─┼─▶ Wyoming whisper server ─▶ text
-                                              │
-release hotkey ─▶ final chunk ────────────────┘
-                                              │
-                          text pasted in order ─▶ clipboard + Ctrl+V into focused window
-```
+| Hotkey | Mode | What happens |
+| --- | --- | --- |
+| **Ctrl+`** | **Dictate** | Speak; the text is pasted at your cursor. |
+| **Ctrl+Shift+`** | **Cleanup** | Select text first. Grammar, spelling, punctuation and filler words are fixed. |
+| **Ctrl+Alt+`** (Mac: Ctrl+Option+`) | **Rewrite** | Select text first. It's rewritten as Professional, Concise, Confident or your own Custom style. |
 
-Transcription streams: chunks are sent to the server as you pause speaking, so text begins appearing before you release the key. A paste queue reassembles the chunks in order even though they may transcribe out of order.
+**Cleanup and Rewrite open a review window first.** It shows your original, with the changed words in red, and the proposed text, which you can edit. You can switch styles or press **Refine** there. Nothing replaces your selection until you press **Apply**.
 
-## Requirements
+**Dictation has four modes** (Settings → Dictation → **Dictation mode**, or the tray menu):
 
-- Windows 10/11 (x64).
-- A reachable Wyoming-protocol faster-whisper server on your network. The standard port is `10300`. (This is the same server type used by Home Assistant's voice pipeline / Rhasspy.)
+- **Live at pauses:** hold the hotkey and talk. The text is pasted at each pause.
+- **LucidType window:** dictate into LucidType's own window, then review the text before it's sent.
+- **Hands-free – raw:** press the hotkey once, talk as long as you like, then press it again. Everything you said is pasted at your cursor.
+- **Hands-free – polished:** the same, but cleaned up or restyled first.
 
-## Build
+In the hands-free modes a small recording bar appears at the bottom of the screen. It has a level meter, **Raw | Cleanup | Style▾** to change the result for this recording, and **X** to throw the recording away. The bar never takes the cursor away from the app you're typing in. You can drag it by its **⋮** handle, and **Reset recording bar position** in the tray menu puts it back.
+
+## What you need
+
+- **Windows 10/11 (x64)**, or a **Mac with macOS 14 or later** (Apple silicon or Intel).
+- **A speech-to-text server** that speaks the [Wyoming protocol](https://github.com/rhasspy/wyoming), such as [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (the same kind Home Assistant's voice pipeline uses; standard port `10300`). On **macOS 26 or later** you can use Apple's built-in on-device speech recognition instead, with no server.
+- **An AI for Cleanup and Rewrite**, picked in setup: **Claude**, **ChatGPT (Codex)** or **GitHub Copilot** through their command-line tools on a plan you already pay for, or **your own AI server** with an OpenAI-compatible API (for example [litellm](https://github.com/BerriAI/litellm) or Ollama). Dictation works without an AI.
+
+## Install
+
+Download the latest release from [Releases](https://github.com/TeeJS/lucidtype/releases/latest):
+
+- **Windows:** `lucidtype.exe` (code-signed). Put it in its own folder and run it. Your settings are saved next to it, so the folder is portable.
+- **Mac:** `LucidType-<version>-macOS.zip` (signed and notarized by Apple). Unzip it and move **LucidType** to Applications.
+
+On first run a **setup window** walks you through hotkeys, your speech server, your microphone (with a live level bar), your AI, and a test dictation. You can run setup again at any time from the tray menu (Mac: the menu-bar icon).
+
+**Mac permissions:** macOS asks for the microphone on first run. Pasting needs macOS's permission too, and setup walks you through it. If you'd rather not grant it, choose **clipboard only** in setup: LucidType copies the text and you press ⌘V.
+
+## Settings and logs
+
+Everything is set in the Settings window (tray icon → **Settings…**). The file behind it is `config.json`; [`config.example.json`](./config.example.json) lists every field.
+
+| | Windows | Mac |
+| --- | --- | --- |
+| Settings | `config.json` next to `lucidtype.exe` | `~/Library/Application Support/LucidType/config.json` |
+| Log | `%LOCALAPPDATA%\lucidtype\debug.log` | `~/Library/Logs/LucidType/debug.log` (also listed in Console.app) |
+
+The log says which step failed (copy, speech server, AI or paste), so read it first when something goes wrong.
+
+To save the raw microphone audio of each recording for troubleshooting, set the `LUCIDTYPE_DEBUG_WAV` environment variable (any value) before starting LucidType. It writes `test.wav` beside the log on Windows, or to the Application Support folder on Mac. Leave it unset for normal use.
+
+## Build from source
+
+Requires Go (see `go.mod` for the version) and a C compiler, because the Fyne UI uses cgo. On Windows put gcc on PATH (for example WinLibs); on Mac, Xcode's command-line tools include one.
+
+**Windows:**
 
 ```powershell
 go build -ldflags="-H windowsgui -s -w" -o lucidtype.exe
 ```
 
-- `-H windowsgui` suppresses the console window (this is a tray app).
-- `-s -w` strips debug symbols to shrink the binary (~8 MB).
+`-H windowsgui` hides the console window (it's a tray app), and `-s -w` makes the file smaller. `rsrc_windows_amd64.syso` embeds the icon; the manifest comes from the C toolchain (see [`CLAUDE.md`](./CLAUDE.md)).
 
-The Win32 manifest (modern Common Controls, required by the settings dialog) is embedded automatically via `manifest.syso`. See [`CLAUDE.md`](./CLAUDE.md) if you need to regenerate it.
+**Mac** (needs Xcode's command-line tools):
 
-## First run
+```sh
+packaging/mac/build-app.sh            # universal LucidType.app in build/
+packaging/mac/build-app.sh --native   # this Mac's architecture only, faster
+```
 
-Run `lucidtype.exe`. It lands in the system tray and, on first launch, opens the settings window and writes a default `config.json` next to the executable. Fill in your whisper server's **host** and **port**, then click **Save**.
+This builds an ad-hoc-signed app that runs on the Mac that built it. Release builds are signed and notarized in CI (`.github/workflows/release-mac.yml`).
 
-## Configuration
+## Contributing
 
-Settings live in `config.json` beside the `.exe`. Edit them via the tray menu (**right-click → Settings…**) or by hand. Fields:
-
-| Key | Meaning | Default |
-| --- | --- | --- |
-| `whisper_host` | IP or DNS name of the Wyoming server | _(empty — must set)_ |
-| `whisper_port` | TCP port of the server | `10300` |
-| `language` | Language hint, e.g. `"en"`; empty = auto-detect | `"en"` |
-| `hotkey_modifiers` | Any of `"Ctrl"`, `"Alt"`, `"Shift"`, `"Win"` (at least one) | `["Ctrl"]` |
-| `hotkey_key` | The non-modifier key, e.g. `"Backtick"`, `"Space"`, `"A"`, `"F8"` | `"Backtick"` |
-| `notify_color_change` | Swap the tray icon to red while recording | `false` |
-| `notify_beep` | Short chime on record start/stop | `false` |
-| `silence_duration_ms` | Pause length that ends a chunk; shorter = more responsive, less accurate | `400` |
-
-Server, language, notification, and silence settings apply immediately on Save. **Changing the hotkey requires restarting the app** (the chord is registered with Windows once at startup).
-
-## Usage
-
-Hold the hotkey (default **Ctrl+`**), speak, release. The text appears at your cursor.
-
-The tool stages text on the clipboard and sends Ctrl+V; it restores your previous clipboard **text** afterward. Non-text clipboard contents (images, files) are not preserved — a documented limitation.
-
-## Debugging
-
-Logs are written to `%LOCALAPPDATA%\lucidtype\debug.log`.
-
-To capture the raw microphone audio for troubleshooting, set the `LUCIDTYPE_DEBUG_WAV` environment variable (to any value) before launching — each recording is then also written to `%LOCALAPPDATA%\lucidtype\test.wav`. Leave it unset for normal use; you don't want every dictation saved to disk.
+Issues and pull requests are welcome. [`CLAUDE.md`](./CLAUDE.md) has the design notes and the lessons learned so far (clipboard timing, focus, EDR-friendly input). Read it before changing the paste or hotkey code.
 
 ## License
 
-Personal project. Not yet licensed.
+[MIT](./LICENSE) © 2026 Thomas Schmitz
