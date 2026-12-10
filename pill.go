@@ -90,6 +90,25 @@ type pillSession struct {
 // reads it. Touched only on the Fyne thread.
 var pillSavedPos *PillPos
 
+// pillOpen is the recording bar on screen right now, or nil. Fyne thread.
+var pillOpen *pillSession
+
+// resetPillPosition is the tray menu's "Reset recording bar position"
+// (T.J. #718): it forgets the dragged spot, moves a bar that's open right
+// now to the bottom centre at once, and otherwise says where the next one
+// will open, so the click always visibly does something (T.J. #791).
+// Fyne thread (a menu callback).
+func resetPillPosition() {
+	log.Printf("recording bar: position reset to the bottom centre")
+	pillSavedPos = nil
+	go savePillPos(nil)
+	if s := pillOpen; s != nil && !s.closed {
+		s.fit() // re-places it, now at the default spot
+		return
+	}
+	showTrayNotice("LucidType", "The recording bar will open at the bottom centre of the screen.", false)
+}
+
 // pillGrip is the ⋮ handle at the pill's left end: drag it to move the pill
 // (T.J., #659). Dragging moves the window directly and never activates it,
 // so the app being typed into keeps keyboard focus. When the drag ends, the
@@ -224,6 +243,7 @@ func openPill(cfg Config) *pillSession {
 		s.build(customSet)
 		showPillWindow(s.win)
 		s.fit()
+		pillOpen = s
 		close(ready)
 	})
 	<-ready
@@ -481,6 +501,9 @@ func (s *pillSession) close() {
 	done := make(chan struct{})
 	fyne.Do(func() {
 		s.closed = true
+		if pillOpen == s {
+			pillOpen = nil
+		}
 		s.win.Close()
 		close(done)
 	})

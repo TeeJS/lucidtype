@@ -95,7 +95,7 @@ func runUI() {
 		trayModeItem.ChildMenu = fyne.NewMenu("")
 		// Shown only in the Hands-free modes (refreshTrayModeMenu): puts a
 		// dragged recording bar back at the bottom centre (T.J. #718).
-		trayResetBarItem = fyne.NewMenuItem("Reset recording bar position", func() { go savePillPos(nil) })
+		trayResetBarItem = fyne.NewMenuItem("Reset recording bar position", resetPillPosition)
 		trayMenuItems = []*fyne.MenuItem{
 			versionItem,
 			fyne.NewMenuItemSeparator(),
