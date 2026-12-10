@@ -58,6 +58,7 @@ On **both** Windows and the Mac, with the release build:
 *PROPOSED, needs T.J.:* a **Dictation mode** submenu in the tray menu as well, so switching takes one right-click instead of opening Settings.
 
 **Pill:**
+
 - About 260×44 px, bottom centre of the visible area (above the taskbar, clear of the Dock wherever it sits) on the screen that has the active window, always on top, and never takes focus.
 - Shows: mic icon, live level bar, `Raw | Cleanup | Style▾`, X.
 - The `Style▾` menu lists Professional, Concise, Confident and Custom. Custom is greyed out until a custom prompt is set in Settings → Rewrite.
