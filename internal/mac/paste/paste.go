@@ -81,6 +81,9 @@ static int ltWriteText(const char *utf8) {
 	             forType:NSPasteboardTypeString] ? 1 : 0;
 }
 
+// Empties the clipboard (the Mac twin of Win32 EmptyClipboard).
+static void ltClear(void) { [[NSPasteboard generalPasteboard] clearContents]; }
+
 // Fills pid and a malloc'd name for the app the user is working in.
 static void ltFrontmost(int *pid, char **name) {
 	NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
@@ -229,6 +232,33 @@ func WriteText(s string) error {
 // PasteCmdV presses Cmd+V in the frontmost app (Command only; see
 // ltSendCmdKey for why held hotkey modifiers can't leak in).
 func PasteCmdV() { C.ltSendCmdKey(keyV) }
+
+// SendCmdC presses Cmd+C in the frontmost app, nothing else. CopySelection
+// is the all-in-one version; this is for callers that do their own
+// clipboard-change check (LucidType's shared cleanup flow).
+func SendCmdC() { C.ltSendCmdKey(keyC) }
+
+// Clear empties the clipboard.
+func Clear() { C.ltClear() }
+
+// WaitFrontmost waits (up to timeout) until app is the frontmost app, and
+// reports whether it got there. Call it OFF the main thread: macOS updates
+// "frontmost" through the main run loop, so polling there would never see
+// the change. The activation itself (Activate) must happen while OUR window
+// is still the active one: since macOS 14 an app can only hand activation
+// to another app while it is active itself ("cooperative activation").
+func WaitFrontmost(app App, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		if FrontmostApp().PID == app.PID {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
 
 // AXTrusted reports whether LucidType may send keystrokes (Accessibility).
 // With prompt=true macOS also shows its own "allow?" dialog (once per app).

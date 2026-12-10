@@ -1,0 +1,133 @@
+//go:build darwin
+
+// paster_darwin.go: the macOS half of paster.go. Same jobs as
+// paster_windows.go, with Mac equivalents:
+//
+//	Windows                               macOS (internal/mac/paste)
+//	OpenClipboard / Get/SetClipboardData  NSPasteboard
+//	GetClipboardSequenceNumber            NSPasteboard changeCount
+//	SendInput Ctrl+C / Ctrl+V             CGEventPost Cmd+C / Cmd+V
+//	HWND of the foreground window         the frontmost app (PID)
+//	(no grant needed)                     Accessibility permission
+//
+// Why Accessibility matters: macOS silently DROPS synthetic keystrokes from
+// any app the user hasn't allowed under System Settings → Privacy & Security
+// → Accessibility. No error, nothing happens, and the user just sees "no
+// text". So before every Cmd+C / Cmd+V we check, and if it's missing we say
+// so plainly and open that settings page.
+package main
+
+import (
+	"errors"
+	"log"
+	"sync"
+	"time"
+
+	"github.com/TeeJS/lucidtype/internal/mac/paste"
+)
+
+func readClipboardText() (string, bool)    { return paste.ReadText() }
+func writeClipboardText(text string) error { return paste.WriteText(text) }
+func emptyClipboard() error                { paste.Clear(); return nil }
+
+// getClipboardSequenceNumber is NSPasteboard's changeCount: like the Win32
+// sequence number, it goes up every time anything changes the clipboard.
+func getClipboardSequenceNumber() uint32 { return uint32(paste.ChangeCount()) }
+
+// sendCtrlV presses Cmd+V (the Mac paste key) in the frontmost app.
+//
+// Held hotkey modifiers can't leak in, so the Mac needs none of Windows'
+// neutralize/restore dance: the event carries its own modifier flags
+// (Command only), posted from a private event source at the session level.
+// Tested with Ctrl and Ctrl+Shift physically held.
+func sendCtrlV() error {
+	if err := requireAccessibility(); err != nil {
+		return err
+	}
+	paste.PasteCmdV()
+	return nil
+}
+
+// sendCtrlVAfterRelease exists for Windows, where a paste right after a
+// hotkey must wait for the user to let go of Ctrl (a race in borrowing the
+// held Ctrl key). Cmd+V on the Mac sets its own flags, so there's no race to
+// wait out.
+func sendCtrlVAfterRelease() error { return sendCtrlV() }
+
+// sendCtrlC presses Cmd+C (copy) in the frontmost app. Same flag handling as
+// sendCtrlV, so it can't turn into Ctrl+Cmd+C or a bare "c".
+func sendCtrlC() error {
+	if err := requireAccessibility(); err != nil {
+		return err
+	}
+	paste.SendCmdC()
+	return nil
+}
+
+var errNoAccessibility = errors.New("macOS hasn't allowed LucidType to type into other apps (Accessibility)")
+
+var (
+	axNoticeMu   sync.Mutex
+	axNoticeLast time.Time
+)
+
+// requireAccessibility returns nil if LucidType may send keystrokes. If not,
+// it tells the user why nothing happened and opens the right settings page.
+// The notice is limited to once a minute, so holding a hotkey down doesn't
+// flood the screen.
+func requireAccessibility() error {
+	if paste.AXTrusted(false) {
+		return nil
+	}
+	axNoticeMu.Lock()
+	show := time.Since(axNoticeLast) > time.Minute
+	if show {
+		axNoticeLast = time.Now()
+	}
+	axNoticeMu.Unlock()
+	if show {
+		log.Print("paste: Accessibility not granted; opening System Settings")
+		go showTrayNotice("LucidType can't paste yet",
+			"Turn LucidType on in System Settings → Privacy & Security → Accessibility (opening it now), then try again.", true)
+		paste.OpenAccessibilitySettings()
+	}
+	return errNoAccessibility
+}
+
+// sourceApp is where the user was working when a flow started: on macOS,
+// the frontmost app. (paster_windows.go keeps an HWND instead.)
+type sourceApp struct{ app paste.App }
+
+// captureSourceApp records the app the user is in right now.
+func captureSourceApp() sourceApp { return sourceApp{paste.FrontmostApp()} }
+
+// handBackFocus runs on Apply while the review window is still open (on the
+// main thread), just before it closes. It asks macOS to make the source app
+// active again. It must happen HERE, not after the close: since macOS 14 an
+// app can only pass activation on while it's the active app itself; once
+// our window is gone macOS picks some other app (the spike saw the
+// notification center become frontmost) and our request is refused.
+func handBackFocus(src sourceApp) {
+	if src.app.PID == 0 || src.app.IsSelf() {
+		return
+	}
+	if !paste.Activate(src.app) {
+		log.Printf("focus: activating %q was refused", src.app.Name)
+	}
+}
+
+// restoreSourceApp runs after the window has closed, off the main thread:
+// it waits until the source app is really frontmost, so the Cmd+V that
+// follows lands there. A dictation flow without a review window (nothing to
+// hand focus back from) asks for the activation here instead.
+func restoreSourceApp(src sourceApp) {
+	if src.app.PID == 0 || src.app.IsSelf() {
+		return
+	}
+	if paste.FrontmostApp().PID != src.app.PID {
+		paste.Activate(src.app)
+	}
+	if !paste.WaitFrontmost(src.app, time.Second) {
+		log.Printf("focus: %q isn't frontmost (it's %q); pasting anyway", src.app.Name, paste.FrontmostApp().Name)
+	}
+}
