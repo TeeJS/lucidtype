@@ -66,13 +66,6 @@ var reviewOptions = []reviewOption{
 	{"custom", "Custom"},
 }
 
-// toCRLF normalizes line endings to \r\n. Windows EDIT controls (walk's
-// TextEdit) only render line breaks on \r\n; a lone \n runs the text together
-// on screen. Collapse any existing \r\n to \n first so we never double to \r\r\n.
-func toCRLF(s string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\n", "\r\n")
-}
-
 // showReviewWindow opens the modal review window for `original`, with the
 // selector matching `startOption` pre-checked and its transform kicked off
 // immediately. `transform(option, text)` is the per-option LLM call, provided

@@ -16,7 +16,6 @@
 package main
 
 import (
-	_ "embed"
 	"log"
 	"os"
 	"path/filepath"
@@ -24,21 +23,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/getlantern/systray"
 	"golang.design/x/hotkey"
 )
-
-// Two tray-icon variants embedded at compile time. The idle icon (purple L)
-// shows when the app is sitting waiting for a hotkey; the recording icon
-// (red L) replaces it while the user is holding the chord, but only when
-// the NotifyColorChange setting is on. We swap by calling systray.SetIcon
-// with the appropriate byte slice at runtime.
-
-//go:embed icon.ico
-var iconIdle []byte
-
-//go:embed icon_recording.ico
-var iconRecording []byte
 
 // appConfig holds the runtime configuration as an atomically-swappable
 // pointer. The settings dialog replaces it (via applyConfigChange) from its
@@ -63,6 +49,9 @@ var configExisted bool
 
 func main() {
 	setupLogging()
+	// Before any window exists: ask for sharp rendering on scaled displays
+	// (see platform_windows.go for why this moved out of the manifest).
+	setProcessDPIAware()
 	log.Print("lucidtype starting")
 	cfg, cfgPath, existed := LoadConfig()
 	appConfig.Store(&cfg)
@@ -98,7 +87,10 @@ func main() {
 		cfg.RewriteStyle,
 		cfg.RewriteConfigured(),
 	)
-	systray.Run(onReady, onExit)
+	// Hand the main goroutine to Fyne: the tray, the windows and the hotkey
+	// loops all start from runUI (ui_app.go), which returns when the user
+	// picks Quit.
+	runUI()
 }
 
 // setupLogging redirects Go's default logger to %LOCALAPPDATA%\lucidtype\debug.log.
@@ -137,46 +129,6 @@ func setupLogging() {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
 }
 
-func onReady() {
-	systray.SetIcon(iconIdle)
-	systray.SetTitle("LucidType")
-	systray.SetTooltip("LucidType (idle)")
-
-	// Menu items, in display order: Settings, then a separator, then Quit.
-	// AddMenuItemCheckbox / separator aren't needed yet — keep it minimal.
-	mSettings := systray.AddMenuItem("Settings…", "Open settings window")
-	systray.AddSeparator()
-	mQuit := systray.AddMenuItem("Quit", "Exit LucidType")
-
-	go func() {
-		for range mSettings.ClickedCh {
-			OpenSettings()
-		}
-	}()
-	go func() {
-		<-mQuit.ClickedCh
-		systray.Quit()
-	}()
-
-	// registerHotkey is in its own function to keep onReady readable.
-	// We spawn the event loop as a goroutine so it runs concurrently with
-	// the systray menu without blocking either side.
-	go registerHotkey()
-
-	// The cleanup and rewrite hotkeys each run on their own independent event
-	// loops, registered as separate global hotkeys from dictation's.
-	go registerCleanupHotkey()
-	go registerRewriteHotkey()
-
-	// First-run UX: if config.json didn't exist at startup, the user
-	// almost certainly hasn't set the whisper endpoint yet. Pop the
-	// settings window automatically so they don't have to discover the
-	// tray menu first.
-	if !configExisted {
-		OpenSettings()
-	}
-}
-
 // applyConfigChange swaps the running config to next. Server/language/
 // notification settings take effect immediately because all the code
 // paths that consume them read appConfig fresh on each operation
@@ -196,10 +148,6 @@ func applyConfigChange(next Config) {
 	if oldHotkey != newHotkey {
 		log.Printf("hotkey changed (%s → %s); restart required to apply", oldHotkey, newHotkey)
 	}
-}
-
-func onExit() {
-	log.Print("lucidtype exiting")
 }
 
 // registerHotkey registers the user-configured push-to-talk chord as a
