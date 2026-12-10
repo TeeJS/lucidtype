@@ -7,7 +7,6 @@ package main
 
 import (
 	"log"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver"
@@ -72,57 +71,20 @@ func placePill(w fyne.Window, size fyne.Size) {
 	appkit.PlacePill(ns, width, 12)
 }
 
-// pillDragging is true while a grip drag is being followed (Fyne thread).
-var pillDragging bool
-
-// pillDragStart starts a drag of the pill's grip. On the Mac, Fyne never
-// reports the drag itself: macOS does deliver the mouse-dragged events to
-// the pill (checked with an event monitor), but a window that can't become
-// key doesn't pass them on to GLFW, so Fyne's Dragged/DragEnd never fire.
-// So the Mac follows the mouse itself: every ~16 ms, while the left button
-// is held, move the window by how far the cursor has moved on screen since
-// the press; on release, save the spot through the shared pillDragEnded.
-// No focus change, no extra permission. Fyne thread only.
+// pillDragStart notes where the cursor and the pill are as a drag begins
+// (pill.go's pillFollowMouse then moves it). Fyne thread only.
 func pillDragStart(w fyne.Window) {
-	ns := pillNSWindow(w)
-	if ns == 0 {
-		return
+	if ns := pillNSWindow(w); ns != 0 {
+		appkit.PillDragStart(ns)
 	}
-	appkit.PillDragStart(ns)
-	if pillDragging {
-		return // already following (MouseDown and a late Dragged)
-	}
-	pillDragging = true
-	go func() {
-		t := time.NewTicker(16 * time.Millisecond)
-		defer t.Stop()
-		for range t.C {
-			done := false
-			fyne.DoAndWait(func() {
-				if !pillDragging {
-					done = true
-					return
-				}
-				if appkit.LeftButtonDown() {
-					appkit.PillDragMove(pillNSWindow(w)) // 0 once closed: no-op
-					return
-				}
-				pillDragging = false
-				done = true
-				if pillNSWindow(w) != 0 { // still open
-					pillDragEnded(w)
-				}
-			})
-			if done {
-				return
-			}
-		}
-	}()
 }
 
-// pillDragMove is Fyne's drag hook. The ticker in pillDragStart already
-// moves the window, so this only repeats that move (the same cursor-delta
-// position, so it never fights it). Fyne thread only.
+// pillPrimaryButtonDown reports whether the primary mouse button is held.
+// NSEvent's bit 0 is already the primary button, swapped or not.
+func pillPrimaryButtonDown() bool { return appkit.LeftButtonDown() }
+
+// pillDragMove puts the pill at its drag-start spot plus how far the cursor
+// has moved (0 once closed: no-op). Fyne thread only.
 func pillDragMove(w fyne.Window) { appkit.PillDragMove(pillNSWindow(w)) }
 
 // pillPositionFraction reports the pill's spot in PillPos's fractions (see

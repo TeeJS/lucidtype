@@ -26,6 +26,7 @@ var (
 	procGetMonitorInfoW   = user32.NewProc("GetMonitorInfoW")
 	procGetWindowRect     = user32.NewProc("GetWindowRect")
 	procGetCursorPos      = user32.NewProc("GetCursorPos")
+	procGetSystemMetrics  = user32.NewProc("GetSystemMetrics")
 
 	// DwmSetWindowAttribute rounds the pill's window itself (Windows 11).
 	procDwmSetWindowAttribute = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
@@ -233,4 +234,17 @@ func clampInt32(v, lo, hi int32) int32 {
 		return hi
 	}
 	return v
+}
+
+// pillPrimaryButtonDown reports whether the primary mouse button is held.
+// GetAsyncKeyState reads the PHYSICAL button, so with the buttons swapped
+// (left-handed mouse setting) the primary one is VK_RBUTTON.
+func pillPrimaryButtonDown() bool {
+	const vkLButton, vkRButton, smSwapButton = 0x01, 0x02, 23
+	vk := uintptr(vkLButton)
+	if swapped, _, _ := procGetSystemMetrics.Call(smSwapButton); swapped != 0 {
+		vk = vkRButton
+	}
+	st, _, _ := procGetAsyncKeyState.Call(vk)
+	return st&0x8000 != 0
 }

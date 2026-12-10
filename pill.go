@@ -17,12 +17,12 @@
 package main
 
 import (
+	"time"
 	"image/color"
 	"log"
 	"math"
 	"strings"
 	"sync"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -92,10 +92,15 @@ var pillSavedPos *PillPos
 // (T.J., #659). Dragging moves the window directly and never activates it,
 // so the app being typed into keeps keyboard focus. When the drag ends, the
 // spot is saved and the pill opens there next time.
+//
+// It doesn't use Fyne's drag events. On the Mac they never arrive (a window
+// that can't become key doesn't pass drags on to GLFW), and on Windows they
+// can't be trusted while the window moves under the pointer. So both
+// platforms do the same thing: from the press, follow the mouse every
+// ~16 ms until the button comes up (pillFollowMouse).
 type pillGrip struct {
 	widget.BaseWidget
-	s        *pillSession
-	dragging bool
+	s *pillSession
 }
 
 func newPillGrip(s *pillSession) *pillGrip {
@@ -108,39 +113,51 @@ func (g *pillGrip) CreateRenderer() fyne.WidgetRenderer {
 	return widget.NewSimpleRenderer(widget.NewIcon(theme.MoreVerticalIcon()))
 }
 
-// Dragged moves the window with the mouse. It deliberately ignores Fyne's
-// DX/DY: those are measured inside the window, and the window is moving
-// under the pointer, so they'd jitter. The platform half instead moves the
-// window by how far the OS cursor has moved on screen since the drag began.
-func (g *pillGrip) Dragged(*fyne.DragEvent) {
-	if !g.dragging { // no MouseDown seen (shouldn't happen): start from here
-		g.dragging = true
-		pillDragStart(g.s.win)
-	}
-	pillDragMove(g.s.win)
-}
-
-// MouseDown starts the drag from the exact press point. Fyne only reports a
-// drag once the mouse has moved a few pixels, so starting there would make
-// the pill lag the pointer by that much.
-func (g *pillGrip) MouseDown(*desktop.MouseEvent) {
-	g.dragging = true
-	pillDragStart(g.s.win)
-}
+// MouseDown starts following the mouse from the exact press point.
+func (g *pillGrip) MouseDown(*desktop.MouseEvent) { pillFollowMouse(g.s) }
 
 func (g *pillGrip) MouseUp(*desktop.MouseEvent) {}
 
-// DragEnd remembers the new spot for this pill (so growing it for the Style
-// menu doesn't snap it back) and saves it for the next one.
-func (g *pillGrip) DragEnd() {
-	g.dragging = false // the next press starts afresh
-	pillDragEnded(g.s.win)
+// pillFollowing is true while a grip drag is being followed (Fyne thread).
+var pillFollowing bool
+
+// pillFollowMouse moves the pill with the mouse until the button is let go:
+// every ~16 ms, the window goes to its start spot plus how far the cursor
+// has moved on screen (pillDragMove). On release, the spot is saved
+// (pillDragEnded). A pill closed mid-drag just stops. Fyne thread.
+func pillFollowMouse(s *pillSession) {
+	if pillFollowing {
+		return
+	}
+	pillFollowing = true
+	pillDragStart(s.win)
+	go func() {
+		t := time.NewTicker(16 * time.Millisecond)
+		defer t.Stop()
+		for range t.C {
+			done := false
+			fyne.DoAndWait(func() {
+				if s.closed {
+					pillFollowing, done = false, true
+					return
+				}
+				if pillPrimaryButtonDown() {
+					pillDragMove(s.win)
+					return
+				}
+				pillFollowing, done = false, true
+				pillDragEnded(s.win)
+			})
+			if done {
+				return
+			}
+		}
+	}()
 }
 
-// pillDragEnded remembers where a drag left the pill and saves it. Every
-// way of dragging (Fyne's drag events on Windows; a platform's own window
-// drag, if one needs it) ends here, so the spot is saved one way only.
-// Fyne thread.
+// pillDragEnded remembers where a drag left the pill (so growing it for the
+// Style menu doesn't snap it back) and saves it for the next pill. Fyne
+// thread.
 func pillDragEnded(w fyne.Window) {
 	fx, fy, ok := pillPositionFraction(w)
 	if !ok {
