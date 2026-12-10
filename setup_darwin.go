@@ -201,7 +201,14 @@ func newPasteSetupStep(cfg Config) setupStep {
 		}
 		granted := perm != paste.NotGranted
 		setShown(steps, !granted)
-		setShown(open, !granted)
+		// Once allowed for chosen apps, the button becomes the shortcut for
+		// adding more (T.J.: users shouldn't have to remember where that is).
+		if perm == paste.ChosenAppsOnly {
+			open.SetText("Add apps…")
+		} else {
+			open.SetText("Open System Settings")
+		}
+		setShown(open, perm != paste.Granted)
 		setShown(allow, !granted && paste.CanPrompt())
 	}
 	steps.SetText(wrapText(keystrokeHowTo(paste.NotGranted, true), hintWidth))

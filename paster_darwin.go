@@ -47,6 +47,9 @@ func getClipboardSequenceNumber() uint32 { return uint32(paste.ChangeCount()) }
 // (Command only), posted from a private event source at the session level.
 // Tested with Ctrl and Ctrl+Shift physically held.
 func sendCtrlV() error {
+	if pasteIntoSelf() {
+		return nil
+	}
 	if err := requireAccessibility(false); err != nil {
 		return err
 	}
@@ -68,6 +71,38 @@ func sendCtrlC() error {
 	}
 	paste.SendCmdC()
 	return nil
+}
+
+// pasteIntoSelf handles a paste into LucidType's own window (setup's Try-it
+// box, the dictation window): it pastes inside the app, without a
+// keystroke. macOS 27.3 drops our own synthetic Cmd+V into our own window
+// unless LucidType holds the full grant (T.J. hit this in Try it), and no
+// permission should be needed to type into ourselves anyway. Returns false
+// if another app is in front.
+func pasteIntoSelf() bool {
+	if !paste.FrontmostApp().IsSelf() {
+		return false
+	}
+	done := make(chan bool, 1)
+	fyne.Do(func() {
+		for _, w := range fyne.CurrentApp().Driver().AllWindows() {
+			if sc, ok := w.Canvas().Focused().(fyne.Shortcutable); ok && w.Canvas().Focused() != nil {
+				sc.TypedShortcut(&fyne.ShortcutPaste{Clipboard: fyne.CurrentApp().Clipboard()})
+				done <- true
+				return
+			}
+		}
+		done <- false
+	})
+	select {
+	case ok := <-done:
+		if !ok {
+			log.Print("paste: LucidType is in front but no text box has focus; nothing pasted")
+		}
+	case <-time.After(2 * time.Second):
+		log.Print("paste: in-app paste timed out")
+	}
+	return true
 }
 
 var errNoAccessibility = errors.New("macOS hasn't allowed LucidType to type into other apps (Accessibility)")
@@ -145,6 +180,12 @@ func appOrThis(a paste.App) string {
 	return a.Name
 }
 
+// openAddApps opens the page where the user adds apps to LucidType's list.
+func openAddApps() {
+	log.Printf("paste: opening the page to add apps (%s)", paste.PermissionState())
+	paste.OpenAccessibilitySettings()
+}
+
 // moreAppsPath is where the user adds apps to LucidType's list later.
 const moreAppsPath = "System Settings → Privacy & Security → System & App Protection Override → ⓘ next to LucidType"
 
@@ -165,7 +206,7 @@ func notListedHowTo(a paste.App, forCopy bool) string {
 // step-by-step form; false gives the one-paragraph notice form.
 func keystrokeHowTo(perm paste.Permission, numbered bool) string {
 	if perm == paste.ChosenAppsOnly {
-		return "To add more apps later: " + moreAppsPath + "."
+		return "To add more apps later, click \"Add apps…\" (also in Settings → General), then ⓘ next to LucidType."
 	}
 	if paste.CanPrompt() {
 		return "Switch LucidType ON in System Settings → Privacy & Security → Accessibility, then try again."
@@ -260,14 +301,16 @@ const (
 
 // pasteMethodUI is the Settings > General "Paste method" choice.
 type pasteMethodUI struct {
-	choice *widget.RadioGroup
-	note   *widget.Label
+	choice  *widget.RadioGroup
+	note    *widget.Label
+	addApps *widget.Button // shortcut to the page where apps are added
 }
 
 func newPasteMethodUI(current Config) pasteMethodUI {
-	u := pasteMethodUI{note: hint("")}
+	u := pasteMethodUI{note: hint(""), addApps: widget.NewButton("Add apps LucidType can paste into…", openAddApps)}
 	u.choice = widget.NewRadioGroup([]string{pasteForMe, pasteClipboard}, func(s string) {
 		u.note.SetText(wrapText(pasteMethodNote(s), hintWidth))
+		setShown(u.addApps, s == pasteForMe)
 	})
 	if current.PasteMethod == pasteMethodClipboard {
 		u.choice.SetSelected(pasteClipboard)
@@ -278,7 +321,7 @@ func newPasteMethodUI(current Config) pasteMethodUI {
 }
 
 func (u pasteMethodUI) objects() []fyne.CanvasObject {
-	return []fyne.CanvasObject{widget.NewLabel("Paste method:"), u.choice, u.note}
+	return []fyne.CanvasObject{widget.NewLabel("Paste method:"), u.choice, u.note, u.addApps}
 }
 
 func (u pasteMethodUI) apply(c *Config) { c.PasteMethod = pasteMethodValue(u.choice.Selected) }
