@@ -24,6 +24,7 @@ import (
 	"time"
 	"unsafe"
 
+	"fyne.io/fyne/v2"
 	"golang.org/x/sys/windows"
 )
 
@@ -490,3 +491,18 @@ func handBackFocus(sourceApp) {}
 // restoreSourceApp gives the keyboard focus back to src, after our window
 // has closed, so the next Ctrl+V lands there.
 func restoreSourceApp(src sourceApp) { setForegroundWindow(uintptr(src)) }
+
+// ---- Clipboard-only mode: macOS only (see paster_darwin.go) ----
+//
+// Windows always pastes for you, so these are fixed no-ops: clipboardOnly is
+// always false, which leaves every paste path exactly as it was.
+
+func clipboardOnly() bool   { return false }
+func noticeClipboardReady() {}
+
+// pasteMethodUI is the Settings "Paste method" choice; Windows has none.
+type pasteMethodUI struct{}
+
+func newPasteMethodUI(Config) pasteMethodUI        { return pasteMethodUI{} }
+func (pasteMethodUI) objects() []fyne.CanvasObject { return nil }
+func (pasteMethodUI) apply(*Config)                {}

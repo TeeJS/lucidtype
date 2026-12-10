@@ -23,6 +23,9 @@ import (
 	"sync"
 	"time"
 
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/widget"
+
 	"github.com/TeeJS/lucidtype/internal/mac/paste"
 )
 
@@ -149,4 +152,66 @@ func restoreSourceApp(src sourceApp) {
 	if !paste.WaitFrontmost(src.app, time.Second) {
 		log.Printf("focus: %q isn't frontmost (it's %q); pasting anyway", src.app.Name, paste.FrontmostApp().Name)
 	}
+}
+
+// ---- Clipboard-only mode (T.J., 2026-12-09) ----
+//
+// Pasting for the user means posting a Cmd+V keystroke, which macOS only
+// allows after the user grants LucidType the keystroke permission
+// (Accessibility, "System & App Protection Override" on macOS 27). Some
+// people won't grant that, so they can choose clipboard-only instead: no
+// keystrokes at all. Dictation and Apply put the text on the clipboard and
+// say "press Cmd+V"; cleanup/rewrite use what the user copied themselves.
+
+// clipboardOnly reports whether the user chose clipboard-only mode.
+func clipboardOnly() bool { return currentConfig().PasteMethod == pasteMethodClipboard }
+
+// noticeClipboardReady tells the user their text is waiting on the clipboard.
+func noticeClipboardReady() {
+	go showTrayNotice("Ready to paste", "Your text is on the clipboard. Press ⌘V to paste it.", false)
+}
+
+const (
+	pasteForMe     = "Paste for me"
+	pasteClipboard = "Clipboard only (press ⌘V yourself)"
+)
+
+// pasteMethodUI is the Settings > General "Paste method" choice.
+type pasteMethodUI struct {
+	choice *widget.RadioGroup
+	note   *widget.Label
+}
+
+func newPasteMethodUI(current Config) pasteMethodUI {
+	u := pasteMethodUI{note: hint("")}
+	u.choice = widget.NewRadioGroup([]string{pasteForMe, pasteClipboard}, func(s string) {
+		u.note.SetText(pasteMethodNote(s))
+	})
+	if current.PasteMethod == pasteMethodClipboard {
+		u.choice.SetSelected(pasteClipboard)
+	} else {
+		u.choice.SetSelected(pasteForMe)
+	}
+	return u
+}
+
+func (u pasteMethodUI) objects() []fyne.CanvasObject {
+	return []fyne.CanvasObject{widget.NewLabel("Paste method:"), u.choice, u.note}
+}
+
+func (u pasteMethodUI) apply(c *Config) { c.PasteMethod = pasteMethodValue(u.choice.Selected) }
+
+func pasteMethodValue(choice string) string {
+	if choice == pasteClipboard {
+		return pasteMethodClipboard
+	}
+	return ""
+}
+
+func pasteMethodNote(choice string) string {
+	if choice == pasteClipboard {
+		return "(No permission needed. Dictation and Apply put the text on the clipboard; press ⌘V to paste. " +
+			"For cleanup or rewrite, copy the text with ⌘C first, then press the hotkey.)"
+	}
+	return "(LucidType types ⌘C / ⌘V for you. macOS asks once for permission to send keystrokes.)"
 }

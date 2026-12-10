@@ -41,6 +41,14 @@ type Config struct {
 	// Windows config.json.
 	SpeechEngine string `json:"speech_engine,omitempty"`
 
+	// PasteMethod is how LucidType hands text back (macOS only; Windows
+	// always pastes). "" (the default) pastes for you with a synthetic
+	// Cmd+V, which needs macOS's keystroke permission. "clipboard"
+	// (pasteMethodClipboard) needs no permission: dictation and Apply put
+	// the text on the clipboard for you to paste, and cleanup/rewrite use
+	// what you copied yourself.
+	PasteMethod string `json:"paste_method,omitempty"`
+
 	// Language is the BCP-47-ish code passed to whisper for forced language
 	// selection. "en" for English. Empty lets whisper auto-detect.
 	Language string `json:"language"`
@@ -368,6 +376,9 @@ func LoadConfig() (Config, string, bool) {
 	if fromFile.SpeechEngine != "" {
 		cfg.SpeechEngine = fromFile.SpeechEngine
 	}
+	if fromFile.PasteMethod != "" {
+		cfg.PasteMethod = fromFile.PasteMethod
+	}
 	if fromFile.Language != "" {
 		cfg.Language = fromFile.Language
 	}
@@ -502,6 +513,9 @@ func (c Config) Save() error {
 
 // speechEngineApple is SpeechEngine's value for Apple speech (macOS only).
 const speechEngineApple = "apple"
+
+// pasteMethodClipboard is PasteMethod's value for clipboard-only mode (macOS).
+const pasteMethodClipboard = "clipboard"
 
 // Endpoint returns the host:port string used for dialing the whisper server.
 func (c Config) Endpoint() string {

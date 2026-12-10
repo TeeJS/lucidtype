@@ -185,7 +185,7 @@ func newWelcomeSetupStep(cfg Config) setupStep {
 				"Everything starts from a hotkey:"),
 			hotkeys,
 			hint("This setup takes about two minutes. You can change everything later in Settings "+
-				"(right-click the LucidType tray icon), or run this setup again from the same menu."),
+				"("+trayMenuWhere+"), or run this setup again from the same menu."),
 		),
 	}
 }

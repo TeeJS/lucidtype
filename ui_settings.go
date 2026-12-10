@@ -384,6 +384,9 @@ func buildSettingsWindow() fyne.Window {
 	notifyBeep.SetChecked(current.NotifyBeep)
 	restoreClipboard := widget.NewCheck("Restore previous clipboard after pasting", nil)
 	restoreClipboard.SetChecked(current.RestoreClipboard)
+	// Paste method: "paste for me" or "clipboard only" (macOS only; on
+	// Windows this adds nothing, see paster_windows.go).
+	pasteMethod := newPasteMethodUI(current)
 
 	generalTab := container.NewVBox(
 		group("Claude sign-in (optional)",
@@ -393,10 +396,10 @@ func buildSettingsWindow() fyne.Window {
 		widget.NewSeparator(),
 		group("Notifications", notifyColor, notifyBeep),
 		widget.NewSeparator(),
-		group("Pasting",
+		group("Pasting", append(pasteMethod.objects(),
 			restoreClipboard,
 			hint("(Leave OFF for reliable pasting. When ON, restoring your old clipboard can race the paste on some PCs and cause the wrong text to land.)"),
-		),
+		)...),
 	)
 
 	// Each tab scrolls by itself, so a small window never clips a setting.
@@ -461,6 +464,7 @@ func buildSettingsWindow() fyne.Window {
 		next.NotifyColorChange = notifyColor.Checked
 		next.NotifyBeep = notifyBeep.Checked
 		next.RestoreClipboard = restoreClipboard.Checked
+		pasteMethod.apply(&next)
 		sil, err := strconv.Atoi(silenceEdit.Text)
 		if err != nil || sil < 50 {
 			showError("Invalid silence duration", "Silence duration must be a number ≥ 50 (milliseconds).")

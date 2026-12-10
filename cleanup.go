@@ -132,17 +132,24 @@ func runReviewFlow(startOption string) {
 	// Windows, the frontmost app on macOS; see paster_<os>.go.)
 	src := captureSourceApp()
 
+	// Clipboard-only mode (macOS, the user's choice; always false on
+	// Windows): no keystrokes. The user copied the text (Cmd+C) before the
+	// hotkey, so we use the clipboard as it is.
+	clipOnly := clipboardOnly()
+
 	// (1) stale-clipboard guard: record the sequence number, copy, confirm it changed.
-	beforeSeq := getClipboardSequenceNumber()
-	if err := sendCtrlC(); err != nil {
-		log.Printf("review(%s): send Ctrl+C failed: %v", startOption, err)
-		cleanupFailBeep()
-		return
-	}
-	if !waitClipboardChanged(beforeSeq, 1500*time.Millisecond) {
-		// Nothing copied — almost always "nothing selected". Quiet no-op.
-		log.Printf("review(%s): clipboard didn't change after Ctrl+C (nothing selected?); aborting", startOption)
-		return
+	if !clipOnly {
+		beforeSeq := getClipboardSequenceNumber()
+		if err := sendCtrlC(); err != nil {
+			log.Printf("review(%s): send Ctrl+C failed: %v", startOption, err)
+			cleanupFailBeep()
+			return
+		}
+		if !waitClipboardChanged(beforeSeq, 1500*time.Millisecond) {
+			// Nothing copied — almost always "nothing selected". Quiet no-op.
+			log.Printf("review(%s): clipboard didn't change after Ctrl+C (nothing selected?); aborting", startOption)
+			return
+		}
 	}
 	original, ok := readClipboardTextWait(time.Second)
 	if !ok || strings.TrimSpace(original) == "" {
@@ -179,6 +186,11 @@ func runReviewFlow(startOption string) {
 	if err := writeClipboardText(edited); err != nil {
 		log.Printf("review(%s): write clipboard failed: %v", startOption, err)
 		cleanupFailBeep()
+		return
+	}
+	if clipOnly {
+		noticeClipboardReady()
+		log.Printf("review(%s): %d chars on the clipboard (clipboard mode)", startOption, len(edited))
 		return
 	}
 	if err := sendCtrlVAfterRelease(); err != nil {

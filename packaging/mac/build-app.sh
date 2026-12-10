@@ -42,8 +42,15 @@ for a in "$@"; do
 done
 
 GO_PKG=${GO_PKG:-.}
+VERSION_FROM_ENV=${VERSION:-}
 VERSION=${VERSION:-$(git -C "$REPO" describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')}
 VERSION=${VERSION:-0.0.0}
+# The version the app shows in its menu (version.go). A build that isn't
+# exactly on a release tag (and wasn't given VERSION) says so: "0.1.0-dev".
+GOVERSION=$VERSION
+if [ -z "${VERSION_FROM_ENV:-}" ] && ! git -C "$REPO" describe --tags --exact-match >/dev/null 2>&1; then
+    GOVERSION="$VERSION-dev"
+fi
 BUILD=${BUILD:-$(git -C "$REPO" rev-list --count HEAD 2>/dev/null || echo 1)}
 export MACOSX_DEPLOYMENT_TARGET=14.0
 
@@ -68,7 +75,7 @@ for goarch in $GOARCHES; do
   case $goarch in arm64) carch=arm64 ;; amd64) carch=x86_64 ;; esac
   echo "build-app: go build ($goarch)"
   (cd "$REPO" && CGO_ENABLED=1 GOOS=darwin GOARCH=$goarch CC="xcrun clang -arch $carch" \
-    go build -trimpath -ldflags="-s -w" -o "$TMP/LucidType.$goarch" "$GO_PKG")
+    go build -trimpath -ldflags="-s -w -X main.version=$GOVERSION" -o "$TMP/LucidType.$goarch" "$GO_PKG")
   set -- "$@" "$TMP/LucidType.$goarch"
 done
 xcrun lipo -create "$@" -output "$MACOS/LucidType"

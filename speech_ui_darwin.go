@@ -40,7 +40,7 @@ func newSpeechEngineUI(current Config, whisperRows []formRow, relayout func()) *
 	}
 	u.statusRow = row("Status:", u.status)
 	u.warningRow = rightRow(u.warning)
-	u.noteRow = rightRow(narrowHint("(Apple speech needs macOS 26 or newer. Until then, use a Whisper server.)"))
+	u.noteRow = rightRow(narrowHint("(Apple speech needs macOS 26 or newer. Until then, use a speech-to-text server.)"))
 
 	u.choice = widget.NewSelect([]string{engineWhisper, engineApple}, func(string) { u.update() })
 	u.choiceRow = row("Engine:", u.choice)

@@ -377,6 +377,13 @@ watch:
 		log.Printf("dictation: clipboard write failed: %v", err)
 	}
 	restoreSourceApp(src)
+	if clipboardOnly() {
+		// Clipboard-only mode (macOS): the text is on the clipboard; the
+		// user pastes it.
+		noticeClipboardReady()
+		log.Printf("dictation: %d chars on the clipboard (clipboard mode)", len(edited))
+		return
+	}
 	time.Sleep(100 * time.Millisecond) // let focus/caret settle before pasting
 	if err := sendCtrlVAfterRelease(); err != nil {
 		log.Printf("dictation: paste failed (text is on the clipboard): %v", err)
@@ -580,6 +587,11 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 		//   - In seq order by construction, so there is nothing to reassemble.
 		// Words still appear at each pause as you talk — just reliably now.
 		pasted := 0
+		// Clipboard-only mode (macOS, the user's choice; always false on
+		// Windows): no keystrokes. The clipboard collects the whole
+		// recording, and one notice at the end says "press Cmd+V".
+		clipOnly := clipboardOnly()
+		collected := ""
 		for chunk := range rec.Chunks() {
 			text, ok := transcribeChunk(cfg, chunk)
 			if !ok {
@@ -590,11 +602,23 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 			if pasted > 0 {
 				text = " " + text
 			}
+			if clipOnly {
+				if err := writeClipboardText(collected + text); err != nil {
+					log.Printf("chunk %d clipboard write failed: %v", chunk.Seq, err)
+					continue
+				}
+				collected += text
+				pasted++
+				continue
+			}
 			if err := Paste(text); err != nil {
 				log.Printf("chunk %d paste failed: %v", chunk.Seq, err)
 				continue
 			}
 			pasted++
+		}
+		if clipOnly && pasted > 0 {
+			noticeClipboardReady()
 		}
 	}()
 

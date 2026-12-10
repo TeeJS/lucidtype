@@ -104,6 +104,7 @@ func platformEOL(s string) string { return toCRLF(s) }
 // Settings wording that names Windows features (platform_darwin.go has the
 // Mac wording).
 const (
+	trayMenuWhere     = "right-click the LucidType tray icon"
 	micDefaultHint    = "(\"System Default\" follows your Windows default mic. Applies on your next dictation.)"
 	micLevelHint      = "(System-wide: changes the Windows mic level for every app, not just LucidType.)"
 	copilotInstallCmd = "winget install GitHub.Copilot"
