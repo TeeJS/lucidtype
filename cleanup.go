@@ -61,7 +61,8 @@ func transformText(option, text string) (string, error) {
 			Backend: cfg.CleanerBackend, Prompt: cfg.CleanerSystemPrompt,
 			Endpoint: cfg.CleanerEndpoint, Model: cfg.CleanerModel, APIKey: cfg.APIKey,
 			OwuiURL: cfg.CleanerOwuiURL, OwuiKey: cfg.CleanerOwuiAPIKey, OwuiModel: cfg.CleanerOwuiModel,
-			Reasoning: cfg.CleanerEnableReasoning, TimeoutMs: cfg.CleanerTimeoutMs,
+			CodexModel: cfg.CleanerCodexModel,
+			Reasoning:  cfg.CleanerEnableReasoning, TimeoutMs: cfg.CleanerTimeoutMs,
 		}
 	} else { // a rewrite style: professional / concise / confident / custom
 		if !cfg.RewriteConfigured() {
@@ -71,7 +72,8 @@ func transformText(option, text string) (string, error) {
 			Backend: cfg.RewriteBackend, Prompt: cfg.RewritePromptForStyle(option),
 			Endpoint: cfg.RewriteEndpoint, Model: cfg.RewriteModel, APIKey: cfg.RewriteResolvedAPIKey(),
 			OwuiURL: cfg.RewriteOwuiURL, OwuiKey: cfg.RewriteOwuiAPIKey, OwuiModel: cfg.RewriteOwuiModel,
-			Reasoning: cfg.RewriteEnableReasoning, TimeoutMs: cfg.RewriteTimeoutMs,
+			CodexModel: cfg.RewriteCodexModel,
+			Reasoning:  cfg.RewriteEnableReasoning, TimeoutMs: cfg.RewriteTimeoutMs,
 		}
 	}
 	spec.ClaudeToken = cfg.ClaudeToken
@@ -90,6 +92,7 @@ type aiSpec struct {
 	Endpoint, Model, APIKey     string
 	OwuiURL, OwuiKey, OwuiModel string
 	ClaudeToken                 string
+	CodexModel                  string
 	Reasoning                   bool
 	TimeoutMs                   int
 }
@@ -98,7 +101,7 @@ type aiSpec struct {
 func newCleaner(s aiSpec) Cleaner {
 	switch normalizeBackend(s.Backend) {
 	case backendClaude, backendCodex, backendCopilot:
-		return &CLICleaner{Backend: normalizeBackend(s.Backend), SystemPrompt: s.Prompt, ClaudeToken: s.ClaudeToken}
+		return &CLICleaner{Backend: normalizeBackend(s.Backend), SystemPrompt: s.Prompt, ClaudeToken: s.ClaudeToken, CodexModel: s.CodexModel}
 	case backendOWUI:
 		// Open WebUI speaks the same chat-completions API under /api. No
 		// "thinking" flag: Bedrock doesn't send it there either.

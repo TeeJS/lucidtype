@@ -130,6 +130,10 @@ type Config struct {
 	CleanerOwuiAPIKey string `json:"cleaner_owui_api_key"`
 	CleanerOwuiModel  string `json:"cleaner_owui_model"`
 
+	// Codex model for cleanup (used when CleanerBackend = "codex"). Empty =
+	// the first model the signed-in ChatGPT account allows (see codex_models.go).
+	CleanerCodexModel string `json:"cleaner_codex_model,omitempty"`
+
 	// CleanerEndpoint is the OpenAI-compatible base URL (including the /v1
 	// segment) of the litellm gateway, e.g. "https://lite.schmitzplex.com/v1".
 	CleanerEndpoint string `json:"cleaner_endpoint"`
@@ -177,6 +181,7 @@ type Config struct {
 	RewriteOwuiURL         string `json:"rewrite_owui_url"`
 	RewriteOwuiAPIKey      string `json:"rewrite_owui_api_key"`
 	RewriteOwuiModel       string `json:"rewrite_owui_model"`
+	RewriteCodexModel      string `json:"rewrite_codex_model,omitempty"`
 	RewriteEndpoint        string `json:"rewrite_endpoint"`
 	RewriteModel           string `json:"rewrite_model"`
 	RewriteAPIKey          string `json:"rewrite_api_key"`
@@ -385,10 +390,12 @@ func LoadConfig() (Config, string, bool) {
 	cfg.CleanerOwuiURL = fromFile.CleanerOwuiURL
 	cfg.CleanerOwuiAPIKey = fromFile.CleanerOwuiAPIKey
 	cfg.CleanerOwuiModel = fromFile.CleanerOwuiModel
+	cfg.CleanerCodexModel = strings.TrimSpace(fromFile.CleanerCodexModel)
 	cfg.RewriteBackend = normalizeBackend(fromFile.RewriteBackend)
 	cfg.RewriteOwuiURL = fromFile.RewriteOwuiURL
 	cfg.RewriteOwuiAPIKey = fromFile.RewriteOwuiAPIKey
 	cfg.RewriteOwuiModel = fromFile.RewriteOwuiModel
+	cfg.RewriteCodexModel = strings.TrimSpace(fromFile.RewriteCodexModel)
 	cfg.ClaudeToken = strings.TrimSpace(fromFile.ClaudeToken)
 	if fromFile.CleanerEndpoint != "" {
 		cfg.CleanerEndpoint = fromFile.CleanerEndpoint

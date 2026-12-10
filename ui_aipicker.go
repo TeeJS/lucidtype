@@ -28,6 +28,10 @@ type aiPicker struct {
 	owuiRows                    []formRow
 	owuiURL, owuiKey, owuiModel *widget.Entry
 
+	// Codex model dropdown: the models the signed-in ChatGPT account allows.
+	codexModel    *widget.Select
+	codexModelRow formRow
+
 	// The setup note for the CLI-based AIs.
 	cliNote    *widget.Label
 	cliNoteRow formRow
@@ -37,6 +41,7 @@ type aiPicker struct {
 type aiPickerInit struct {
 	backend                     string
 	owuiURL, owuiKey, owuiModel string
+	codexModel                  string
 }
 
 func backendLabels() []string {
@@ -96,6 +101,20 @@ func newAIPicker(onLayoutChange func(), init aiPickerInit, endpointRows []formRo
 		rightRow(narrowHint("(API key: in Open WebUI, Settings → Account → API keys.)")),
 	}
 
+	// Codex model: only models the account allows. A saved model that's no
+	// longer allowed is dropped in favour of the first allowed one.
+	models := codexModels()
+	p.codexModel = widget.NewSelect(models, nil)
+	if len(models) > 0 {
+		p.codexModel.SetSelectedIndex(0)
+		for i, m := range models {
+			if m == init.codexModel {
+				p.codexModel.SetSelectedIndex(i)
+			}
+		}
+	}
+	p.codexModelRow = row("Model:", p.codexModel)
+
 	p.cliNote = widget.NewLabel("")
 	p.cliNoteRow = rightRow(p.cliNote)
 
@@ -116,6 +135,7 @@ func (p *aiPicker) rows() []formRow {
 	out := []formRow{row("AI:", p.combo)}
 	out = append(out, p.endpointRows...)
 	out = append(out, p.owuiRows...)
+	out = append(out, p.codexModelRow)
 	return append(out, p.cliNoteRow)
 }
 
@@ -137,6 +157,8 @@ func (p *aiPicker) refresh() {
 	for _, r := range p.owuiRows {
 		r.setVisible(b == backendOWUI)
 	}
+	// Hidden until Codex has run once and saved its model list.
+	p.codexModelRow.setVisible(b == backendCodex && len(p.codexModel.Options) > 0)
 	note := cliSetupNote(b)
 	p.cliNote.SetText(wrapText(note, narrowHintWidth))
 	p.cliNoteRow.setVisible(note != "")

@@ -264,6 +264,7 @@ func buildSettingsWindow() fyne.Window {
 	cleanAI := newAIPicker(relayout, aiPickerInit{
 		backend: current.CleanerBackend,
 		owuiURL: current.CleanerOwuiURL, owuiKey: current.CleanerOwuiAPIKey, owuiModel: current.CleanerOwuiModel,
+		codexModel: current.CleanerCodexModel,
 	}, []formRow{
 		row("Endpoint (OpenAI base, incl. /v1):", endpointEdit),
 		row("Model:", modelEdit),
@@ -299,6 +300,7 @@ func buildSettingsWindow() fyne.Window {
 	rwAI := newAIPicker(relayout, aiPickerInit{
 		backend: current.RewriteBackend,
 		owuiURL: current.RewriteOwuiURL, owuiKey: current.RewriteOwuiAPIKey, owuiModel: current.RewriteOwuiModel,
+		codexModel: current.RewriteCodexModel,
 	}, []formRow{
 		row("Endpoint (OpenAI base, incl. /v1):", rwEndpointEdit),
 		row("Model:", rwModelEdit),
@@ -448,10 +450,12 @@ func buildSettingsWindow() fyne.Window {
 		next.CleanerOwuiURL = strings.TrimSpace(cleanAI.owuiURL.Text)
 		next.CleanerOwuiAPIKey = strings.TrimSpace(cleanAI.owuiKey.Text)
 		next.CleanerOwuiModel = strings.TrimSpace(cleanAI.owuiModel.Text)
+		next.CleanerCodexModel = cleanAI.codexModel.Selected
 		next.RewriteBackend = rwAI.selected()
 		next.RewriteOwuiURL = strings.TrimSpace(rwAI.owuiURL.Text)
 		next.RewriteOwuiAPIKey = strings.TrimSpace(rwAI.owuiKey.Text)
 		next.RewriteOwuiModel = strings.TrimSpace(rwAI.owuiModel.Text)
+		next.RewriteCodexModel = rwAI.codexModel.Selected
 		next.ClaudeToken = strings.TrimSpace(claudeTokenEdit.Text)
 		next.CleanerEndpoint = endpointEdit.Text
 		next.CleanerModel = modelEdit.Text
