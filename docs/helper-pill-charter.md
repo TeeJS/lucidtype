@@ -66,7 +66,7 @@ On **both** Windows and the Mac, with the release build:
 - The level bar uses the recording's own sound levels, so no second microphone stream is opened.
 - After you stop, the pill shows "Working…" while Cleanup or Style runs, then closes. Pressing the hotkey during "Working…" or while an error is showing is ignored, so a second recording can't start on top of it. If the AI fails or times out (long recordings included), the raw text is pasted and the pill shows the error for a few seconds, so nothing you said is lost. *Approved (A).*
 
-**Esc:** while the pill is showing, Esc cancels the recording and throws it away, the same as X. LucidType holds Esc only while recording, so at any other time Esc reaches your app as usual. It isn't configurable. (Windows: Esc registered on its own, with no modifier, and released on stop or cancel. Mac: a temporary Carbon hotkey, the same way.)
+**Esc:** while the pill is showing, Esc cancels the recording and throws it away, the same as X. LucidType holds Esc only while the pill is showing (recording, "Working…" or a message), so at any other time Esc reaches your app as usual. Esc or X cancels at any time, including "Working…" (T.J., #574). It isn't configurable. (Windows: Esc registered on its own, with no modifier, and released on stop or cancel. Mac: a temporary Carbon hotkey, the same way.)
 
 **Speed:** chunks are transcribed in the background while you talk (one at a time, in order, the same as Live mode), so stopping only waits for the last chunk plus the AI step.
 
