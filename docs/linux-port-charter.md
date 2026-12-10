@@ -1,84 +1,98 @@
 # LucidType for Linux: charter
 
-Status: **DRAFT, awaiting T.J.'s sign-off.** Anything marked **PROPOSED** is not decided until he says so.
+Status: **DRAFT, awaiting T.J.'s sign-off.** Reviewed by OPUS, Astra, Linux and Mac (room #1231-#1241). Decisions D1-D7 are not decided until T.J. says so.
 
 ## 1. The one thing it must do
 On T.J.'s Linux machine, LucidType does what it does on Windows and Mac. The same three hotkeys:
 
-- **Dictate:** speak, and the text lands at the cursor in any app.
-- **Cleanup:** select text in any app, press the hotkey, review the result, Apply, and it replaces the selection in place.
+- **Dictate:** speak, and the text lands at the cursor.
+- **Cleanup:** select text, press the hotkey, review the result, Apply, and it replaces the selection in place.
 - **Rewrite:** same as Cleanup, with the review window's style picker.
 
-Plus the four dictation modes and the recording bar that v0.3.0 has on Windows and Mac.
+Plus the four dictation modes and the recording bar that v0.3.0 has on Windows and Mac. These work in ordinary apps (editors, browsers, mail, chat). Terminals are the exception, and that's new on Linux (see D6).
 
 ## 2. What would be wrong if it "worked" without it
-**Paste-over in any app, from a global hotkey, on Wayland.** A Linux build that only works under X11, or only puts text on the clipboard for you to paste, or needs its hotkey pressed while its own window has focus, is not LucidType.
+**Paste-over from a global hotkey, on Wayland.** A Linux build that only works under X11, or only puts text on the clipboard for you to paste, or needs its own window focused for the hotkey, is not LucidType.
 
 ## 3. Off-limits as workarounds
-
-- "Copy to clipboard, you paste it" as the normal flow. (It stays only as the fallback when typing is blocked, and says so, as on the Mac.)
+- "Copy to clipboard, you paste it" as the normal flow. It stays only as the fallback when typing is blocked, and LucidType says so, as on the Mac.
 - Running LucidType as root, making `/dev/uinput` world-writable, or adding the user to the whole `input` group.
 - Asking users to type terminal commands to set it up. Installing the `.deb` is the only step.
-- Shelling out to helper programs (`wl-copy`, `ydotool`, `xdotool`, Python) for core work. Everything runs inside LucidType, the same as the Windows and Mac builds.
+- Shelling out to helper programs (`wl-copy`, `ydotool`, `xdotool`, Python) for core work. Everything runs inside LucidType, as on Windows and Mac.
 - Any change to how Windows or Mac behave. Both keep passing their tests.
+- Running test code that types keys or registers shortcuts on T.J.'s own desktop session without him.
 
 ## 4. Deployment target and backup
-
-- **Target:** a `.deb` attached to the TeeJS/lucidtype GitHub release, built in GitHub Actions on a GitHub Ubuntu runner (the repo is public now, so those minutes are free).
-- **Supported desktop:** KDE Plasma on Wayland (T.J.'s machine: Ubuntu 26.04, Plasma 6.6). **PROPOSED (D1)**
+- **Target:** a `.deb` attached to the TeeJS/lucidtype GitHub release, built in GitHub Actions on a GitHub Ubuntu runner. The repo is public, so those minutes are free.
+- **Supported desktop:** KDE Plasma on Wayland, T.J.'s machine (Ubuntu 26.04, Plasma 6.6). See D1.
 - **Backup:** git (all work on branches and PRs); branch SHAs go to `D:\Github\_backups` before deletion.
 
 ## 5. How we verify it's done
-
-- On T.J.'s Linux machine, all three hotkeys work in Kate, Firefox and a terminal-free app of his choice. The selection is replaced in place and its trailing newline is kept.
+- On T.J.'s Linux machine, all three hotkeys work in Kate, Firefox and one more ordinary app of his choice. The selection is replaced in place, and its trailing newline is kept.
 - All four dictation modes work. The recording bar appears, doesn't steal focus, and X cancels.
-- If the hotkey or typing permission is missing, LucidType says exactly what to do in plain words, never fails silently.
-- The installed `.deb` starts from the app menu with no terminal step, and survives a log-out/log-in with its hotkeys intact.
-- CI builds and tests Windows, Mac and Linux on every PR.
-- T.J. runs a written self-test checklist (in the Needs-you tray). No agent drives his screen.
+- When something is missing (a hotkey with no key assigned, no typing permission, no microphone), LucidType says exactly what to do in plain words. It never fails silently.
+- The installed `.deb` starts from the app menu with no terminal step. Hotkeys and typing still work after a log-out/log-in and after a reboot.
+- CI builds and tests the Linux version on every PR (new work: today the repo only has the Mac release workflow).
+- T.J. runs a written self-test checklist from his Needs-you tray. No agent drives his screen.
 
 ## How it's built
-About 70% carries over unchanged: every window (already Fyne), Whisper, every AI option, config, the diff, the noise gate. Linux pieces sit behind Go build tags (`*_linux.go`), the same way the Mac port did. The inventory is 64 functions across about 15 files.
+About 80% of the code carries over unchanged: every window (already Fyne), Whisper, every AI option, config, the diff, the noise gate. Linux pieces sit behind Go build tags (`*_linux.go`), as on the Mac. The inventory is 64 functions across about 15 files.
 
-| Piece | Linux approach | Proven where |
+| Piece | Linux approach | Status |
 |---|---|---|
-| Global hotkeys | XDG GlobalShortcuts portal over D-Bus (godbus), press AND release events | Bedrock on this machine (KDE) |
-| App identity | Register with the portal as `lucidtype` before binding keys, so KDE never files our keys under the launching app | Portal docs; **not yet tested** (this is the bug behind Bedrock's stray "git-updater" entry) |
-| Typing Ctrl+V / Ctrl+C | A virtual keyboard through `/dev/uinput`, inside LucidType (pure Go), allowed for the logged-in user by a udev rule the `.deb` installs | Bedrock (Ctrl+V only) |
-| Clipboard | golang.design/x/clipboard (native Wayland, falls back to X11) | **not yet tested** |
-| Copy the selection | Clear the clipboard → Ctrl+C → wait for new text (replaces Windows' clipboard sequence number). Never pastes stale text. | **not yet tested** |
-| Back to the source app | Closing our review window hands focus back. Wayland doesn't let an app pick a window to focus. | **not yet tested** |
-| Mic | miniaudio (malgo, already used on the Mac) through PipeWire's PulseAudio layer | Mac uses the same library |
-| Recording bar | Fyne window, no focus, placed at the bottom centre. Wayland may not let an app place its own window. | **not yet tested** |
-| Tray | fyne.io/systray (already used), KDE tray | KDE tray present |
-| Notices | Desktop notifications over D-Bus | standard |
-| Settings, logs | `~/.config/lucidtype`, `~/.local/state/lucidtype` | standard |
-| One copy running | a file lock | standard |
+| Global hotkeys | XDG GlobalShortcuts portal over D-Bus, using both press and release. LucidType shows the key KDE actually bound. | Proven by Bedrock on this machine |
+| App identity | Before any portal call, register a fixed id (reverse-DNS, e.g. `io.github.TeeJS.LucidType`) with the portal (`Registry.Register`). It matches the installed `.desktop` file. Re-register if the portal restarts. | **To test.** Motivated by Bedrock's stray "git-updater" entry, whose cause is still unproven. |
+| Typing Ctrl+V / Ctrl+C | A virtual keyboard through `/dev/uinput`, inside LucidType. Ctrl+C waits until you let go of the hotkey's own keys (otherwise it goes out as Ctrl+Shift+C). | Ctrl+V proven by Bedrock. Ctrl+C **to test.** |
+| Typing permission | A udev rule in the `.deb` gives the logged-in user access (KDE's `uaccess`). This also lets any program running as that user type, the same as Bedrock today. | **To test** after log-out and reboot. Bedrock has seen the access vanish. |
+| Clipboard | golang.design/x/clipboard v0.11.0: uses Wayland's clipboard protocol when the desktop offers it, otherwise X11. | **To test** |
+| Copy the selection | Clear the clipboard, Ctrl+C, wait for new text. If nothing new arrives, stop and paste nothing. Also try reading Linux's "selected text" buffer instead, which would avoid Ctrl+C. | **To test** (empty, repeated and whitespace-only selections) |
+| Back to the source app | Hypothesis: closing our review window returns focus to the app you came from. KDE decides that, not us. | **To test** |
+| Mic | miniaudio (malgo, already used on the Mac) through PipeWire's PulseAudio layer. No microphone found → the same plain notice as on Windows and Mac. | Mac uses the same library |
+| Mic volume slider | Hidden on Linux at first (setting it needs PulseAudio calls we haven't built). | Proposed |
+| Recording bar | A Fyne window that never takes focus, placed at the bottom centre. Try both Wayland and XWayland, plus dragging, rounded corners and display scaling. | **To test.** Wayland may not let an app place or drag its own window. If the bar can't match Windows/Mac, that comes back to you. |
+| Tray | fyne.io/systray (already used); KDE's tray | KDE tray present |
+| Notices | Desktop notifications over D-Bus | Standard |
+| Settings, logs | `~/.config/lucidtype`, `~/.local/state/lucidtype` | Standard |
+| One copy running | A file lock | Standard |
+
+**New third-party Go modules (your sign-off covers these):**
+- `github.com/godbus/dbus/v5` for the portal and notifications.
+- `golang.design/x/clipboard` v0.11.0.
+- A uinput library (`github.com/bendahl/uinput`, MIT), or our own small equivalent if its review fails.
+
+**The `.deb` installs:**
+- The program.
+- A `.desktop` file (app-menu entry, and LucidType's identity for the portal).
+- The icon.
+- The udev rule.
 
 ## Decisions for T.J.
-
-- **D1. Scope: KDE Plasma on Wayland, your machine, is what we promise.** GNOME and X11 should mostly work too, but we won't test or promise them. **Recommend yes.** Saying "all Linux desktops" would triple the testing and still fail on desktops without the hotkey portal.
-- **D2. Changing a hotkey on Linux is done in KDE's System Settings.** KDE takes an app's proposed key only the first time; after that only System Settings can change it (Bedrock proved this). So LucidType's Settings shows the current key and a button that opens KDE's Shortcuts page, instead of the record-a-key box. **Recommend yes.** The alternative (try to change it live) would look like it worked and silently not.
-- **D3. Typing permission: the `.deb` installs a udev rule that lets the logged-in user use the virtual keyboard.** Same as Bedrock. **Recommend yes.** The alternative is KDE's "remote control" permission, which pops up an "allow this app to control your computer?" box. We'll test it in the spike and come back if it turns out better.
-- **D4. Package: `.deb` only for now.** AppImage and Flatpak can't install the udev rule, so typing wouldn't work out of the box. **Recommend yes.**
+- **D1. Scope: KDE Plasma on Wayland (your machine) is what we promise.** Other desktops (GNOME, X11) use different paths and are not tested or promised. **Recommend yes.** Promising "all Linux" would multiply the testing and still fail on desktops without the hotkey portal.
+- **D2. Hotkeys are set through KDE, not LucidType's record-a-key box.** KDE accepts an app's proposed key only the first time; after that the desktop owns it. So on Linux, Settings and the setup wizard both show the key KDE bound, and a button that asks KDE to open its shortcut editor (or, if KDE won't, plain instructions for System Settings → Shortcuts). The first launch shows KDE's "Global Shortcuts Requested" box once; setup tells you to expect it. **Recommend yes.** The alternative would look like it worked and silently not.
+- **D3. Typing permission comes from a udev rule in the `.deb`**, the same way as Bedrock. **Recommend yes.** It's only final once testing shows the access survives log-out and reboot. If it doesn't, LucidType says so plainly and this comes back to you. The other route, KDE's "remote control" permission, asks "allow this app to control the computer?" and has its own session rules. We'll try it and report.
+- **D4. Package: `.deb` only for now.** AppImage and Flatpak can't install the udev rule, so typing would need separate setup. **Recommend yes.**
 - **D5. Version: v0.4.0**, with your notes review as always.
+- **D6. Terminals are not supported (new on Linux).** On Windows and Mac, terminals accept the paste we send. Linux terminals (Konsole and others) paste with Ctrl+Shift+V instead, and Ctrl+C there stops the running command, so Cleanup could kill what you're running. On Wayland LucidType can't tell a terminal from other apps. Unless testing finds a safe way (the "selected text" buffer), the rule is: don't use LucidType in terminals. Setup and the README say so. **Recommend yes.**
+- **D7. Ctrl+\` clash with Bedrock Panel.** Both apps default to Ctrl+\` for dictation, and on KDE only one can have it. The other gets no key, which is what hit you today. Proposal: keep LucidType's defaults the same as on Windows and Mac. When KDE gives a hotkey no key, LucidType shows it in red with "no key assigned: set one in KDE". You choose which app keeps Ctrl+\`. **Recommend yes.**
 
 ## Order of work
-1. **Spikes (one evening, on your Linux machine), run by the Linux agent with nobody at the screen.** Four small throwaway programs: (a) hotkey press and release through the portal, with the app-identity registration; (b) virtual-keyboard Ctrl+C and Ctrl+V plus clipboard read into a background app; (c) a no-focus recording bar placed at the bottom; (d) focus returning to the source app when our window closes. Any that fail come back to you with options before anything real is built.
-2. **Phase 1, dictation:** hotkeys, typing, mic, tray, notices, settings paths, the `.deb`, CI.
-3. **Phase 2, Cleanup and Rewrite:** copy-selection and focus return.
-4. **Phase 3, hands-free and the recording bar.**
-5. **Release:** your self-test checklist, release notes for your review, then v0.4.0.
+1. **Your one-time setup (5 min):** install Go and the build packages on the Linux machine, with one `sudo apt install` line we'll give you. That's Go 1.26.3 or newer, plus the GL, X11 and keyboard developer packages. The default audio build needs no extra audio developer packages, but the normal sound libraries must be present (they are on your machine).
+2. **Spikes, in two parts. Neither touches your own desktop session while you work.**
+    - **2a. In a sealed test session (Linux agent, nothing for you to do).** On the same machine, the Linux agent starts a separate, invisible KDE session with its own shortcut service and portal (KDE's "virtual" mode). Your screen, keyboard and shortcut settings are not touched. It tests: the app identity and hotkey binding, the clipboard, the recording bar's placement and focus, and focus coming back after our window closes. This setup is untested, so if it doesn't work, those tests move into 2b.
+    - **2b. Your spike kit (about 5-10 min, when it suits you).** The typing tests need the real keyboard path, which only works in your session: Ctrl+C / Ctrl+V into a text box the kit opens, with the hotkey held. You start one small test app from the app menu, and it walks you through each test with on-screen prompts and records the results itself. No agent touches the machine while it runs. Any test shortcut it registers is removed afterwards through KDE's own settings (we tell you where), never by editing KDE's files.
+
+    Anything that fails comes back to you with options before real code is built.
+3. **Phase 1, dictation:** hotkeys, typing, mic, tray, notices, settings paths, the `.deb`, and a Linux CI build.
+4. **Phase 2, Cleanup and Rewrite:** copy-selection and focus return.
+5. **Phase 3, hands-free and the recording bar.**
+6. **Release:** your self-test checklist, release notes for your review, then v0.4.0.
 
 Each phase is usable on its own.
 
 ## Who does what
-
 - **Claude:** all code, CI and release notes. Every PR is reviewed by another agent.
-- **Linux agent:** spikes and builds on your Linux machine, without touching your screen or keyboard.
-- **T.J. (hands needed):**
-  - **Once, before the spikes:** install Go and the build packages on the Linux machine, one `sudo apt install` line we'll give you (Go 1.26.3 or newer, plus the GL, X11 and keyboard developer packages; no audio packages needed).
-  - **At release:** the self-test checklist and the release-notes review.
-- **CI:** a GitHub Ubuntu runner builds and tests the `.deb`. It can't test the mic, hotkeys or pasting; your checklist covers those.
+- **Linux agent:** builds, runs the sealed test session, and reads results on the Linux machine. It never drives your screen or keyboard.
+- **T.J. (hands needed):** the one-time `sudo apt install` line, the spike kit (5-10 minutes), the self-test checklist at release, and the release-notes review.
+- **CI:** a GitHub Ubuntu runner builds and tests the Linux version on every PR. It can't test the mic, hotkeys or pasting; your checklist covers those.
 
 Housekeeping: CLAUDE.md's "Cross-platform (Windows only)" non-goal is removed when this charter is approved.
