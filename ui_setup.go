@@ -219,7 +219,7 @@ func newWelcomeSetupStep(cfg Config) setupStep {
 // newServerSetupStep asks for the Wyoming speech server and checks it.
 func newServerSetupStep(cfg Config) setupStep {
 	host := newEntry(cfg.WhisperHost)
-	host.SetPlaceHolder("e.g. 192.168.1.25")
+	host.SetPlaceHolder("e.g. 192.168.1.50")
 	port := newEntry(strconv.Itoa(cfg.WhisperPort))
 	status := widget.NewLabel("")
 	check := widget.NewButton("Check", func() {

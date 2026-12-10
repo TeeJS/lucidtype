@@ -7,7 +7,7 @@
 //   1. It's an order of magnitude faster — pasting a 50-word transcript
 //      finishes in microseconds; typing it character-by-character lands
 //      one keystroke per ~10ms, taking a couple of seconds visibly.
-//   2. EDR (FortiEDR in our case) flags rapid synthetic keystroke streams
+//   2. EDR products often flag rapid synthetic keystroke streams
 //      as keylogger-adjacent behavior. A single Ctrl+V looks the same as
 //      a human pasting — virtually no EDR alerts on Ctrl+V alone.
 //   3. Most applications handle paste from clipboard far more reliably

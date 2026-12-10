@@ -54,7 +54,7 @@ Define a `Cleaner` interface (text in → cleaned text [+ optional structured su
 **T.J.** — experienced infrastructure/sysadmin (Windows domain, Docker, homelab, self-hosted AI stack incl. litellm) but **new to most programming**. Explain *why*, not just *what*. **Asking a question or reporting an issue is NOT approval to start coding** — it's an invitation to discuss; present options, get sign-off, then build. Three failed attempts = stop and research.
 
 ## EDR / corporate-machine reality (learned the hard way in FreeWhisper)
-The work laptop runs **FortiEDR + likely clipboard DLP**. Lessons that apply *directly* to cleanup mode (which leans hard on the clipboard):
+Managed corporate machines often run **EDR + clipboard DLP**. Lessons that apply *directly* to cleanup mode (which leans hard on the clipboard):
 - **Clipboard restore can RACE the target's paste** on DLP machines → the *old* clipboard pastes instead of your text. FreeWhisper fixed this by making clipboard-restore opt-in (default: leave our text on the clipboard). The copy→clean→paste-over flow must be designed with this in mind.
 - **Synthetic Ctrl+V/Ctrl+C must neutralize held chord modifiers** (the `sendCtrlV` atomic-batch fix) or you get Ctrl+Alt+V etc.
 - Debugging mindset: the `%LOCALAPPDATA%` log tells you *which stage* failed — read it before guessing.
