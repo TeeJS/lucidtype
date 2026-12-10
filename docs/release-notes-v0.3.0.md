@@ -15,7 +15,7 @@
      - **Raw:** exactly what you said.
      - **Cleanup:** grammar, punctuation and filler words fixed first.
      - **Style:** rewritten as Professional, Concise, Confident or Custom.
-  4. **Changed your mind?** Press **Esc** or click **X** at any time, even while the recording bar is working. The recording is thrown away and nothing is pasted.
+  4. **Changed your mind?** Click **X** on the recording bar at any time, even while it's working. The recording is thrown away and nothing is pasted.
 
   The recording bar never takes the cursor away from your app, even when you click its buttons, so the text goes where you were typing. There's no review window in these modes; the Cleanup and Rewrite hotkeys still give you one.
 - **Move the recording bar.** If it's covering something, drag it by the **⋮** handle at its left end. It opens in that spot next time, on whichever screen you're typing on. To put it back at the bottom centre, right-click the tray icon (Mac: click the menu-bar icon) → **Reset recording bar position**.
