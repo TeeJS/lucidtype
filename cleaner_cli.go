@@ -37,7 +37,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -74,6 +73,7 @@ type CLICleaner struct {
 	Backend      string // backendClaude / backendCodex / backendCopilot
 	SystemPrompt string
 	ClaudeToken  string // optional `claude setup-token` value (Claude only)
+	CodexModel   string // Codex only; "" = first model the account allows
 }
 
 // Clean sends the prompt + text to the CLI and returns its answer.
@@ -88,9 +88,12 @@ func (c *CLICleaner) Clean(ctx context.Context, text string) (string, error) {
 	var err error
 	switch c.Backend {
 	case backendClaude:
-		out, err = runClaudeCLI(ctx, input, c.ClaudeToken)
+		// Claude gets the prompt as its real system prompt and ONLY the text on
+		// stdin. Measured: more reliable (the combined form sometimes came back
+		// unchanged) and slightly faster than the combined input.
+		out, err = runClaudeCLI(ctx, strings.TrimSpace(c.SystemPrompt), text, c.ClaudeToken)
 	case backendCodex:
-		out, err = runCodexCLI(ctx, input)
+		out, err = runCodexCLI(ctx, input, c.CodexModel)
 	case backendCopilot:
 		out, err = runCopilotACP(ctx, input)
 	default:
@@ -122,56 +125,8 @@ func backendName(b string) string {
 
 // ---- finding the executables ----
 
-// findCLI returns the full path of a CLI on PATH (honoring PATHEXT), with an
-// npm .cmd shim resolved to the native .exe it wraps when one exists.
-func findCLI(name string) (string, error) {
-	p, err := exec.LookPath(name)
-	if err != nil {
-		return "", fmt.Errorf("%s isn't installed (couldn't find %q on PATH)", backendName(name), name)
-	}
-	if strings.EqualFold(filepath.Ext(p), ".cmd") {
-		if native := nativeFromNpmShim(name, filepath.Dir(p)); native != "" {
-			return native, nil
-		}
-		// A .cmd shim needs cmd.exe to run, and we never spawn a shell (EDR).
-		return "", fmt.Errorf("%s is installed through npm, which LucidType can't start without a shell. "+
-			"Install the standalone version instead (see the note under Settings -> AI)", backendName(name))
-	}
-	return p, nil
-}
-
-// nativeFromNpmShim finds the platform binary an npm-installed CLI ships
-// inside node_modules (Codex: @openai/codex-win32-x64/.../codex.exe).
-func nativeFromNpmShim(name, npmDir string) string {
-	if name != "codex" {
-		return ""
-	}
-	pattern := filepath.Join(npmDir, "node_modules", "@openai", "codex", "node_modules",
-		"@openai", "codex-win32-*", "vendor", "*", "bin", "codex.exe")
-	matches, _ := filepath.Glob(pattern)
-	if len(matches) > 0 {
-		return matches[0]
-	}
-	return ""
-}
-
-// cliWorkDir is a neutral working directory for the CLIs: %LOCALAPPDATA%\lucidtype.
-func cliWorkDir() string {
-	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "lucidtype")
-	_ = os.MkdirAll(dir, 0o755)
-	return dir
-}
-
-const createNoWindow = 0x08000000
-
-// newCLICommand builds a hidden, shell-free command for a CLI.
-func newCLICommand(ctx context.Context, exe string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, exe, args...)
-	cmd.Dir = cliWorkDir()
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
-	cmd.WaitDelay = 2 * time.Second
-	return cmd
-}
+// findCLI, cliWorkDir, newCLICommand and cliBaseEnv are per OS:
+// cleaner_cli_windows.go / cleaner_cli_darwin.go.
 
 // runOnce runs cmd with input on stdin and returns stdout. A non-zero exit
 // surfaces the CLI's own message (many print errors to stdout, not stderr).
@@ -249,19 +204,42 @@ func claudeEnv(base []string, token string) []string {
 	return append(out, "CLAUDE_CODE_OAUTH_TOKEN="+token)
 }
 
-func runClaudeCLI(ctx context.Context, input, token string) (string, error) {
+// claudeArgs runs Claude Code as a plain text-in/text-out model call, NOT as
+// the user's full coding agent. Without these flags `claude -p` loads the
+// user's CLAUDE.md, skills, hooks, every MCP server and every tool on each
+// call. That made cleanup ~3x slower (7.2 s vs 2.6 s measured) and let the
+// agent's habits leak commentary into the result.
+//   --safe-mode               skip CLAUDE.md, skills, plugins, hooks, MCP
+//   --tools ""                no built-in tools (it only needs to answer)
+//   --strict-mcp-config       with no --mcp-config: zero MCP servers
+//   --no-session-persistence  don't save a session per cleanup
+// runClaudeCLI adds --system-prompt <the cleanup/rewrite prompt>, which
+// REPLACES Claude Code's own agent prompt (the part that makes it chatty).
+// (Not --bare: that also skips the saved sign-in.) Same set Bedrock Panel
+// uses for unattended analysis.
+var claudeArgs = []string{"-p", "--safe-mode", "--tools", "", "--strict-mcp-config", "--no-session-persistence"}
+
+func runClaudeCLI(ctx context.Context, systemPrompt, text, token string) (string, error) {
 	exe, err := findCLI("claude")
 	if err != nil {
 		return "", err
 	}
-	cmd := newCLICommand(ctx, exe, "-p")
-	cmd.Env = claudeEnv(os.Environ(), token)
-	return runOnce(ctx, "Claude", cmd, input)
+	args := append(append([]string{}, claudeArgs...), "--system-prompt", systemPrompt)
+	cmd := newCLICommand(ctx, exe, args...)
+	cmd.Env = claudeEnv(cliBaseEnv(), token)
+	return runOnce(ctx, "Claude", cmd, text)
 }
 
 // ---- Codex ----
 
-func runCodexCLI(ctx context.Context, input string) (string, error) {
+// codexArgs runs Codex as a plain text-in/text-out call, the same idea as
+// claudeArgs: a read-only sandbox, no saved session, no MCP servers, and
+// low reasoning effort (the user's own config may say "xhigh", which is
+// far too slow for a grammar fix). Measured 2026-12-09: ~7 s, answer only.
+var codexArgs = []string{"exec", "-", "--skip-git-repo-check", "--sandbox", "read-only",
+	"--ephemeral", "-c", "mcp_servers={}", "-c", "model_reasoning_effort=low"}
+
+func runCodexCLI(ctx context.Context, input, model string) (string, error) {
 	exe, err := findCLI("codex")
 	if err != nil {
 		return "", err
@@ -270,7 +248,17 @@ func runCodexCLI(ctx context.Context, input string) (string, error) {
 	// final answer to a file, which is what we want.
 	outFile := filepath.Join(cliWorkDir(), fmt.Sprintf("codex-reply-%d.txt", time.Now().UnixNano()))
 	defer os.Remove(outFile)
-	cmd := newCLICommand(ctx, exe, "exec", "-", "--skip-git-repo-check", "--output-last-message", outFile)
+	if model == "" {
+		model = defaultCodexModel()
+	}
+	args := append([]string{}, codexArgs...)
+	if model != "" {
+		// Override the model in the user's ~/.codex/config.toml, which may
+		// name one their ChatGPT sign-in isn't allowed to use.
+		args = append(args, "-m", model)
+	}
+	args = append(args, "--output-last-message", outFile)
+	cmd := newCLICommand(ctx, exe, args...)
 	if _, err := runOnce(ctx, "Codex", cmd, input); err != nil {
 		return "", err
 	}

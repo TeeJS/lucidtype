@@ -34,6 +34,21 @@ type Config struct {
 	// whisper port is 10300. Zero == unset.
 	WhisperPort int `json:"whisper_port"`
 
+	// SpeechEngine picks what turns speech into text. "" (the default) is
+	// the Whisper server above. "apple" (speechEngineApple) is macOS only:
+	// Apple's own speech recognition through LucidType's bundled helper
+	// (macOS 26+). Windows never sets it, and omitempty keeps it out of a
+	// Windows config.json.
+	SpeechEngine string `json:"speech_engine,omitempty"`
+
+	// PasteMethod is how LucidType hands text back (macOS only; Windows
+	// always pastes). "" (the default) pastes for you with a synthetic
+	// Cmd+V, which needs macOS's keystroke permission. "clipboard"
+	// (pasteMethodClipboard) needs no permission: dictation and Apply put
+	// the text on the clipboard for you to paste, and cleanup/rewrite use
+	// what you copied yourself.
+	PasteMethod string `json:"paste_method,omitempty"`
+
 	// Language is the BCP-47-ish code passed to whisper for forced language
 	// selection. "en" for English. Empty lets whisper auto-detect.
 	Language string `json:"language"`
@@ -105,6 +120,11 @@ type Config struct {
 	// display + edit. Auto-clean-as-you-go is a planned follow-up.)
 	DictateInWindow bool `json:"dictate_in_window"`
 
+	// SetupPending is true from first run until the setup window is finished
+	// or skipped (ui_setup.go). Absent in older configs = false, so existing
+	// users never see the setup window unless they pick "Run setup again".
+	SetupPending bool `json:"setup_pending,omitempty"`
+
 	// DictateStartMode decides what the dictation window holds when it
 	// opens: "clear" (default) = an empty box; "append" = the last
 	// dictation's text, so new speech is added to it. Same setting as
@@ -130,8 +150,12 @@ type Config struct {
 	CleanerOwuiAPIKey string `json:"cleaner_owui_api_key"`
 	CleanerOwuiModel  string `json:"cleaner_owui_model"`
 
+	// Codex model for cleanup (used when CleanerBackend = "codex"). Empty =
+	// the first model the signed-in ChatGPT account allows (see codex_models.go).
+	CleanerCodexModel string `json:"cleaner_codex_model,omitempty"`
+
 	// CleanerEndpoint is the OpenAI-compatible base URL (including the /v1
-	// segment) of the litellm gateway, e.g. "https://lite.schmitzplex.com/v1".
+	// segment) of the litellm gateway, e.g. "https://your-litellm-host/v1".
 	CleanerEndpoint string `json:"cleaner_endpoint"`
 
 	// CleanerModel is the public model name to request, e.g. "glm-4.7-flash".
@@ -177,6 +201,7 @@ type Config struct {
 	RewriteOwuiURL         string `json:"rewrite_owui_url"`
 	RewriteOwuiAPIKey      string `json:"rewrite_owui_api_key"`
 	RewriteOwuiModel       string `json:"rewrite_owui_model"`
+	RewriteCodexModel      string `json:"rewrite_codex_model,omitempty"`
 	RewriteEndpoint        string `json:"rewrite_endpoint"`
 	RewriteModel           string `json:"rewrite_model"`
 	RewriteAPIKey          string `json:"rewrite_api_key"`
@@ -213,7 +238,29 @@ const defaultCleanerSystemPrompt = "Fix the grammar, spelling, and punctuation i
 	"Remove any filler words like: Uh, er, ah, mm, mmm, like (when used unnecessarily). " +
 	"Combine fragmented or run-on sentences into clear, complete ones, and remove false starts " +
 	"and repeated words, while keeping the original meaning and voice. " +
+	"If the text has more than about five sentences, split it into short paragraphs of two to four related sentences each, separated by a blank line; keep shorter text as one paragraph. " +
 	"Output only the corrected text, with no preamble, quotes, or explanation."
+
+// oldDefaultCleanerSystemPrompts are earlier shipped defaults. A saved prompt
+// that still matches one exactly was never edited by the user, so LoadConfig
+// upgrades it to the current default (T.J., 2026-12-09: the paragraph
+// sentence). Edited prompts are left alone.
+var oldDefaultCleanerSystemPrompts = []string{
+	"Fix the grammar, spelling, and punctuation in the user's text. " +
+		"Preserve the author's original wording, tone, and voice as much as possible. " +
+		"Remove any filler words like: Uh, er, ah, mm, mmm, like (when used unnecessarily). " +
+		"Combine fragmented or run-on sentences into clear, complete ones, and remove false starts " +
+		"and repeated words, while keeping the original meaning and voice. " +
+		"Output only the corrected text, with no preamble, quotes, or explanation.",
+	// 0.2.0-dev: the first paragraph sentence (too weak: one-topic text stayed one block).
+	"Fix the grammar, spelling, and punctuation in the user's text. " +
+		"Preserve the author's original wording, tone, and voice as much as possible. " +
+		"Remove any filler words like: Uh, er, ah, mm, mmm, like (when used unnecessarily). " +
+		"Combine fragmented or run-on sentences into clear, complete ones, and remove false starts " +
+		"and repeated words, while keeping the original meaning and voice. " +
+		"If the text is long, break it into paragraphs where the topic changes; keep short text as one paragraph. " +
+		"Output only the corrected text, with no preamble, quotes, or explanation.",
+}
 
 // The three built-in rewrite-style prompts live in rewrite_prompts.json — a
 // plain data file, NOT Go source — so they can be edited as text. The file is
@@ -265,19 +312,19 @@ func DefaultConfig() Config {
 		// Cleanup mode defaults.
 		CleanupHotkeyModifiers: []string{"Ctrl", "Shift"},
 		CleanupHotkeyKey:       "Backtick",
-		CleanerEndpoint:        "https://lite.schmitzplex.com/v1",
-		CleanerModel:           "glm-4.7-flash",
+		CleanerEndpoint:        "", // blank: each user picks their own AI in setup (T.J., 2026-12-09)
+		CleanerModel:           "",
 		APIKey:                 "", // must be set in the local config.json
 		CleanerSystemPrompt:    defaultCleanerSystemPrompt,
 		CleanerEnableReasoning: false, // fast by default; see field doc
 		CleanerTimeoutMs:       30000,
 
-		// Rewrite mode defaults. Endpoint/model mirror cleanup so it works out
-		// of the box; point RewriteModel at a bigger model if you want.
+		// Rewrite mode defaults. Blank like cleanup; setup gives both the
+		// same AI, and Settings can point rewrite at a bigger model.
 		RewriteHotkeyModifiers:    []string{"Ctrl", "Alt"},
 		RewriteHotkeyKey:          "Backtick",
-		RewriteEndpoint:           "https://lite.schmitzplex.com/v1",
-		RewriteModel:              "glm-4.7-flash",
+		RewriteEndpoint:           "",
+		RewriteModel:              "",
 		RewriteAPIKey:             "", // blank → falls back to the cleanup APIKey
 		RewriteEnableReasoning:    false,
 		RewriteTimeoutMs:          30000,
@@ -289,15 +336,16 @@ func DefaultConfig() Config {
 	}
 }
 
-// configPath returns the absolute path to config.json (next to the .exe).
-// Falls back to the current working directory if os.Executable fails —
-// shouldn't happen in practice but we don't want to crash over it.
+// configPath returns the absolute path to config.json: next to the .exe on
+// Windows, in ~/Library/Application Support/LucidType on a Mac (configDir in
+// paths_<os>.go). Falls back to the current working directory if that
+// fails — shouldn't happen in practice but we don't want to crash over it.
 func configPath() string {
-	exePath, err := os.Executable()
+	dir, err := configDir()
 	if err != nil {
 		return configFilename
 	}
-	return filepath.Join(filepath.Dir(exePath), configFilename)
+	return filepath.Join(dir, configFilename)
 }
 
 // LoadConfig reads config.json. Returns:
@@ -332,6 +380,12 @@ func LoadConfig() (Config, string, bool) {
 	}
 	if fromFile.WhisperPort != 0 {
 		cfg.WhisperPort = fromFile.WhisperPort
+	}
+	if fromFile.SpeechEngine != "" {
+		cfg.SpeechEngine = fromFile.SpeechEngine
+	}
+	if fromFile.PasteMethod != "" {
+		cfg.PasteMethod = fromFile.PasteMethod
 	}
 	if fromFile.Language != "" {
 		cfg.Language = fromFile.Language
@@ -368,6 +422,7 @@ func LoadConfig() (Config, string, bool) {
 	}
 	// Boolean: absent decodes to false, which is the classic paste default.
 	cfg.DictateInWindow = fromFile.DictateInWindow
+	cfg.SetupPending = fromFile.SetupPending
 	cfg.DictateStartMode = "clear"
 	if fromFile.DictateStartMode == "append" {
 		cfg.DictateStartMode = "append"
@@ -385,10 +440,12 @@ func LoadConfig() (Config, string, bool) {
 	cfg.CleanerOwuiURL = fromFile.CleanerOwuiURL
 	cfg.CleanerOwuiAPIKey = fromFile.CleanerOwuiAPIKey
 	cfg.CleanerOwuiModel = fromFile.CleanerOwuiModel
+	cfg.CleanerCodexModel = strings.TrimSpace(fromFile.CleanerCodexModel)
 	cfg.RewriteBackend = normalizeBackend(fromFile.RewriteBackend)
 	cfg.RewriteOwuiURL = fromFile.RewriteOwuiURL
 	cfg.RewriteOwuiAPIKey = fromFile.RewriteOwuiAPIKey
 	cfg.RewriteOwuiModel = fromFile.RewriteOwuiModel
+	cfg.RewriteCodexModel = strings.TrimSpace(fromFile.RewriteCodexModel)
 	cfg.ClaudeToken = strings.TrimSpace(fromFile.ClaudeToken)
 	if fromFile.CleanerEndpoint != "" {
 		cfg.CleanerEndpoint = fromFile.CleanerEndpoint
@@ -400,7 +457,7 @@ func LoadConfig() (Config, string, bool) {
 		cfg.APIKey = fromFile.APIKey
 	}
 	if fromFile.CleanerSystemPrompt != "" {
-		cfg.CleanerSystemPrompt = fromFile.CleanerSystemPrompt
+		cfg.CleanerSystemPrompt = upgradeCleanerPrompt(fromFile.CleanerSystemPrompt)
 	}
 	// Boolean: absent decodes to false, which is our intended fast default.
 	cfg.CleanerEnableReasoning = fromFile.CleanerEnableReasoning
@@ -462,6 +519,12 @@ func (c Config) Save() error {
 	}
 	return nil
 }
+
+// speechEngineApple is SpeechEngine's value for Apple speech (macOS only).
+const speechEngineApple = "apple"
+
+// pasteMethodClipboard is PasteMethod's value for clipboard-only mode (macOS).
+const pasteMethodClipboard = "clipboard"
 
 // Endpoint returns the host:port string used for dialing the whisper server.
 func (c Config) Endpoint() string {
@@ -529,4 +592,14 @@ func (c Config) RewritePromptForStyle(style string) string {
 	default: // "professional" or anything unrecognized
 		return c.RewritePromptProfessional
 	}
+}
+
+// upgradeCleanerPrompt swaps an unedited old default for the current one.
+func upgradeCleanerPrompt(saved string) string {
+	for _, old := range oldDefaultCleanerSystemPrompts {
+		if saved == old {
+			return defaultCleanerSystemPrompt
+		}
+	}
+	return saved
 }

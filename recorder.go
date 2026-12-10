@@ -1,4 +1,4 @@
-// recorder.go: WASAPI microphone capture with VAD-driven chunking.
+// recorder.go: VAD-driven chunking of microphone audio, shared by every OS.
 //
 // As of Phase 3 the recorder no longer waits for hotkey release before
 // surfacing audio. It splits the audio into utterance-sized chunks at
@@ -6,29 +6,11 @@
 // it happens, so a downstream pipeline can transcribe and paste partial
 // results while the user is still speaking.
 //
-// This file is dense with Windows-specific concepts. Quick glossary:
-//
-//   COM           - Component Object Model. Windows' object-IPC system. Every
-//                   Win32 audio call goes through it. Each thread that wants
-//                   to call COM functions must first "enter an apartment" via
-//                   CoInitializeEx; that's what runtime.LockOSThread is for.
-//
-//   WASAPI        - Windows Audio Session API. The modern (Vista+) audio API.
-//
-//   IMMDevice     - Represents a physical audio device. We get one by asking
-//                   IMMDeviceEnumerator for the default eCapture device.
-//
-//   IAudioClient  - The stream object. Initialize() with a format we want,
-//                   Start() to begin capture, Stop() to end.
-//
-//   IAudioCaptureClient - The buffer pump. We poll GetNextPacketSize and
-//                   GetBuffer to pull out chunks of recorded PCM.
-//
-// Strategy: ask WASAPI to deliver 48 kHz mono 16-bit PCM. With
-// AUTOCONVERTPCM, the audio engine resamples from the device's native
-// format. We slice each WASAPI packet into 20 ms VAD frames, feed each
-// frame to the detector, and watch for "speech then sustained silence"
-// transitions — that's a chunk boundary.
+// The microphone itself is opened per OS: captureLoop in
+// recorder_windows.go (WASAPI) or recorder_darwin.go (CoreAudio). Both
+// deliver 48 kHz mono 16-bit PCM and hand it to the chunker below, which
+// slices it into 20 ms VAD frames and watches for "speech then sustained
+// silence" transitions — that's a chunk boundary.
 
 package main
 
@@ -40,25 +22,15 @@ import (
 	"log"
 	"os"
 	"runtime"
-	"time"
-	"unsafe"
-
-	ole "github.com/go-ole/go-ole"
-	"github.com/moutend/go-wca/pkg/wca"
 )
 
-// Audio format constants. These define the format we *ask* WASAPI to deliver.
-// With the AUTOCONVERTPCM flag in Initialize, the audio engine will resample
-// and downmix from the device's native format (often 48 kHz stereo 32-bit
-// float) to these settings transparently.
+// Audio format constants. Every OS's capture loop delivers exactly this
+// format (on Windows, WASAPI converts to it; on macOS, miniaudio does).
 const (
 	captureSampleRate    uint32 = 48000 // 48 kHz — universally supported, easy resample to 16 kHz on the server
 	captureChannels      uint16 = 1     // mono — speech doesn't benefit from stereo, and it halves the payload
 	captureBitsPerSample uint16 = 16    // 16-bit signed PCM — standard "studio" depth, plenty for voice
 )
-
-// AUDCLNT_BUFFERFLAGS_SILENT (defined by WASAPI; not exposed by go-wca).
-const audClntBufferFlagsSilent uint32 = 0x2
 
 // Chunk is one VAD-bounded segment of audio to be transcribed. The Seq
 // field lets the downstream paste queue restore order if transcribe
@@ -130,7 +102,7 @@ func (r *ChunkedRecorder) Stop() ([]byte, error) {
 }
 
 // run is the worker goroutine entry point. We LockOSThread so all COM
-// calls stay within the same apartment. We close r.chunks and r.doneCh
+// calls (Windows) stay within the same apartment; harmless elsewhere. We close r.chunks and r.doneCh
 // on exit so consumers can detect the end.
 func (r *ChunkedRecorder) run() {
 	runtime.LockOSThread()
@@ -141,323 +113,197 @@ func (r *ChunkedRecorder) run() {
 	r.fullPCM, r.err = r.captureLoop()
 }
 
-// captureLoop initializes WASAPI, then spins in a poll loop slicing each
-// audio packet into 20 ms VAD frames and emitting chunks at boundaries.
-// Returns the full concatenated PCM and any error.
-func (r *ChunkedRecorder) captureLoop() ([]byte, error) {
-	// 1. Enter a COM apartment.
-	if err := ole.CoInitializeEx(0, ole.COINIT_APARTMENTTHREADED); err != nil {
-		if oerr, ok := err.(*ole.OleError); !ok || oerr.Code() != 1 {
-			return nil, fmt.Errorf("CoInitializeEx: %w", err)
-		}
-	}
-	defer ole.CoUninitialize()
+// chunker is the chunking state machine: each OS's captureLoop feeds it raw
+// PCM (write), asks it to cut 20 ms frames (process), and at the end calls
+// finish for the final phrase. Everything here is OS-neutral.
+type chunker struct {
+	r       *ChunkedRecorder
+	micName string
 
-	// 2. Device enumerator.
-	var deviceEnumerator *wca.IMMDeviceEnumerator
-	if err := wca.CoCreateInstance(
-		wca.CLSID_MMDeviceEnumerator,
-		0,
-		wca.CLSCTX_ALL,
-		wca.IID_IMMDeviceEnumerator,
-		&deviceEnumerator,
-	); err != nil {
-		return nil, fmt.Errorf("CoCreateInstance(MMDeviceEnumerator): %w", err)
-	}
-	defer deviceEnumerator.Release()
+	pending  bytes.Buffer // raw captured bytes not yet diced into 20 ms frames
+	chunkBuf bytes.Buffer // current chunk-in-progress, shipped at next silence
+	fullBuf  bytes.Buffer // everything (for test.wav)
 
-	// 3. Capture device: the user's configured mic (config.MicDeviceID) if
-	//    set, otherwise the Windows default capture device. acquireCaptureDevice
-	//    falls back to the default if a configured device has gone missing
-	//    (unplugged USB mic, disabled, renamed).
-	cfg := currentConfig()
-	device, mic, err := acquireCaptureDevice(deviceEnumerator, cfg.MicDeviceID, cfg.MicDeviceName)
-	if err != nil {
-		showTrayNotice("Microphone didn't open", "LucidType couldn't open a microphone: "+err.Error(), true)
-		return nil, err
-	}
-	defer device.Release()
-	log.Printf("mic: recording from %q (matched by %s)", mic.Name, mic.MatchedBy)
-	if mic.Missing {
-		go showTrayNotice("Microphone not found",
-			fmt.Sprintf("Couldn't find %q, so LucidType is listening on %q instead. Pick your mic in Settings → Audio.", mic.Wanted, mic.Name), false)
-	}
+	vad        *VAD
+	frameBytes int
 
-	// 3a. If the user opted to manage the input level, set it before capturing
-	//     so the recording level is consistent regardless of what other apps
-	//     did to the Windows mic volume. Best-effort: a failure just leaves the
-	//     level as-is and we carry on.
-	if cfg.MicVolumeManage {
-		if err := setDeviceVolume(device, cfg.MicVolume); err != nil {
-			log.Printf("mic: could not set input level to %d%%: %v", cfg.MicVolume, err)
-		} else {
-			log.Printf("mic: set input level to %d%%", cfg.MicVolume)
-		}
-	}
+	// preRoll is a small ring buffer of the most recent frames of
+	// pre-speech audio. When VAD first detects speech in a chunk, we
+	// prepend the ring's contents to chunkBuf so we don't miss the first
+	// phoneme or two — by the time the energy detector decides "yes that's
+	// speech," the user has usually already vocalized 20–80 ms of audio
+	// we'd otherwise drop on the floor.
+	preRoll *frameRing
 
-	// 4. Activate IAudioClient.
-	var audioClient *wca.IAudioClient
-	if err := device.Activate(wca.IID_IAudioClient, wca.CLSCTX_ALL, nil, &audioClient); err != nil {
-		return nil, fmt.Errorf("device.Activate(IAudioClient): %w", err)
-	}
-	defer audioClient.Release()
-
-	// 5. Requested format: 48 kHz mono 16-bit PCM.
-	blockAlign := captureChannels * captureBitsPerSample / 8
-	wfx := &wca.WAVEFORMATEX{
-		WFormatTag:      wca.WAVE_FORMAT_PCM,
-		NChannels:       captureChannels,
-		NSamplesPerSec:  captureSampleRate,
-		NAvgBytesPerSec: captureSampleRate * uint32(blockAlign),
-		NBlockAlign:     blockAlign,
-		WBitsPerSample:  captureBitsPerSample,
-	}
-
-	// 6. Initialize with AUTOCONVERTPCM + SRC_DEFAULT_QUALITY.
-	flags := uint32(wca.AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | wca.AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY)
-	const bufferDuration100ns = wca.REFERENCE_TIME(10_000_000) // 1 second
-	if err := audioClient.Initialize(
-		wca.AUDCLNT_SHAREMODE_SHARED,
-		flags,
-		bufferDuration100ns,
-		0,
-		wfx,
-		nil,
-	); err != nil {
-		return nil, fmt.Errorf("audioClient.Initialize: %w", err)
-	}
-
-	// 7. IAudioCaptureClient.
-	var captureClient *wca.IAudioCaptureClient
-	if err := audioClient.GetService(wca.IID_IAudioCaptureClient, &captureClient); err != nil {
-		return nil, fmt.Errorf("audioClient.GetService: %w", err)
-	}
-	defer captureClient.Release()
-
-	// 8. Polling cadence.
-	var defaultPeriod, minPeriod wca.REFERENCE_TIME
-	_ = audioClient.GetDevicePeriod(&defaultPeriod, &minPeriod)
-	pollInterval := time.Duration(defaultPeriod) * 100
-	if pollInterval <= 0 || pollInterval > 50*time.Millisecond {
-		pollInterval = 10 * time.Millisecond
-	}
-	pollInterval /= 2
-
-	// 9. Go.
-	if err := audioClient.Start(); err != nil {
-		return nil, fmt.Errorf("audioClient.Start: %w", err)
-	}
-	defer audioClient.Stop()
-
-	// 10. Chunking state machine.
-	//
-	// pending     - raw WASAPI bytes not yet diced into 20 ms frames
-	// chunkBuf    - current chunk-in-progress, shipped at next silence
-	// fullBuf     - everything (for test.wav)
-	// preRoll     - small ring buffer of the most recent N frames of
-	//               pre-speech audio. When VAD first detects speech in
-	//               a chunk, we prepend the ring's contents to chunkBuf
-	//               so we don't miss the first phoneme or two — by the
-	//               time the energy detector decides "yes that's
-	//               speech," the user has usually already vocalized
-	//               20–80 ms of audio we'd otherwise drop on the floor.
-	//
-	// inSpeech         - have we observed at least one speech frame in
-	//                    this chunk? Used to gate silence-counting and
-	//                    pre-roll prepending.
-	// silenceFramesSeen - consecutive silence frames since last speech.
-	//                    Boundary fires when this reaches r.silenceFrames.
-	var pending bytes.Buffer
-	var chunkBuf bytes.Buffer
-	var fullBuf bytes.Buffer
-	vad := NewVAD()
-	frameBytes := FrameBytes()
-	// 12 frames × 20 ms = 240 ms of pre-roll. Enough to cover the VAD
-	// calibration window (200 ms) plus typical detector latency without
-	// inflating chunks meaningfully.
-	const preRollFrames = 12
-	preRoll := newFrameRing(preRollFrames, frameBytes)
-	var inSpeech bool
-	var silenceFramesSeen int
+	// inSpeech: have we observed at least one speech frame in this chunk?
+	// Used to gate silence-counting and pre-roll prepending.
+	inSpeech bool
+	// silenceFramesSeen: consecutive silence frames since last speech.
+	// Boundary fires when this reaches r.silenceFrames.
+	silenceFramesSeen int
 	// voicedFrames counts the 20 ms frames in the current chunk that the
 	// VAD called speech. The noise gate (keepChunk) uses it: a chunk with
 	// almost no actual voice is a click, knock or cough, and speech models
 	// invent a stock phrase for it. Counting voiced frames — not the
 	// chunk's length — matters because every chunk also carries trailing
 	// silence, so a lone click would otherwise look long enough.
-	var voicedFrames int
+	voicedFrames int
+
 	// Per-recording stats for the "why no text" report (ported from
-	// Bedrock): how many frames we've seen, how many were voice, the loudest
-	// frame, and how many chunks went to the speech server.
-	var totalFrames, totalVoiced, chunksSent int
-	var peakRMS float64
-	hearingChecked := false
-	// After this long with no voice at all, tell the user why nothing is
-	// appearing instead of leaving them guessing.
-	const hearingCheckFrames = 8000 / vadFrameMs
-	defer func() {
-		log.Printf("recording stopped: %d chunk(s) sent, %d ms of voice, loudest level %.0f RMS (speech threshold %.0f) on %q",
-			chunksSent, totalVoiced*vadFrameMs, peakRMS, vad.Threshold(), mic.Name)
-	}()
-	seq := 0
+	// Bedrock): how many frames we've seen, how many were voice, the
+	// loudest frame, and how many chunks went to the speech server.
+	totalFrames, totalVoiced, chunksSent int
+	peakRMS                              float64
+	hearingChecked                       bool
+
+	seq int
 	// calibLogged ensures we report the VAD's calibration result exactly
 	// once per recording (the frame where it flips to calibrated).
-	calibLogged := false
+	calibLogged bool
+}
 
-	emit := func() {
-		if chunkBuf.Len() == 0 {
-			return
+// 12 frames × 20 ms = 240 ms of pre-roll. Enough to cover the VAD
+// calibration window (200 ms) plus typical detector latency without
+// inflating chunks meaningfully.
+const preRollFrames = 12
+
+// After this long with no voice at all, tell the user why nothing is
+// appearing instead of leaving them guessing.
+const hearingCheckFrames = 8000 / vadFrameMs
+
+func newChunker(r *ChunkedRecorder, micName string) *chunker {
+	frameBytes := FrameBytes()
+	return &chunker{
+		r:          r,
+		micName:    micName,
+		vad:        NewVAD(),
+		frameBytes: frameBytes,
+		preRoll:    newFrameRing(preRollFrames, frameBytes),
+	}
+}
+
+// logStats writes the end-of-recording summary line. captureLoop defers it.
+func (c *chunker) logStats() {
+	log.Printf("recording stopped: %d chunk(s) sent, %d ms of voice, loudest level %.0f RMS (speech threshold %.0f) on %q",
+		c.chunksSent, c.totalVoiced*vadFrameMs, c.peakRMS, c.vad.Threshold(), c.micName)
+}
+
+// full returns every byte captured so far (for test.wav).
+func (c *chunker) full() []byte { return c.fullBuf.Bytes() }
+
+// write queues raw captured PCM; process cuts it into frames.
+func (c *chunker) write(b []byte) { c.pending.Write(b) }
+
+// process slices whole 20 ms frames out of pending and feeds the VAD.
+func (c *chunker) process() {
+	for c.pending.Len() >= c.frameBytes {
+		frame := make([]byte, c.frameBytes)
+		_, _ = c.pending.Read(frame)
+		c.processFrame(frame)
+	}
+}
+
+func (c *chunker) emit() {
+	if c.chunkBuf.Len() == 0 {
+		return
+	}
+	if !keepChunk(c.voicedFrames, false) {
+		log.Printf("chunk dropped by noise gate: only %d ms of voice", c.voicedFrames*vadFrameMs)
+		c.chunkBuf.Reset()
+		c.inSpeech = false
+		c.silenceFramesSeen = 0
+		c.voicedFrames = 0
+		return
+	}
+	c.voicedFrames = 0
+	c.chunksSent++
+	// Copy the bytes so the next chunkBuf reset doesn't clobber what
+	// the consumer is reading. bytes.Buffer.Bytes() returns a slice
+	// backed by the buffer's internal storage; we own that until
+	// chunkBuf is mutated again.
+	out := make([]byte, c.chunkBuf.Len())
+	copy(out, c.chunkBuf.Bytes())
+	c.r.chunks <- Chunk{Seq: c.seq, PCM: out}
+	c.seq++
+	c.chunkBuf.Reset()
+	c.inSpeech = false
+	c.silenceFramesSeen = 0
+}
+
+func (c *chunker) processFrame(frame []byte) {
+	// Always append to full buffer for test.wav.
+	c.fullBuf.Write(frame)
+
+	isSpeech := c.vad.IsSpeech(frame)
+
+	c.totalFrames++
+	if lvl := frameRMS(frame); lvl > c.peakRMS {
+		c.peakRMS = lvl
+	}
+	if isSpeech {
+		c.totalVoiced++
+	}
+	if !c.hearingChecked && c.totalFrames >= hearingCheckFrames {
+		c.hearingChecked = true
+		if title, text, warn := hearingNotice(c.totalVoiced, c.peakRMS, c.vad.Threshold(), c.micName); warn {
+			go showTrayNotice(title, text, false)
 		}
-		if !keepChunk(voicedFrames, false) {
-			log.Printf("chunk dropped by noise gate: only %d ms of voice", voicedFrames*vadFrameMs)
-			chunkBuf.Reset()
-			inSpeech = false
-			silenceFramesSeen = 0
-			voicedFrames = 0
-			return
-		}
-		voicedFrames = 0
-		chunksSent++
-		// Copy the bytes so the next chunkBuf reset doesn't clobber what
-		// the consumer is reading. bytes.Buffer.Bytes() returns a slice
-		// backed by the buffer's internal storage; we own that until
-		// chunkBuf is mutated again.
-		out := make([]byte, chunkBuf.Len())
-		copy(out, chunkBuf.Bytes())
-		r.chunks <- Chunk{Seq: seq, PCM: out}
-		seq++
-		chunkBuf.Reset()
-		inSpeech = false
-		silenceFramesSeen = 0
 	}
 
-	processFrame := func(frame []byte) {
-		// Always append to full buffer for test.wav.
-		fullBuf.Write(frame)
-
-		isSpeech := vad.IsSpeech(frame)
-
-		totalFrames++
-		if lvl := frameRMS(frame); lvl > peakRMS {
-			peakRMS = lvl
+	// Report the calibration outcome once, the moment it completes.
+	// A "suspect" result means the user likely spoke during the 200 ms
+	// calibration window; the threshold fell back to the safe minimum.
+	if !c.calibLogged && c.vad.Calibrated() {
+		c.calibLogged = true
+		if c.vad.CalibrationSuspect() {
+			log.Printf("VAD calibration suspect: measured noise floor %.0f RMS exceeds ceiling %.0f (likely spoke too soon); using fallback threshold %.0f",
+				c.vad.NoiseFloor(), noiseFloorCeiling, c.vad.Threshold())
+		} else {
+			log.Printf("VAD calibrated: noise floor %.0f RMS, speech threshold %.0f",
+				c.vad.NoiseFloor(), c.vad.Threshold())
 		}
-		if isSpeech {
-			totalVoiced++
-		}
-		if !hearingChecked && totalFrames >= hearingCheckFrames {
-			hearingChecked = true
-			if title, text, warn := hearingNotice(totalVoiced, peakRMS, vad.Threshold(), mic.Name); warn {
-				go showTrayNotice(title, text, false)
-			}
-		}
-
-		// Report the calibration outcome once, the moment it completes.
-		// A "suspect" result means the user likely spoke during the 200 ms
-		// calibration window; the threshold fell back to the safe minimum.
-		if !calibLogged && vad.Calibrated() {
-			calibLogged = true
-			if vad.CalibrationSuspect() {
-				log.Printf("VAD calibration suspect: measured noise floor %.0f RMS exceeds ceiling %.0f (likely spoke too soon); using fallback threshold %.0f",
-					vad.NoiseFloor(), noiseFloorCeiling, vad.Threshold())
-			} else {
-				log.Printf("VAD calibrated: noise floor %.0f RMS, speech threshold %.0f",
-					vad.NoiseFloor(), vad.Threshold())
-			}
-		}
-
-		if isSpeech {
-			if !inSpeech {
-				// First speech frame after silence — prepend the
-				// pre-roll ring buffer so we don't miss the leading
-				// edge of the utterance (VAD calibration + detector
-				// latency eats the first ~200 ms otherwise).
-				preRoll.appendTo(&chunkBuf)
-			}
-			inSpeech = true
-			silenceFramesSeen = 0
-			voicedFrames++
-			chunkBuf.Write(frame)
-			return
-		}
-		if inSpeech {
-			// Trailing silence after speech: append to current chunk and
-			// see if we've accumulated enough silence to cut.
-			chunkBuf.Write(frame)
-			silenceFramesSeen++
-			if silenceFramesSeen >= r.silenceFrames {
-				emit()
-			}
-			return
-		}
-		// Pre-speech silence between chunks: stash in the pre-roll ring
-		// so we can prepend it when speech finally arrives.
-		preRoll.push(frame)
 	}
 
-	drain := func() error {
-		for {
-			var packetFrames uint32
-			if err := captureClient.GetNextPacketSize(&packetFrames); err != nil {
-				return fmt.Errorf("GetNextPacketSize: %w", err)
-			}
-			if packetFrames == 0 {
-				break
-			}
-			var dataPtr *byte
-			var framesRead, packetFlags uint32
-			if err := captureClient.GetBuffer(&dataPtr, &framesRead, &packetFlags, nil, nil); err != nil {
-				return fmt.Errorf("GetBuffer: %w", err)
-			}
-			if framesRead > 0 {
-				sizeBytes := int(framesRead) * int(wfx.NBlockAlign)
-				if packetFlags&audClntBufferFlagsSilent != 0 {
-					pending.Write(make([]byte, sizeBytes))
-				} else {
-					pending.Write(unsafe.Slice(dataPtr, sizeBytes))
-				}
-			}
-			if err := captureClient.ReleaseBuffer(framesRead); err != nil {
-				return fmt.Errorf("ReleaseBuffer: %w", err)
-			}
+	if isSpeech {
+		if !c.inSpeech {
+			// First speech frame after silence — prepend the
+			// pre-roll ring buffer so we don't miss the leading
+			// edge of the utterance (VAD calibration + detector
+			// latency eats the first ~200 ms otherwise).
+			c.preRoll.appendTo(&c.chunkBuf)
 		}
-		// Slice 20 ms frames out of pending and feed VAD.
-		for pending.Len() >= frameBytes {
-			frame := make([]byte, frameBytes)
-			_, _ = pending.Read(frame)
-			processFrame(frame)
-		}
-		return nil
+		c.inSpeech = true
+		c.silenceFramesSeen = 0
+		c.voicedFrames++
+		c.chunkBuf.Write(frame)
+		return
 	}
-
-	ticker := time.NewTicker(pollInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-r.stopCh:
-			// Final drain so we don't lose audio captured between the
-			// last tick and the stop signal.
-			if err := drain(); err != nil {
-				return fullBuf.Bytes(), err
-			}
-			// Anything still in chunkBuf is the user's final phrase —
-			// emit it as the last chunk regardless of whether silence
-			// was detected (they released the hotkey, that's the
-			// definitive boundary).
-			if chunkBuf.Len() > 0 && !keepChunk(voicedFrames, true) {
-				log.Printf("final chunk dropped by noise gate: only %d ms of voice", voicedFrames*vadFrameMs)
-			} else if chunkBuf.Len() > 0 {
-				out := make([]byte, chunkBuf.Len())
-				copy(out, chunkBuf.Bytes())
-				r.chunks <- Chunk{Seq: seq, PCM: out}
-			}
-			return fullBuf.Bytes(), nil
-
-		case <-ticker.C:
-			if err := drain(); err != nil {
-				return fullBuf.Bytes(), err
-			}
+	if c.inSpeech {
+		// Trailing silence after speech: append to current chunk and
+		// see if we've accumulated enough silence to cut.
+		c.chunkBuf.Write(frame)
+		c.silenceFramesSeen++
+		if c.silenceFramesSeen >= c.r.silenceFrames {
+			c.emit()
 		}
+		return
+	}
+	// Pre-speech silence between chunks: stash in the pre-roll ring
+	// so we can prepend it when speech finally arrives.
+	c.preRoll.push(frame)
+}
+
+// finish ships whatever is still in chunkBuf: the user's final phrase.
+// Call it after the final drain. It's emitted regardless of whether
+// silence was detected (they released the hotkey, that's the definitive
+// boundary), unless the noise gate says it's not speech.
+func (c *chunker) finish() {
+	if c.chunkBuf.Len() > 0 && !keepChunk(c.voicedFrames, true) {
+		log.Printf("final chunk dropped by noise gate: only %d ms of voice", c.voicedFrames*vadFrameMs)
+	} else if c.chunkBuf.Len() > 0 {
+		out := make([]byte, c.chunkBuf.Len())
+		copy(out, c.chunkBuf.Bytes())
+		c.r.chunks <- Chunk{Seq: c.seq, PCM: out}
 	}
 }
 

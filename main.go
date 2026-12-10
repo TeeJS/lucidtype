@@ -16,29 +16,13 @@
 package main
 
 import (
-	_ "embed"
 	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
-
-	"github.com/getlantern/systray"
-	"golang.design/x/hotkey"
 )
-
-// Two tray-icon variants embedded at compile time. The idle icon (purple L)
-// shows when the app is sitting waiting for a hotkey; the recording icon
-// (red L) replaces it while the user is holding the chord, but only when
-// the NotifyColorChange setting is on. We swap by calling systray.SetIcon
-// with the appropriate byte slice at runtime.
-
-//go:embed icon.ico
-var iconIdle []byte
-
-//go:embed icon_recording.ico
-var iconRecording []byte
 
 // appConfig holds the runtime configuration as an atomically-swappable
 // pointer. The settings dialog replaces it (via applyConfigChange) from its
@@ -63,14 +47,27 @@ var configExisted bool
 
 func main() {
 	setupLogging()
+	// Before any window exists: ask for sharp rendering on scaled displays
+	// (see platform_windows.go for why this moved out of the manifest).
+	setProcessDPIAware()
 	log.Print("lucidtype starting")
+	if !acquireSingleInstance(configPath()) {
+		log.Print("another LucidType is already running with this config; exiting")
+		showAlreadyRunning()
+		return
+	}
 	cfg, cfgPath, existed := LoadConfig()
 	appConfig.Store(&cfg)
 	configExisted = existed
 	if !configExisted {
+		cfg.SetupPending = true // ui_setup.go opens and clears it
+		appConfig.Store(&cfg)
 		// First run: write the defaults to disk so the user has a file
 		// to inspect/edit and to anchor the settings GUI's auto-open
 		// behavior. Failure to write is logged but non-fatal.
+		// (A new Mac picks Apple speech here when it can; no-op on Windows.)
+		platformFirstRunDefaults(&cfg)
+		appConfig.Store(&cfg)
 		if err := cfg.Save(); err != nil {
 			log.Printf("config: first-run save failed: %v", err)
 		} else {
@@ -98,7 +95,14 @@ func main() {
 		cfg.RewriteStyle,
 		cfg.RewriteConfigured(),
 	)
-	systray.Run(onReady, onExit)
+	// Hand the main goroutine to Fyne: the tray, the windows and the hotkey
+	// loops all start from runUI (ui_app.go), which returns when the user
+	// picks Quit.
+	// The speech engine that runs inside LucidType (Apple speech on a Mac;
+	// nothing on Windows, where speech always goes to the Whisper server).
+	startSpeechEngine(cfg)
+	runUI()
+	stopSpeechEngine()
 }
 
 // setupLogging redirects Go's default logger to %LOCALAPPDATA%\lucidtype\debug.log.
@@ -115,11 +119,10 @@ func main() {
 // We'll address it later if it ever bites us; for now, "no logs" is an
 // acceptable failure mode for milestone 2.
 func setupLogging() {
-	appData := os.Getenv("LOCALAPPDATA")
-	if appData == "" {
+	dir := logDir() // %LOCALAPPDATA%\lucidtype, or ~/Library/Logs/LucidType on a Mac
+	if dir == "" {
 		return
 	}
-	dir := filepath.Join(appData, "lucidtype")
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return
 	}
@@ -137,46 +140,6 @@ func setupLogging() {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
 }
 
-func onReady() {
-	systray.SetIcon(iconIdle)
-	systray.SetTitle("LucidType")
-	systray.SetTooltip("LucidType (idle)")
-
-	// Menu items, in display order: Settings, then a separator, then Quit.
-	// AddMenuItemCheckbox / separator aren't needed yet — keep it minimal.
-	mSettings := systray.AddMenuItem("Settings…", "Open settings window")
-	systray.AddSeparator()
-	mQuit := systray.AddMenuItem("Quit", "Exit LucidType")
-
-	go func() {
-		for range mSettings.ClickedCh {
-			OpenSettings()
-		}
-	}()
-	go func() {
-		<-mQuit.ClickedCh
-		systray.Quit()
-	}()
-
-	// registerHotkey is in its own function to keep onReady readable.
-	// We spawn the event loop as a goroutine so it runs concurrently with
-	// the systray menu without blocking either side.
-	go registerHotkey()
-
-	// The cleanup and rewrite hotkeys each run on their own independent event
-	// loops, registered as separate global hotkeys from dictation's.
-	go registerCleanupHotkey()
-	go registerRewriteHotkey()
-
-	// First-run UX: if config.json didn't exist at startup, the user
-	// almost certainly hasn't set the whisper endpoint yet. Pop the
-	// settings window automatically so they don't have to discover the
-	// tray menu first.
-	if !configExisted {
-		OpenSettings()
-	}
-}
-
 // applyConfigChange swaps the running config to next. Server/language/
 // notification settings take effect immediately because all the code
 // paths that consume them read appConfig fresh on each operation
@@ -190,16 +153,14 @@ func applyConfigChange(next Config) {
 	oldHotkey := HotkeyDisplay(old.HotkeyModifiers, old.HotkeyKey)
 	newHotkey := HotkeyDisplay(next.HotkeyModifiers, next.HotkeyKey)
 	appConfig.Store(&next)
+	speechEngineChanged(old, next) // start/stop/restart Apple speech (Mac only)
 	log.Printf("config updated: endpoint=%s language=%s hotkey=%s silenceMs=%d notify(color=%v beep=%v)",
 		next.Endpoint(), next.Language, newHotkey, next.SilenceDurationMs,
 		next.NotifyColorChange, next.NotifyBeep)
 	if oldHotkey != newHotkey {
-		log.Printf("hotkey changed (%s → %s); restart required to apply", oldHotkey, newHotkey)
+		log.Printf("hotkey changed (%s → %s)", oldHotkey, newHotkey)
 	}
-}
-
-func onExit() {
-	log.Print("lucidtype exiting")
+	reregisterChangedHotkeys(old, next)
 }
 
 // registerHotkey registers the user-configured push-to-talk chord as a
@@ -224,16 +185,16 @@ func onExit() {
 // burst are reported. We do this by waiting `debounceWindow` after each UP
 // to see if another DOWN follows. If one does, it was auto-repeat noise; if
 // it doesn't, the release is real.
-func registerHotkey() {
+func registerHotkey(stop <-chan struct{}, done chan<- struct{}) {
+	defer close(done)
 	// 80ms comfortably exceeds the keyboard auto-repeat interval (default
 	// Windows repeat rate is ~30/sec = 33ms; max-fast is around 30ms). If a
 	// user is genuinely tapping the chord faster than 12 times per second to
 	// trigger separate press cycles, they will be merged — acceptable trade.
 	const debounceWindow = 80 * time.Millisecond
 
-	// Snapshot the config once: the chord is registered with Win32 a single
-	// time at startup and can't change without a restart, so there's nothing
-	// to gain from re-reading it here.
+	// Snapshot the config once: this loop serves one chord. A changed chord
+	// is applied by stopping this loop and starting a new one (hotkeys.go).
 	cfg := currentConfig()
 	mods, err := ParseModifiers(cfg.HotkeyModifiers)
 	if err != nil {
@@ -251,8 +212,8 @@ func registerHotkey() {
 	}
 	display := HotkeyDisplay(cfg.HotkeyModifiers, cfg.HotkeyKey)
 
-	hk := hotkey.New(mods, key)
-	if err := hk.Register(); err != nil {
+	hk := newPlatformHotkey(mods, key)
+	if err := registerPlatformHotkey(hk); err != nil {
 		log.Printf("hotkey register failed (%s): %v", display, err)
 		return
 	}
@@ -264,7 +225,9 @@ func registerHotkey() {
 		// press, so toggling it in Settings applies on the next press):
 		//   - off: classic push-to-talk — record while held, paste on release.
 		//   - on:  a continuous capture session into the dictation window.
-		<-hk.Keydown()
+		if !waitPressOrStop(hk, stop) {
+			return
+		}
 		if currentConfig().DictateInWindow {
 			runContinuousDictation(hk, debounceWindow)
 		} else {
@@ -277,7 +240,7 @@ func registerHotkey() {
 // returns once the chord is genuinely released — i.e. an UP that ISN'T
 // followed by another DOWN within debounceWindow. Shared by both dictation
 // flows (and the toggle-off detection in the continuous one).
-func waitForRelease(hk *hotkey.Hotkey, debounceWindow time.Duration) {
+func waitForRelease(hk *platformHotkey, debounceWindow time.Duration) {
 	for {
 		<-hk.Keyup()
 		timer := time.NewTimer(debounceWindow)
@@ -296,7 +259,7 @@ func waitForRelease(hk *hotkey.Hotkey, debounceWindow time.Duration) {
 // runPushToTalk is the classic dictation flow: record while the chord is held,
 // transcribe chunks as VAD reports pauses, paste each at the cursor, and stop
 // on release. Unchanged behavior from before the dictation-window feature.
-func runPushToTalk(hk *hotkey.Hotkey, debounceWindow time.Duration) {
+func runPushToTalk(hk *platformHotkey, debounceWindow time.Duration) {
 	log.Print("hotkey DOWN — recording started")
 	startRecordingIndicator()
 	rec := StartChunkedRecording(currentConfig().SilenceDurationMs)
@@ -327,10 +290,10 @@ func runPushToTalk(hk *hotkey.Hotkey, debounceWindow time.Duration) {
 // captured text to the review window. On Apply we put the result on the
 // clipboard (so a mis-focus is recoverable) and paste it at the cursor in the
 // app that was focused when dictation began.
-func runContinuousDictation(hk *hotkey.Hotkey, debounceWindow time.Duration) {
+func runContinuousDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	// Capture the source window BEFORE our window steals focus, so the final
 	// paste lands where the user started.
-	srcHWND := getForegroundWindow()
+	src := captureSourceApp()
 
 	sess, err := openDictSession()
 	if err != nil {
@@ -388,7 +351,7 @@ func runContinuousDictation(hk *hotkey.Hotkey, debounceWindow time.Duration) {
 	}
 	resCh := make(chan reviewResult, 1)
 	go func() {
-		applied, edited := showReviewWindow(text, "cleanup", transformText)
+		applied, edited := showReviewWindow(text, "cleanup", transformText, src)
 		resCh <- reviewResult{applied, edited}
 	}()
 
@@ -421,9 +384,16 @@ watch:
 	if err := writeClipboardText(edited); err != nil {
 		log.Printf("dictation: clipboard write failed: %v", err)
 	}
-	setForegroundWindow(srcHWND)
+	restoreSourceApp(src)
+	if clipboardOnly() {
+		// Clipboard-only mode (macOS): the text is on the clipboard; the
+		// user pastes it.
+		noticeClipboardReady()
+		log.Printf("dictation: %d chars on the clipboard (clipboard mode)", len(edited))
+		return
+	}
 	time.Sleep(100 * time.Millisecond) // let focus/caret settle before pasting
-	if err := sendCtrlV(); err != nil {
+	if err := sendCtrlVAfterRelease(); err != nil {
 		log.Printf("dictation: paste failed (text is on the clipboard): %v", err)
 	}
 	log.Printf("dictation: applied %d chars", len(edited))
@@ -442,7 +412,8 @@ watch:
 // multi-second network round-trip doesn't stall this loop's draining of the
 // auto-repeat events; runCleanup single-flights, so a second trigger during a
 // run is harmlessly dropped.
-func registerCleanupHotkey() {
+func registerCleanupHotkey(stop <-chan struct{}, done chan<- struct{}) {
+	defer close(done)
 	const debounceWindow = 80 * time.Millisecond
 
 	cfg := currentConfig()
@@ -462,15 +433,17 @@ func registerCleanupHotkey() {
 	}
 	display := HotkeyDisplay(cfg.CleanupHotkeyModifiers, cfg.CleanupHotkeyKey)
 
-	hk := hotkey.New(mods, key)
-	if err := hk.Register(); err != nil {
+	hk := newPlatformHotkey(mods, key)
+	if err := registerPlatformHotkey(hk); err != nil {
 		log.Printf("cleanup hotkey register failed (%s): %v", display, err)
 		return
 	}
 	log.Printf("cleanup hotkey registered: %s", display)
 
 	for {
-		<-hk.Keydown()
+		if !waitPressOrStop(hk, stop) {
+			return
+		}
 		log.Print("cleanup hotkey DOWN — running cleanup")
 		go runCleanup()
 
@@ -497,7 +470,8 @@ func registerCleanupHotkey() {
 // its own independent event loop and runs a rewrite on each genuine press,
 // using whichever style is currently selected (config/Settings). Same tap +
 // auto-repeat-debounce behavior as the cleanup hotkey.
-func registerRewriteHotkey() {
+func registerRewriteHotkey(stop <-chan struct{}, done chan<- struct{}) {
+	defer close(done)
 	const debounceWindow = 80 * time.Millisecond
 
 	cfg := currentConfig()
@@ -517,15 +491,17 @@ func registerRewriteHotkey() {
 	}
 	display := HotkeyDisplay(cfg.RewriteHotkeyModifiers, cfg.RewriteHotkeyKey)
 
-	hk := hotkey.New(mods, key)
-	if err := hk.Register(); err != nil {
+	hk := newPlatformHotkey(mods, key)
+	if err := registerPlatformHotkey(hk); err != nil {
 		log.Printf("rewrite hotkey register failed (%s): %v", display, err)
 		return
 	}
 	log.Printf("rewrite hotkey registered: %s", display)
 
 	for {
-		<-hk.Keydown()
+		if !waitPressOrStop(hk, stop) {
+			return
+		}
 		log.Print("rewrite hotkey DOWN — running rewrite")
 		go runRewrite()
 
@@ -555,12 +531,12 @@ func registerRewriteHotkey() {
 // Only called when LUCIDTYPE_DEBUG_WAV is set (see the call site) — it's a
 // debugging aid, not something that should run on every dictation.
 func saveCapturedWAV(pcm []byte) {
-	appData := os.Getenv("LOCALAPPDATA")
-	if appData == "" {
+	dir := dataDir() // %LOCALAPPDATA%\lucidtype, or ~/Library/Application Support/LucidType
+	if dir == "" {
 		log.Printf("LOCALAPPDATA not set; can't save WAV")
 		return
 	}
-	path := filepath.Join(appData, "lucidtype", "test.wav")
+	path := filepath.Join(dir, "test.wav")
 	if err := writeWAV(path, pcm, captureSampleRate, captureChannels, captureBitsPerSample); err != nil {
 		log.Printf("WAV write failed: %v", err)
 		return
@@ -598,7 +574,7 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 	// endpoint/language won't meaningfully change mid-utterance.
 	cfg := currentConfig()
 
-	if !cfg.EndpointConfigured() {
+	if !speechConfigured(cfg) {
 		// Drain chunks but don't try to transcribe — log once and bail.
 		go func() {
 			defer close(done)
@@ -625,6 +601,11 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 		//   - In seq order by construction, so there is nothing to reassemble.
 		// Words still appear at each pause as you talk — just reliably now.
 		pasted := 0
+		// Clipboard-only mode (macOS, the user's choice; always false on
+		// Windows): no keystrokes. The clipboard collects the whole
+		// recording, and one notice at the end says "press Cmd+V".
+		clipOnly := clipboardOnly()
+		collected := ""
 		for chunk := range rec.Chunks() {
 			text, ok := transcribeChunk(cfg, chunk)
 			if !ok {
@@ -635,11 +616,23 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 			if pasted > 0 {
 				text = " " + text
 			}
+			if clipOnly {
+				if err := writeClipboardText(collected + text); err != nil {
+					log.Printf("chunk %d clipboard write failed: %v", chunk.Seq, err)
+					continue
+				}
+				collected += text
+				pasted++
+				continue
+			}
 			if err := Paste(text); err != nil {
 				log.Printf("chunk %d paste failed: %v", chunk.Seq, err)
 				continue
 			}
 			pasted++
+		}
+		if clipOnly && pasted > 0 {
+			noticeClipboardReady()
 		}
 	}()
 
@@ -654,7 +647,7 @@ func startDictConsumer(rec *ChunkedRecorder, sess *dictSession) <-chan struct{} 
 	done := make(chan struct{})
 	cfg := currentConfig()
 
-	if !cfg.EndpointConfigured() {
+	if !speechConfigured(cfg) {
 		go func() {
 			defer close(done)
 			logged := false
@@ -685,7 +678,7 @@ func startDictConsumer(rec *ChunkedRecorder, sess *dictSession) <-chan struct{} 
 // used, or ("", false) to skip. Shared by both dictation consumers.
 func transcribeChunk(cfg Config, chunk Chunk) (string, bool) {
 	start := time.Now()
-	text, err := Transcribe(cfg.Endpoint(), cfg.Language, chunk.PCM)
+	text, err := Transcribe(speechEndpoint(cfg), cfg.Language, chunk.PCM)
 	elapsed := time.Since(start)
 	if err != nil {
 		log.Printf("chunk %d transcribe failed (%.2fs): %v", chunk.Seq, elapsed.Seconds(), err)

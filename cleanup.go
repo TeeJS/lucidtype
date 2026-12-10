@@ -61,7 +61,8 @@ func transformText(option, text string) (string, error) {
 			Backend: cfg.CleanerBackend, Prompt: cfg.CleanerSystemPrompt,
 			Endpoint: cfg.CleanerEndpoint, Model: cfg.CleanerModel, APIKey: cfg.APIKey,
 			OwuiURL: cfg.CleanerOwuiURL, OwuiKey: cfg.CleanerOwuiAPIKey, OwuiModel: cfg.CleanerOwuiModel,
-			Reasoning: cfg.CleanerEnableReasoning, TimeoutMs: cfg.CleanerTimeoutMs,
+			CodexModel: cfg.CleanerCodexModel,
+			Reasoning:  cfg.CleanerEnableReasoning, TimeoutMs: cfg.CleanerTimeoutMs,
 		}
 	} else { // a rewrite style: professional / concise / confident / custom
 		if !cfg.RewriteConfigured() {
@@ -71,7 +72,8 @@ func transformText(option, text string) (string, error) {
 			Backend: cfg.RewriteBackend, Prompt: cfg.RewritePromptForStyle(option),
 			Endpoint: cfg.RewriteEndpoint, Model: cfg.RewriteModel, APIKey: cfg.RewriteResolvedAPIKey(),
 			OwuiURL: cfg.RewriteOwuiURL, OwuiKey: cfg.RewriteOwuiAPIKey, OwuiModel: cfg.RewriteOwuiModel,
-			Reasoning: cfg.RewriteEnableReasoning, TimeoutMs: cfg.RewriteTimeoutMs,
+			CodexModel: cfg.RewriteCodexModel,
+			Reasoning:  cfg.RewriteEnableReasoning, TimeoutMs: cfg.RewriteTimeoutMs,
 		}
 	}
 	spec.ClaudeToken = cfg.ClaudeToken
@@ -90,6 +92,7 @@ type aiSpec struct {
 	Endpoint, Model, APIKey     string
 	OwuiURL, OwuiKey, OwuiModel string
 	ClaudeToken                 string
+	CodexModel                  string
 	Reasoning                   bool
 	TimeoutMs                   int
 }
@@ -98,7 +101,7 @@ type aiSpec struct {
 func newCleaner(s aiSpec) Cleaner {
 	switch normalizeBackend(s.Backend) {
 	case backendClaude, backendCodex, backendCopilot:
-		return &CLICleaner{Backend: normalizeBackend(s.Backend), SystemPrompt: s.Prompt, ClaudeToken: s.ClaudeToken}
+		return &CLICleaner{Backend: normalizeBackend(s.Backend), SystemPrompt: s.Prompt, ClaudeToken: s.ClaudeToken, CodexModel: s.CodexModel}
 	case backendOWUI:
 		// Open WebUI speaks the same chat-completions API under /api. No
 		// "thinking" flag: Bedrock doesn't send it there either.
@@ -125,22 +128,30 @@ func runReviewFlow(startOption string) {
 	defer replaceBusy.Store(false)
 
 	// Capture the source window BEFORE anything steals focus, so we can paste
-	// back into it after the review window closes.
-	srcHWND := getForegroundWindow()
+	// back into it after the review window closes. (sourceApp is an HWND on
+	// Windows, the frontmost app on macOS; see paster_<os>.go.)
+	src := captureSourceApp()
+
+	// Clipboard-only mode (macOS, the user's choice; always false on
+	// Windows): no keystrokes. The user copied the text (Cmd+C) before the
+	// hotkey, so we use the clipboard as it is.
+	clipOnly := clipboardOnly()
 
 	// (1) stale-clipboard guard: record the sequence number, copy, confirm it changed.
-	beforeSeq := getClipboardSequenceNumber()
-	if err := sendCtrlC(); err != nil {
-		log.Printf("review(%s): send Ctrl+C failed: %v", startOption, err)
-		cleanupFailBeep()
-		return
+	if !clipOnly {
+		beforeSeq := getClipboardSequenceNumber()
+		if err := sendCtrlC(); err != nil {
+			log.Printf("review(%s): send Ctrl+C failed: %v", startOption, err)
+			cleanupFailBeep()
+			return
+		}
+		if !waitClipboardChanged(beforeSeq, 1500*time.Millisecond) {
+			// Nothing copied — almost always "nothing selected". Quiet no-op.
+			log.Printf("review(%s): clipboard didn't change after Ctrl+C (nothing selected?); aborting", startOption)
+			return
+		}
 	}
-	if !waitClipboardChanged(beforeSeq, 1500*time.Millisecond) {
-		// Nothing copied — almost always "nothing selected". Quiet no-op.
-		log.Printf("review(%s): clipboard didn't change after Ctrl+C (nothing selected?); aborting", startOption)
-		return
-	}
-	original, ok := readClipboardText()
+	original, ok := readClipboardTextWait(time.Second)
 	if !ok || strings.TrimSpace(original) == "" {
 		log.Printf("review(%s): no usable text on clipboard after copy; aborting", startOption)
 		return
@@ -150,7 +161,7 @@ func runReviewFlow(startOption string) {
 	// styles, switchable, plus Refine on the edited text). It calls transformText
 	// with either the original (on selector change) or the current edited text
 	// (on Refine). Blocks until the user applies or cancels.
-	applied, edited := showReviewWindow(original, startOption, transformText)
+	applied, edited := showReviewWindow(original, startOption, transformText, src)
 	if !applied {
 		log.Printf("review(%s): cancelled; selection untouched", startOption)
 		return
@@ -170,14 +181,19 @@ func runReviewFlow(startOption string) {
 	edited = leading + edited + trailing
 
 	// (3) Return focus to the source window, then paste over the selection.
-	setForegroundWindow(srcHWND)
+	restoreSourceApp(src)
 	time.Sleep(100 * time.Millisecond) // let focus/caret settle before pasting
 	if err := writeClipboardText(edited); err != nil {
 		log.Printf("review(%s): write clipboard failed: %v", startOption, err)
 		cleanupFailBeep()
 		return
 	}
-	if err := sendCtrlV(); err != nil {
+	if clipOnly {
+		noticeClipboardReady()
+		log.Printf("review(%s): %d chars on the clipboard (clipboard mode)", startOption, len(edited))
+		return
+	}
+	if err := sendCtrlVAfterRelease(); err != nil {
 		log.Printf("review(%s): send Ctrl+V failed: %v", startOption, err)
 		cleanupFailBeep()
 		return

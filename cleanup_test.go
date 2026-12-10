@@ -8,8 +8,8 @@ import "testing"
 // fixes) or doubles one.
 func TestEdgeWhitespace(t *testing.T) {
 	cases := []struct {
-		name             string
-		in               string
+		name              string
+		in                string
 		leading, trailing string
 	}{
 		{"no edge whitespace", "hello world.", "", ""},
