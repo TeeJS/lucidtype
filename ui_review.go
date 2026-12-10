@@ -187,6 +187,14 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 	done := false // set once the window has finished (Apply/Cancel/X)
 
 	statusLabel := widget.NewLabel("")
+	// Errors get their own full-width row under the selector, cut off with
+	// "…" if too long. A long error (e.g. a server's raw JSON) in the
+	// status slot used to stretch the window so wide that Apply and Cancel
+	// went off-screen. The full text is in the debug log.
+	errLabel := widget.NewLabel("")
+	errLabel.Truncation = fyne.TextTruncateEllipsis
+	errLabel.Importance = widget.DangerImportance
+	errLabel.Hide()
 	origText := widget.NewRichText(diffSegments([]diffSegment{{text: original}})...)
 	origText.Wrapping = fyne.TextWrapWord
 	origScroll := container.NewVScroll(origText)
@@ -237,6 +245,7 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 		gen++
 		g := gen
 		statusLabel.SetText("Working…")
+		errLabel.Hide()
 		setBusy(true)
 		go func() {
 			out, err := transform(option, text)
@@ -245,7 +254,10 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 					return // window closed, or a newer request superseded this
 				}
 				if err != nil {
-					statusLabel.SetText("Error: " + err.Error())
+					log.Printf("review: transform(%s) failed: %v", option, err)
+					statusLabel.SetText("Error")
+					errLabel.SetText(err.Error())
+					errLabel.Show()
 					// leave the previous proposed text in place
 				} else {
 					proposed.SetText(toLF(out))
@@ -306,7 +318,10 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 	applyBtn.Importance = widget.HighImportance
 	cancelBtn := widget.NewButton("Cancel (Esc)", doCancel)
 
-	top := container.NewBorder(nil, nil, nil, statusLabel, container.NewHBox(radioRow...))
+	top := container.NewVBox(
+		container.NewBorder(nil, nil, nil, statusLabel, container.NewHBox(radioRow...)),
+		errLabel,
+	)
 	origPane := container.NewBorder(widget.NewLabel("Original (read-only — bold red = changed by the proposal):"), nil, nil, nil, origScroll)
 	propPane := container.NewBorder(widget.NewLabel("Proposed (editable — changes when you pick a selector above):"), nil, nil, nil, proposed)
 	buttons := container.NewHBox(layout.NewSpacer(), refineBtn, applyBtn, cancelBtn)

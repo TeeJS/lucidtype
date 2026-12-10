@@ -36,6 +36,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log"
+	"strings"
 	"time"
 	"unsafe"
 
@@ -207,6 +209,28 @@ func readClipboardText() (string, bool) {
 	// windows.UTF16PtrToString walks until the NUL and decodes.
 	s := windows.UTF16PtrToString((*uint16)(unsafe.Pointer(ptr)))
 	return s, true
+}
+
+// readClipboardTextWait is readClipboardText with a short retry, for the
+// moment right after a copy.
+//
+// Why: the clipboard's sequence number ticks over when the copying app
+// calls EmptyClipboard, BEFORE it has put its text on. Our copy check
+// (waitClipboardChanged) can therefore see "changed" while the text isn't
+// there yet, or while the app still has the clipboard open. Measured on
+// Windows 11 Notepad: an immediate read failed 7 times out of 9. So keep
+// retrying for up to `timeout` until real, non-blank text appears.
+func readClipboardTextWait(timeout time.Duration) (string, bool) {
+	deadline := time.Now().Add(timeout)
+	for {
+		if s, ok := readClipboardText(); ok && strings.TrimSpace(s) != "" {
+			return s, true
+		}
+		if time.Now().After(deadline) {
+			return "", false
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 // writeClipboardText replaces the clipboard contents with text. It empties
@@ -383,7 +407,54 @@ func closeClipboard() {
 // as paste does — its own trigger chord (Ctrl+Shift+`) holds Shift, which
 // would otherwise turn the copy into Ctrl+Shift+C.
 func sendCtrlV() error { return sendCtrlChord(vkV) }
-func sendCtrlC() error { return sendCtrlChord(vkC) }
+func sendCtrlC() error {
+	waitModifiersReleased(chordReleaseWait)
+	return sendCtrlChord(vkC)
+}
+
+// sendCtrlVAfterRelease is sendCtrlV for one-shot pastes that follow a
+// keypress the user is in the middle of releasing (the review window's
+// Ctrl+Enter, the dictate window's finish chord). Streaming dictation keeps
+// plain sendCtrlV, because there the user is DELIBERATELY still holding
+// the push-to-talk chord.
+func sendCtrlVAfterRelease() error {
+	waitModifiersReleased(chordReleaseWait)
+	return sendCtrlV()
+}
+
+// chordReleaseWait caps how long we wait for the user to let go of the
+// hotkey before copying/pasting anyway. A normal key release takes
+// ~100-250 ms; one second covers a slow hand without feeling stuck.
+const chordReleaseWait = time.Second
+
+// waitModifiersReleased blocks until Ctrl, Shift, Alt and Win are all up,
+// or until timeout. It exists because of a race in sendCtrlChord.
+//
+// The race: sendCtrlChord checks whether Ctrl is held and, if it is,
+// "borrows" the user's Ctrl instead of pressing its own. If the user lets
+// go of Ctrl in the microseconds between that check and the injected key,
+// the target app receives a bare "c" or "v", and typing a letter over a
+// selection REPLACES it. (Found while testing the Fyne rebuild; the same
+// bug is in v0.1.0.)
+//
+// For copy (cleanup/rewrite) and one-shot pastes, nobody needs the chord
+// held, so we simply wait until the keyboard is quiet. Then sendCtrlChord
+// sees Ctrl up and presses and releases its own, and there's no race left.
+// We poll GetAsyncKeyState every 10 ms; no hooks, nothing EDR-unfriendly.
+func waitModifiersReleased(timeout time.Duration) {
+	deadline := time.Now().Add(timeout)
+	for {
+		if !isKeyDown(vkControl) && !isKeyDown(vkShift) && !isKeyDown(vkMenu) &&
+			!isKeyDown(vkLWin) && !isKeyDown(vkRWin) {
+			return
+		}
+		if time.Now().After(deadline) {
+			log.Printf("paste: modifiers still held after %v; sending anyway", timeout)
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
 
 // sendCtrlChord synthesizes a clean Ctrl+<key> (Ctrl+V for paste, Ctrl+C for
 // copy) into the focused window, taking care that the keystrokes the target

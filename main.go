@@ -371,7 +371,7 @@ watch:
 	}
 	setForegroundWindow(srcHWND)
 	time.Sleep(100 * time.Millisecond) // let focus/caret settle before pasting
-	if err := sendCtrlV(); err != nil {
+	if err := sendCtrlVAfterRelease(); err != nil {
 		log.Printf("dictation: paste failed (text is on the clipboard): %v", err)
 	}
 	log.Printf("dictation: applied %d chars", len(edited))
