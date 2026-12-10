@@ -1,0 +1,35 @@
+# LucidType v0.3.0
+
+**New dictation mode: the helper pill.** Press the hotkey once, talk as long as you like, press it again, and the text lands at your cursor. You don't have to hold anything down.
+
+## New
+
+- **Helper pill** (Windows and Mac). In Settings → Dictation, set **Dictation mode** to **Helper pill**. Then:
+  1. **Press the Dictate hotkey once.** A small pill appears at the bottom of the screen, on the monitor you're working on, with a mic icon, a live level bar, **Raw | Cleanup | Style▾** and an **X**.
+  2. **Talk.** Pauses are fine. LucidType transcribes as you go, so stopping is quick.
+  3. **Press the hotkey again.** The whole text is pasted at your cursor in one go, in the way the pill shows:
+     - **Raw:** exactly what you said.
+     - **Cleanup:** grammar, punctuation and filler words fixed first.
+     - **Style:** rewritten as Professional, Concise, Confident or Custom.
+  4. **Changed your mind?** Press **Esc** or click **X**. The recording is thrown away and nothing is pasted.
+
+  The pill never takes the cursor away from your app, even when you click its buttons, so the text goes where you were typing. There's no review window in this mode; Cleanup and Rewrite hotkeys still give you one.
+- **"When you stop" setting.** Choose what the pill starts on (Raw, Cleanup or a Style) in Settings → Dictation. A click on the pill changes it for that recording only.
+- **Dictation mode in the tray menu.** Right-click the tray icon → **Dictation mode** to switch between **Live at pauses**, **LucidType window** and **Helper pill** without opening Settings.
+
+## Changed
+
+- **Settings → Dictation has a Dictation mode choice.** The old "Dictate in LucidType" checkbox is now the **LucidType window** mode. Your current mode carries over, so nothing changes until you pick the pill.
+
+## If something goes wrong, you don't lose what you said
+
+- **The AI step fails or takes too long:** the raw text is pasted and the pill shows the error for a few seconds.
+- **The speech server stops mid-recording:** the pill says so straight away. When you stop, what was transcribed before that is pasted as Raw.
+- **Nothing was said:** the pill closes and nothing is pasted.
+- **Custom** is greyed out on the pill until you set a custom prompt in Settings → Rewrite.
+- Pressing the hotkey while the pill shows "Working…" or an error does nothing, so a second recording can't start on top of the first.
+
+## Download
+
+- **Windows:** `lucidtype.exe` (signed). Replace your old one and run it.
+- **Mac:** `LucidType-0.3.0-macOS.zip` (signed and notarized by Apple). Unzip it and move LucidType to Applications.
