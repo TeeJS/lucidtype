@@ -2,7 +2,7 @@
 
 Status: **approved by T.J. 2026-12-09 (#529), including A, B and C.** Drafted 2026-12-09 from T.J.'s answers in the room (#505, #509, #512, #514).
 
-Renamed 2026-12-10: the "helper pill" is now the **recording bar** (T.J. #731, #736). The mode was split into **Hands-free – raw** and **Hands-free – polished** (T.J. #625, #639), and the bar can be dragged, with Reset to put it back (T.J. #659).
+Renamed 2026-12-10: the "helper pill" is now the **recording bar** (T.J. #731, #736). The mode was split into **Hands-free – raw** and **Hands-free – polished** (T.J. #625, #639), and the bar can be dragged (T.J. #659), with "Reset recording bar position" in the tray menu to put it back (T.J. #718). In polished mode the bar remembers your last Cleanup/Style pick (T.J. #750, #757).
 
 ## The feature, from T.J.'s side
 
@@ -64,7 +64,7 @@ On **both** Windows and the Mac, with the release build:
 - About 260×44 px, bottom centre of the visible area (above the taskbar, clear of the Dock wherever it sits) on the screen that has the active window, always on top, and never takes focus.
 - Shows: mic icon, live level bar, `Raw | Cleanup | Style▾`, X.
 - The `Style▾` menu lists Professional, Concise, Confident and Custom. Custom is greyed out until a custom prompt is set in Settings → Rewrite.
-- The default comes from Settings ("When you stop: Raw / Cleanup / Style + which style"). A click on the recording bar changes it for this recording only.
+- Hands-free – raw always starts on Raw. Hands-free – polished starts on the Settings choice ("When you stop: Cleanup / Style + which style"). In polished, a Cleanup or Style click on the recording bar is saved as that choice for next time (T.J. #750, #757); Raw, and any click in raw mode, is for this recording only.
 - The level bar uses the recording's own sound levels, so no second microphone stream is opened.
 - After you stop, the recording bar shows "Working…" while Cleanup or Style runs, then closes. Pressing the hotkey during "Working…" or while an error is showing is ignored, so a second recording can't start on top of it. If the AI fails or times out (long recordings included), the raw text is pasted and the recording bar shows the error for a few seconds, so nothing you said is lost. *Approved (A).*
 
