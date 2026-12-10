@@ -31,9 +31,12 @@ type Status struct {
 	SpeechAuth string // Speech Recognition permission: authorized / denied / notDetermined / restricted
 	Language   string // e.g. "en-US"
 
-	// AppleServers is the one users must be told about plainly: on-device
-	// recognition isn't possible (Dictation is off), so audio is being sent
-	// to Apple's servers. Set by the helper's "dictation-off" event.
+	// AppleServers is the one users must be told about plainly: speech is
+	// being sent to Apple's servers instead of staying on this Mac (usually
+	// because Dictation is off in System Settings). It tracks the CURRENT
+	// state: re-derived on every helper start ("ready"), then set from each
+	// transcription's actual path ("stt-path"), so turning Dictation back on
+	// clears it with the next dictation.
 	AppleServers bool
 
 	Warning string // latest non-fatal problem (e.g. "SpeechAnalyzer unavailable; using SFSpeechRecognizer")
@@ -79,10 +82,21 @@ func applyLine(st *Status, line []byte) (ready bool) {
 			st.Engine = EngineSFSpeech // older helpers didn't report it
 		}
 		st.OnDevice = l.OnDevice
+		// A fresh helper process: forget the last one's path. SpeechAnalyzer
+		// is always on-device; the older engine is on-device only when the
+		// language supports it (and Dictation is on: known after a request).
+		st.AppleServers = st.Engine == EngineSFSpeech && !l.OnDevice
 		st.SpeechAuth = l.SpeechAuth
 		st.Language = l.Language
 		st.Error = ""
 		return true
+	case "stt-path":
+		// One per transcription: the path it actually took (our helper change).
+		if l.Engine != "" {
+			st.Engine = l.Engine
+		}
+		st.OnDevice = l.OnDevice
+		st.AppleServers = !l.OnDevice
 	case "auth":
 		st.SpeechAuth = l.SpeechAuth
 	case "stt-error":

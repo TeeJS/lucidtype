@@ -248,3 +248,30 @@ func TestMissingHelper(t *testing.T) {
 		t.Fatal("Available true with no helper")
 	}
 }
+
+// AppleServers must follow the CURRENT path, not stick after one warning:
+// T.J. turns Dictation on later → the next dictation clears the notice.
+func TestAppleServersTracksCurrentPath(t *testing.T) {
+	st := Status{}
+	applyLine(&st, []byte(`{"code":"dictation-off","event":"stt-error","message":"Using Apple's servers until then."}`))
+	applyLine(&st, []byte(`{"engine":"sfspeech","event":"stt-path","onDevice":false}`))
+	if !st.AppleServers {
+		t.Fatal("server path not flagged")
+	}
+	applyLine(&st, []byte(`{"engine":"sfspeech","event":"stt-path","onDevice":true}`))
+	if st.AppleServers || !st.OnDevice {
+		t.Fatalf("on-device transcription didn't clear the flag: %+v", st)
+	}
+
+	// A new helper process (ready) starts from its own state, not the old one's.
+	st.AppleServers = true
+	applyLine(&st, []byte(`{"engine":"speechanalyzer","event":"ready","onDevice":true,"sttPort":1}`))
+	if st.AppleServers {
+		t.Fatal("ready didn't reset the flag")
+	}
+	// ...except when the new one can't run on-device at all.
+	applyLine(&st, []byte(`{"engine":"sfspeech","event":"ready","onDevice":false,"sttPort":1}`))
+	if !st.AppleServers {
+		t.Fatal("ready with an off-device-only recognizer not flagged")
+	}
+}

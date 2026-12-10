@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Embedded into the helper binary as its __info_plist section (scripts/build-mac-speech.sh):
+	<!-- Embedded into the helper binary as its __info_plist section (native/mac/build-speech.sh):
 	     macOS (TCC) kills any process that asks for speech recognition without this usage string in
 	     its OWN Info.plist, even a helper inside an app bundle. Adapted from TeeJS/bedrock-panel's
 	     native/mac/speech-server.plist. -->

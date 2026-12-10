@@ -194,6 +194,7 @@ final class Recognizer {
             Task {
                 if let segs = await FileTranscriber.analyzerTranscribe(samples: pad + samples + pad, rate: Double(rate), language: lang, speaker: "STT", budget: 20) {
                     analyzerFailures = 0
+                    reportPath(engine: "speechanalyzer", onDevice: true)
                     done(segs.map { $0.text }.joined(separator: " "))
                     return
                 }
@@ -230,17 +231,27 @@ final class Recognizer {
                 Out.err("STT: on-device unavailable (Dictation off) — retrying via Apple's servers")
                 run(r, outBuf, onDevice: false, timeout: timeout) { text2, err2 in
                     if let e2 = err2, !isNoSpeech(e2) { Out.line(Out.json(["event": "stt-error", "code": "failed", "message": e2.localizedDescription])) }
+                    reportPath(engine: "sfspeech", onDevice: false)
                     done(text2)
                 }
                 return
             }
             if let e = err, !isNoSpeech(e), !isDictationDisabled(e) { Out.line(Out.json(["event": "stt-error", "code": "failed", "message": e.localizedDescription])) }
+            reportPath(engine: "sfspeech", onDevice: onDevice(r))
             done(text)
         }
     }
     static var dictationWarned = false
     static func isDictationDisabled(_ e: Error) -> Bool { let n = e as NSError; return n.code == 1101 || n.localizedDescription.localizedCaseInsensitiveContains("Dictation are disabled") }
     static func isNoSpeech(_ e: Error) -> Bool { let n = e as NSError; return n.code == 1110 || n.localizedDescription.localizedCaseInsensitiveContains("No speech") }
+
+    /// LucidType change: one stdout line per transcription saying which path it ACTUALLY took, so
+    /// the app's "audio goes to Apple's servers" notice tracks the current state. Upstream only
+    /// warns once per process ('dictation-off'), so a later switch back to on-device (Dictation
+    /// turned on) was invisible to the app.
+    static func reportPath(engine: String, onDevice: Bool) {
+        Out.line(Out.json(["event": "stt-path", "engine": engine, "onDevice": onDevice]))
+    }
 
     /// One recognition task over `buf`; `done(text, error)` exactly once (text may be partial on error).
     static func run(_ r: SFSpeechRecognizer, _ buf: AVAudioPCMBuffer, onDevice: Bool, timeout: TimeInterval, done: @escaping (String, Error?) -> Void) {
