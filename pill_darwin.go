@@ -42,13 +42,13 @@ func pillNSWindow(w fyne.Window) uintptr {
 func makePillNonActivating(w fyne.Window) {
 	ns := pillNSWindow(w)
 	if ns == 0 {
-		log.Print("pill: window has no native handle")
+		log.Print("recording bar: window has no native handle")
 		return
 	}
 	// The outline colour comes from shared pillBorderColor (pill.go), the
 	// same source as the Windows DWM border (T.J. #648).
 	if !appkit.MakePillNonActivating(ns, pillBorderColor()) {
-		log.Print("pill: macOS lacks the no-activation switch; clicking the pill may take focus")
+		log.Print("recording bar: macOS lacks the no-activation switch; clicking the bar may take focus")
 	}
 }
 
