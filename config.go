@@ -123,16 +123,18 @@ type Config struct {
 	// DictationMode is how the dictation hotkey behaves (Settings →
 	// Dictation): "live" = push-to-talk, pasted at each pause (classic);
 	// "window" = the LucidType dictation window (what DictateInWindow used
-	// to switch on); "pill" = the helper pill: press to start, press again
-	// to stop, then one paste. Older configs have no dictation_mode, so
+	// to switch on); "pill" = Hands-free – raw: press to start, press
+	// again to stop, one paste of exactly what was said; "pill_polished" =
+	// Hands-free – polished: the same, but the text goes through Cleanup or
+	// a Style first (PillFinish). Both show the pill (pill.go). Older configs have no dictation_mode, so
 	// LoadConfig derives it from dictate_in_window; DictateInWindow is kept
 	// in step on save so an older LucidType still reads the right mode.
 	DictationMode string `json:"dictation_mode"`
 
-	// PillFinish is the helper pill's "When you stop" default: "raw" (paste
-	// exactly what was said), "cleanup" (the cleanup AI) or "style" (the
-	// rewrite AI with PillStyle). A click on the pill overrides it for one
-	// recording only.
+	// PillFinish is what Hands-free – polished does when you stop:
+	// "cleanup" (the cleanup AI) or "style" (the rewrite AI with PillStyle).
+	// The pill's buttons (Raw / Cleanup / Style) override it for one
+	// recording only, in either hands-free mode.
 	PillFinish string `json:"pill_finish"`
 	// PillStyle is the rewrite style used when PillFinish is "style":
 	// "professional", "concise", "confident" or "custom".
@@ -327,7 +329,7 @@ func DefaultConfig() Config {
 		SilenceDurationMs: 400,
 		DictateInWindow:   false, // default: paste at cursor, as classic dictation
 		DictationMode:     dictationModeLive,
-		PillFinish:        pillFinishRaw,
+		PillFinish:        pillFinishCleanup,
 		PillStyle:         "professional",
 
 		// Cleanup mode defaults.
@@ -635,14 +637,15 @@ func upgradeCleanerPrompt(saved string) string {
 
 // Dictation modes (Config.DictationMode).
 const (
-	dictationModeLive   = "live"
-	dictationModeWindow = "window"
-	dictationModePill   = "pill"
+	dictationModeLive         = "live"
+	dictationModeWindow       = "window"
+	dictationModePill         = "pill"          // Hands-free – raw
+	dictationModePillPolished = "pill_polished" // Hands-free – polished
 )
 
 // Helper-pill finishes (Config.PillFinish).
 const (
-	pillFinishRaw     = "raw"
+	pillFinishRaw     = "raw" // the pill's "Raw" button; not a saved PillFinish
 	pillFinishCleanup = "cleanup"
 	pillFinishStyle   = "style"
 )
@@ -653,7 +656,7 @@ const (
 // nobody's mode changes when they upgrade.
 func migrateDictationMode(saved string, dictateInWindow bool) string {
 	switch saved {
-	case dictationModeLive, dictationModeWindow, dictationModePill:
+	case dictationModeLive, dictationModeWindow, dictationModePill, dictationModePillPolished:
 		return saved
 	}
 	if dictateInWindow {
@@ -663,7 +666,7 @@ func migrateDictationMode(saved string, dictateInWindow bool) string {
 }
 
 func validPillFinish(s string) bool {
-	return s == pillFinishRaw || s == pillFinishCleanup || s == pillFinishStyle
+	return s == pillFinishCleanup || s == pillFinishStyle
 }
 
 // rewriteStyles is THE list of rewrite styles: the config key and the label

@@ -199,7 +199,8 @@ func refreshTrayModeMenu() {
 	for _, m := range []struct{ key, label string }{
 		{dictationModeLive, "Live at pauses"},
 		{dictationModeWindow, "LucidType window"},
-		{dictationModePill, "Helper pill"},
+		{dictationModePill, "Hands-free – raw"},
+		{dictationModePillPolished, "Hands-free – polished"},
 	} {
 		m := m
 		it := fyne.NewMenuItem(m.label, func() { setDictationModeFromTray(m.key) })

@@ -93,18 +93,20 @@ func buildSettingsWindow() fyne.Window {
 	// it's shown only then.
 	dictStartBox := container.NewBorder(nil, nil, widget.NewLabel("When the window opens:"), nil, dictStartCombo)
 
-	// Dictation mode: three choices, each showing only its own lines.
+	// Dictation mode: four choices, each showing only its own lines.
 	// "Live at pauses" is classic push-to-talk; "LucidType window" is the
-	// old "Dictate in LucidType" checkbox; "Helper pill" is press-to-start,
-	// press-to-stop with one paste at the end (pill.go).
-	modeLabels := []string{"Live at pauses", "LucidType window", "Helper pill"}
-	modeKeys := []string{dictationModeLive, dictationModeWindow, dictationModePill}
+	// old "Dictate in LucidType" checkbox; the two Hands-free modes are
+	// press-to-start, press-to-stop with one paste at the end (pill.go),
+	// either raw or polished by the AI first.
+	modeLabels := []string{"Live at pauses", "LucidType window", "Hands-free – raw", "Hands-free – polished"}
+	modeKeys := []string{dictationModeLive, dictationModeWindow, dictationModePill, dictationModePillPolished}
 	liveHint := hint("(Hold the hotkey and talk. Text is pasted at the cursor each time you pause. Let go to stop.)")
 	windowHint := hint("(The hotkey opens a LucidType window and listens until you click \"Done Dictating\" or press the hotkey again. Then the review window lets you clean it up before it's pasted where you started.)")
-	pillHint := hint("(Press the hotkey to start: a small pill appears at the bottom of the screen. Press it again to stop, and the text is pasted once at the cursor. Esc or the pill's X cancels and throws it away. You can change the choice below on the pill itself, for one recording.)")
+	pillHint := hint("(Press the hotkey to start: a small bar appears at the bottom of the screen. Press it again to stop, and everything you said is pasted once at the cursor, exactly as you said it. Esc or the bar's X cancels and throws it away. The bar's Cleanup and Style buttons polish one recording.)")
+	polishedHint := hint("(Press the hotkey to start: a small bar appears at the bottom of the screen. Press it again to stop: the text is polished as chosen below, then pasted once at the cursor. Esc or the bar's X cancels and throws it away, even while it's working. The bar's buttons change the choice for one recording.)")
 
-	finishLabels := []string{"Raw: paste exactly what I said", "Cleanup: fix grammar and punctuation first", "Style: rewrite it in a style first"}
-	finishKeys := []string{pillFinishRaw, pillFinishCleanup, pillFinishStyle}
+	finishLabels := []string{"Cleanup: fix grammar and punctuation", "Style: rewrite it in a style"}
+	finishKeys := []string{pillFinishCleanup, pillFinishStyle}
 	pillStyleLabels := rewriteStyleLabels()
 	styleKeys := rewriteStyleKeys()
 	pillStyleSelect := widget.NewSelect(pillStyleLabels, nil)
@@ -118,7 +120,7 @@ func buildSettingsWindow() fyne.Window {
 	pillFinishSelect := widget.NewSelect(finishLabels, func(string) {})
 	pillFinishBox := container.NewBorder(nil, nil, widget.NewLabel("When you stop:"), nil, pillFinishSelect)
 	pillFinishSelect.OnChanged = func(string) {
-		setShown(pillStyleBox, pillFinishSelect.SelectedIndex() == 2)
+		setShown(pillStyleBox, pillFinishSelect.SelectedIndex() == 1)
 		relayout()
 	}
 	pillFinishSelect.SetSelectedIndex(0)
@@ -127,7 +129,7 @@ func buildSettingsWindow() fyne.Window {
 			pillFinishSelect.SetSelectedIndex(i)
 		}
 	}
-	setShown(pillStyleBox, pillFinishSelect.SelectedIndex() == 2)
+	setShown(pillStyleBox, pillFinishSelect.SelectedIndex() == 1)
 	pillStyleHint := hint("(Style uses the AI and prompts in Settings → Rewrite. Custom needs a custom prompt there.)")
 
 	modeRadio := widget.NewRadioGroup(modeLabels, nil)
@@ -136,9 +138,10 @@ func buildSettingsWindow() fyne.Window {
 		setShown(dictStartBox, i == 1)
 		setShown(windowHint, i == 1)
 		setShown(pillHint, i == 2)
-		setShown(pillFinishBox, i == 2)
-		setShown(pillStyleBox, i == 2 && pillFinishSelect.SelectedIndex() == 2)
-		setShown(pillStyleHint, i == 2)
+		setShown(polishedHint, i == 3)
+		setShown(pillFinishBox, i == 3)
+		setShown(pillStyleBox, i == 3 && pillFinishSelect.SelectedIndex() == 1)
+		setShown(pillStyleHint, i == 3)
 	}
 	modeTouched := false // set once the user changes the mode here
 	modeRadio.OnChanged = func(string) {
@@ -207,6 +210,7 @@ func buildSettingsWindow() fyne.Window {
 			dictStartBox,
 			windowHint,
 			pillHint,
+			polishedHint,
 			pillFinishBox,
 			pillStyleBox,
 			pillStyleHint,
@@ -487,8 +491,8 @@ func buildSettingsWindow() fyne.Window {
 		}
 		next.RewriteTimeoutMs = rwto
 		next.RewritePromptCustom = rwCustomEdit.Text
-		if next.PillFinish == pillFinishStyle && next.PillStyle == "custom" && strings.TrimSpace(next.RewritePromptCustom) == "" {
-			showError("Custom needs a prompt", "The helper pill is set to finish with the Custom style, but no custom prompt is set. Type one in the Rewrite tab's Custom prompt box, or pick another style under Dictation → When you stop.")
+		if next.DictationMode == dictationModePillPolished && next.PillFinish == pillFinishStyle && next.PillStyle == "custom" && strings.TrimSpace(next.RewritePromptCustom) == "" {
+			showError("Custom needs a prompt", "Hands-free – polished is set to the Custom style, but no custom prompt is set. Type one in the Rewrite tab's Custom prompt box, or pick another style under Dictation → When you stop.")
 			return
 		}
 		next.RewriteStyle = "professional"

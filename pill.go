@@ -1,5 +1,5 @@
-// pill.go: the helper pill, the third dictation mode (Settings → Dictation →
-// Helper pill). Press the dictation hotkey: a small pill appears at the bottom
+// pill.go: the hands-free dictation modes (Settings → Dictation → Hands-free –
+// raw / Hands-free – polished). Press the dictation hotkey: a small pill appears at the bottom
 // of the screen and listens. Press the hotkey again: what you said is pasted
 // once, at the cursor, as Raw (exactly what you said), Cleanup or Style.
 // Esc or the pill's X cancels and throws the recording away.
@@ -17,6 +17,7 @@
 package main
 
 import (
+	"image/color"
 	"log"
 	"math"
 	"strings"
@@ -82,16 +83,25 @@ type pillSession struct {
 	closed    bool // set when the window closes; Fyne thread only
 }
 
+// pillBorderColor is the pill's outline colour: the theme's accent blue, the
+// same as the selected button, so it stands out over dark windows (T.J.,
+// #648). Both platform halves draw their outline in this one colour.
+func pillBorderColor() color.Color { return theme.Color(theme.ColorNamePrimary) }
+
 // openPill builds and shows the pill for one recording, starting on the
-// "When you stop" choice from Settings. Safe to call from any goroutine.
+// mode's choice: Raw for Hands-free – raw; Cleanup or the
+// Style from Settings for Hands-free – polished. Safe from any goroutine.
 func openPill(cfg Config) *pillSession {
 	s := &pillSession{
-		finish:   cfg.PillFinish,
+		finish:   pillFinishRaw,
 		style:    cfg.PillStyle,
 		cancelCh: make(chan struct{}),
 	}
-	if !validPillFinish(s.finish) {
-		s.finish = pillFinishRaw
+	if cfg.DictationMode == dictationModePillPolished {
+		s.finish = cfg.PillFinish
+		if !validPillFinish(s.finish) {
+			s.finish = pillFinishCleanup
+		}
 	}
 	if !validRewriteStyle(s.style) {
 		s.style = "professional"
@@ -173,9 +183,11 @@ func (s *pillSession) build(customSet bool) {
 	s.menu.Hide()
 
 	bg := canvas.NewRectangle(theme.Color(theme.ColorNameOverlayBackground))
-	bg.CornerRadius = 12
-	bg.StrokeColor = theme.Color(theme.ColorNameSeparator)
-	bg.StrokeWidth = 1
+	// Square: the window itself is rounded (8 px on Windows 11, 8 pt on the
+	// Mac, see makePillNonActivating), so a rounded background here would
+	// leave its corners showing the window behind it.
+	// No stroke here: the window draws its own accent-coloured outline along
+	// its rounded edge (makePillNonActivating), so there's one outline only.
 	s.body = container.NewVBox(s.menu, s.row, s.msgBox)
 	s.win.SetContent(container.NewStack(bg, container.NewPadded(s.body)))
 	s.refreshChoice()

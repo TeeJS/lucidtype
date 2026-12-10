@@ -23,6 +23,9 @@ var (
 	procSetWindowLongPtrW = user32.NewProc("SetWindowLongPtrW")
 	procMonitorFromWindow = user32.NewProc("MonitorFromWindow")
 	procGetMonitorInfoW   = user32.NewProc("GetMonitorInfoW")
+
+	// DwmSetWindowAttribute rounds the pill's window itself (Windows 11).
+	procDwmSetWindowAttribute = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
 )
 
 const (
@@ -37,6 +40,10 @@ const (
 	swpFrameChangedFlag  = 0x0020
 	monitorDefaultToNear = 2
 	pillTopmost          = ^uintptr(0) // HWND_TOPMOST = (HWND)-1
+
+	dwmwaWindowCornerPreference = 33 // DWMWA_WINDOW_CORNER_PREFERENCE
+	dwmwcpRound                 = 2  // DWMWCP_ROUND: Windows 11's standard 8 px corners
+	dwmwaBorderColor            = 34 // DWMWA_BORDER_COLOR: the window's 1 px outline
 )
 
 // monitorInfo is Win32's MONITORINFO.
@@ -69,6 +76,20 @@ func makePillNonActivating(w fyne.Window) {
 			return
 		}
 		h := wc.HWND
+		// Round the window itself, so no square corners show behind the
+		// pill. The Mac half does the same with an 8 pt corner. Windows 10
+		// doesn't know this attribute and keeps square corners; the pill's
+		// background is square too, so nothing odd shows there either.
+		pref := uint32(dwmwcpRound)
+		procDwmSetWindowAttribute.Call(h, dwmwaWindowCornerPreference,
+			uintptr(unsafe.Pointer(&pref)), unsafe.Sizeof(pref))
+		// A bright outline in the theme's accent blue (the selected button's
+		// colour), so the dark pill stands out over dark windows (T.J.,
+		// #648). DWM draws it along the rounded edge. COLORREF is 0x00BBGGRR.
+		r, g, b, _ := pillBorderColor().RGBA()
+		border := uint32(r>>8) | uint32(g>>8)<<8 | uint32(b>>8)<<16
+		procDwmSetWindowAttribute.Call(h, dwmwaBorderColor,
+			uintptr(unsafe.Pointer(&border)), unsafe.Sizeof(border))
 		ex, _, _ := procGetWindowLongPtrW.Call(h, gwlExStyle)
 		procSetWindowLongPtrW.Call(h, gwlExStyle, ex|wsExNoActivate|wsExToolWindow|wsExTopmost)
 		procSetWindowPos.Call(h, pillTopmost, 0, 0, 0, 0,

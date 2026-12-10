@@ -230,15 +230,15 @@ func registerHotkey(stop <-chan struct{}, done chan<- struct{}) {
 		//     paste at each pause, stop on release.
 		//   - LucidType window: a continuous capture session into the
 		//     dictation window, then the review window.
-		//   - Helper pill: press to start, press again to stop, one paste
-		//     (pill.go).
+		//   - Hands-free (raw / polished): press to start, press again
+		//     to stop, one paste (pill.go).
 		if !waitPressOrStop(hk, stop) {
 			return
 		}
 		switch currentConfig().DictationMode {
 		case dictationModeWindow:
 			runContinuousDictation(hk, debounceWindow)
-		case dictationModePill:
+		case dictationModePill, dictationModePillPolished:
 			runPillDictation(hk, debounceWindow)
 		default:
 			runPushToTalk(hk, debounceWindow)
