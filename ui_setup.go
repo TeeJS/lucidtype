@@ -299,6 +299,10 @@ func newTrySetupStep(cfg Config) setupStep {
 	box.SetMinRowsVisible(6)
 	dict := HotkeyDisplay(cfg.HotkeyModifiers, cfg.HotkeyKey)
 	clean := HotkeyDisplay(cfg.CleanupHotkeyModifiers, cfg.CleanupHotkeyKey)
+	// Platform note (macOS clipboard-only mode: "press ⌘V"); empty and
+	// hidden on Windows. Set on show, since the paste step may change it.
+	pasteNote := hint("")
+	pasteNote.Hide()
 	return setupStep{
 		title: "Try it",
 		body: container.NewVBox(
@@ -306,9 +310,12 @@ func newTrySetupStep(cfg Config) setupStep {
 				"2. Hold "+dict+", say a sentence, then let go. Your words should appear in the box.\n"+
 				"3. Optional: select the text and press "+clean+" to try cleanup. Apply puts the result back."),
 			box,
+			pasteNote,
 			hint("Nothing appears? Press Back to the speech step and press Check to test the connection."),
 		),
 		onShow: func() {
+			setShown(pasteNote, tryItPasteNote() != "")
+			pasteNote.SetText(tryItPasteNote())
 			if setupWin != nil {
 				setupWin.Canvas().Focus(box)
 			}

@@ -216,3 +216,13 @@ func pasteMethodNote(choice string) string {
 	}
 	return "(LucidType types ⌘C / ⌘V for you. macOS asks once for permission to send keystrokes.)"
 }
+
+// tryItPasteNote is the setup Try-it step's extra line in clipboard-only
+// mode, where nothing is typed for you.
+func tryItPasteNote() string {
+	if !clipboardOnly() {
+		return ""
+	}
+	return "Clipboard only: when you let go, your words go on the clipboard. " +
+		"Click in the box and press ⌘V to paste them."
+}

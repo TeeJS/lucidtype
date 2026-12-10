@@ -506,3 +506,6 @@ type pasteMethodUI struct{}
 func newPasteMethodUI(Config) pasteMethodUI        { return pasteMethodUI{} }
 func (pasteMethodUI) objects() []fyne.CanvasObject { return nil }
 func (pasteMethodUI) apply(*Config)                {}
+
+// tryItPasteNote: Windows always pastes, so the setup's Try-it step needs no note.
+func tryItPasteNote() string { return "" }
