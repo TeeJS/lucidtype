@@ -1,3 +1,5 @@
+//go:build windows
+
 // audiolevel.go: a lightweight microphone level monitor for the settings
 // dialog's "test mic" meter. It opens a WASAPI capture stream on a chosen
 // device and continuously reports the current peak level (0–100), WITHOUT the
