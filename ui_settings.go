@@ -105,8 +105,8 @@ func buildSettingsWindow() fyne.Window {
 	}
 	liveHint := hint("(Hold the hotkey and talk. Text is pasted at the cursor each time you pause. Let go to stop.)")
 	windowHint := hint("(The hotkey opens a LucidType window and listens until you click \"Done Dictating\" or press the hotkey again. Then the review window lets you clean it up before it's pasted where you started.)")
-	pillHint := hint("(Press the hotkey to start: a small pill appears (at the bottom of the screen, or where you last dragged it). Press it again to stop, and everything you said is pasted once at the cursor, exactly as you said it. Esc or the pill's X cancels and throws it away. The pill's Cleanup and Style buttons polish one recording.)")
-	polishedHint := hint("(Press the hotkey to start: a small pill appears (at the bottom of the screen, or where you last dragged it). Press it again to stop: the text is polished as chosen below, then pasted once at the cursor. Esc or the pill's X cancels and throws it away, even while it's working. The pill's buttons change the choice for one recording.)")
+	pillHint := hint("(Press the hotkey to start: a small recording bar appears (at the bottom of the screen, or where you last dragged it). Press it again to stop, and everything you said is pasted once at the cursor, exactly as you said it. Esc or the bar's X cancels and throws it away. The bar's Cleanup and Style buttons polish one recording.)")
+	polishedHint := hint("(Press the hotkey to start: a small recording bar appears (at the bottom of the screen, or where you last dragged it). Press it again to stop: the text is polished as chosen below, then pasted once at the cursor. Esc or the bar's X cancels and throws it away, even while it's working. The bar's buttons change the choice for one recording.)")
 
 	finishLabels := []string{"Cleanup: fix grammar and punctuation", "Style: rewrite it in a style"}
 	finishKeys := []string{pillFinishCleanup, pillFinishStyle}
@@ -136,11 +136,11 @@ func buildSettingsWindow() fyne.Window {
 	// Reset pill position: puts a dragged pill back at the bottom centre.
 	// Saved at once (like the tray menu), not on Save, so there's no way
 	// for it to be lost; Save keeps whatever is live.
-	pillResetBtn := widget.NewButton("Reset pill position", nil)
-	pillResetHint := hint("(Drag the pill by its ⋮ handle to move it; it opens there next time. This puts it back at the bottom centre.)")
+	pillResetBtn := widget.NewButton("Reset recording bar position", nil)
+	pillResetHint := hint("(Drag the recording bar by its ⋮ handle to move it; it opens there next time. This puts it back at the bottom centre.)")
 	pillResetBtn.OnTapped = func() {
 		savePillPos(nil)
-		pillResetBtn.SetText("Reset pill position ✓")
+		pillResetBtn.SetText("Reset recording bar position ✓")
 	}
 	pillResetBox := container.NewHBox(pillResetBtn)
 	pillStyleHint := hint("(Style uses the AI and prompts in Settings → Rewrite. Custom needs a custom prompt there.)")
