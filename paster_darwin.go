@@ -101,8 +101,9 @@ func requireAccessibility() error {
 	if show {
 		go showTrayNotice("LucidType can't paste yet", axNoticeText, true)
 		if firstAsk {
-			log.Print("paste: Accessibility not granted; asking macOS to list LucidType")
+			log.Printf("paste: keystroke permission not granted (%s); asking macOS", paste.PermissionState())
 			paste.RequestPostEvents()
+			log.Printf("paste: after asking: %s", paste.PermissionState())
 		} else {
 			log.Print("paste: Accessibility not granted; opening System Settings")
 			paste.OpenAccessibilitySettings()

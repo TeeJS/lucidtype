@@ -14,6 +14,7 @@
 package main
 
 import (
+	"log"
 	"sync/atomic"
 	"time"
 
@@ -165,9 +166,27 @@ func newPasteSetupStep(cfg Config) setupStep {
 	}
 	start, stop := watchWhileShown(paste.CanPostEvents, show)
 	allow.OnTapped = func() {
+		// On Fyne's (main) thread: macOS's own box, which also lists LucidType.
+		log.Printf("setup: Allow pasting: before %s", paste.PermissionState())
+		paste.RequestPostEvents()
+		log.Printf("setup: Allow pasting: after %s", paste.PermissionState())
+		// Fallback: if nothing is granted 2 s later (no box, or the user
+		// hasn't flipped the switch yet), open the page AND show LucidType
+		// in Finder, so it can be dragged into the list. Never leave the
+		// button doing nothing visible.
 		go func() {
-			paste.RequestPostEvents() // macOS's own box, and lists LucidType
-			fyne.Do(func() { show(paste.CanPostEvents()) })
+			time.Sleep(2 * time.Second)
+			if paste.CanPostEvents() {
+				return
+			}
+			log.Printf("setup: still not granted (%s); opening the settings page and revealing the app", paste.PermissionState())
+			paste.OpenAccessibilitySettings()
+			time.Sleep(700 * time.Millisecond)
+			paste.RevealApp()
+			fyne.Do(func() {
+				status.SetText("In System Settings, switch LucidType ON. Not in the list? Drag LucidType " +
+					"from the Finder window into the list, then switch it on.")
+			})
 		}()
 	}
 	choice = widget.NewRadioGroup([]string{pasteForMe, pasteClipboard}, func(s string) {

@@ -62,7 +62,32 @@ static int ltAXTrusted(int prompt) {
 // app send keystrokes". Unlike the AX check, the request reliably makes macOS
 // show its prompt AND list the app (switched off) in Settings.
 static int ltPostEventAllowed(void) { return CGPreflightPostEventAccess() ? 1 : 0; }
-static int ltRequestPostEvent(void) { return CGRequestPostEventAccess() ? 1 : 0; }
+// ltRequestPermission asks macOS for both forms of the keystroke permission:
+// the Accessibility prompt and the post-event request. It runs them on the
+// main thread (AppKit's thread), where Apple's own examples call them;
+// from another thread macOS may silently skip the prompt.
+static int ltRequestPermission(void) {
+	__block int ok = 0;
+	void (^ask)(void) = ^{
+		NSDictionary *opts = @{(__bridge NSString *)kAXTrustedCheckOptionPrompt: @YES};
+		int ax = AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts) ? 1 : 0;
+		int pe = CGRequestPostEventAccess() ? 1 : 0;
+		ok = ax || pe;
+	};
+	if ([NSThread isMainThread]) {
+		ask();
+	} else {
+		dispatch_sync(dispatch_get_main_queue(), ask);
+	}
+	return ok;
+}
+
+// ltRevealApp opens a Finder window with this app selected, so the user can
+// drag it into the Accessibility list if macOS didn't add it.
+static void ltRevealApp(void) {
+	NSURL *app = [[NSBundle mainBundle] bundleURL];
+	[[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[app]];
+}
 
 static void ltOpenAccessibilitySettings(void) {
 	NSURL *url = [NSURL URLWithString:
@@ -146,6 +171,7 @@ import "C"
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"time"
 	"unsafe"
@@ -284,7 +310,16 @@ func CanPostEvents() bool { return C.ltPostEventAllowed() == 1 || AXTrusted(fals
 // RequestPostEvents asks macOS for permission to send keystrokes: macOS
 // shows its own dialog (once per app build) and adds LucidType to the list
 // in System Settings, switched off. Returns true if already granted.
-func RequestPostEvents() bool { return C.ltRequestPostEvent() == 1 }
+func RequestPostEvents() bool { return C.ltRequestPermission() == 1 }
+
+// PermissionState describes both keystroke grants, for the log.
+func PermissionState() string {
+	return fmt.Sprintf("accessibility=%v postEvent=%v", AXTrusted(false), C.ltPostEventAllowed() == 1)
+}
+
+// RevealApp opens Finder with LucidType.app selected (for dragging it into
+// the Accessibility list by hand).
+func RevealApp() { C.ltRevealApp() }
 
 // OpenAccessibilitySettings opens System Settings straight at the
 // Accessibility list, where the user switches LucidType on.
