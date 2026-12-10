@@ -158,7 +158,9 @@ func showReviewWindow(original, startOption string, transform func(option, text 
 		text    string
 	}
 	resCh := make(chan result, 1)
-	fyne.Do(func() { buildReviewWindow(original, startOption, transform, func(ok bool, text string) { resCh <- result{ok, text} }) })
+	fyne.Do(func() {
+		buildReviewWindow(original, startOption, transform, func(ok bool, text string) { resCh <- result{ok, text} })
+	})
 	res := <-resCh
 	if !res.applied {
 		return false, ""

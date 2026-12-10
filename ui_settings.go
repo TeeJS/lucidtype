@@ -542,4 +542,3 @@ func buildSettingsWindow() fyne.Window {
 	log.Printf("settings: opened (%d microphones listed)", len(micIDs)-1)
 	return w
 }
-
