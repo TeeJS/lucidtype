@@ -89,7 +89,7 @@ func buildSettingsWindow() fyne.Window {
 	} else {
 		dictStartCombo.SetSelectedIndex(0)
 	}
-	// The start-mode line only matters when "Dictate in LucidType" is on, so
+	// The start-mode line only matters in the "LucidType window" mode, so
 	// it's shown only then.
 	dictStartBox := container.NewBorder(nil, nil, widget.NewLabel("When the window opens:"), nil, dictStartCombo)
 
@@ -105,8 +105,8 @@ func buildSettingsWindow() fyne.Window {
 
 	finishLabels := []string{"Raw: paste exactly what I said", "Cleanup: fix grammar and punctuation first", "Style: rewrite it in a style first"}
 	finishKeys := []string{pillFinishRaw, pillFinishCleanup, pillFinishStyle}
-	pillStyleLabels := []string{"Professional", "Concise", "Confident", "Custom"}
-	styleKeys := []string{"professional", "concise", "confident", "custom"}
+	pillStyleLabels := rewriteStyleLabels()
+	styleKeys := rewriteStyleKeys()
 	pillStyleSelect := widget.NewSelect(pillStyleLabels, nil)
 	pillStyleSelect.SetSelectedIndex(0)
 	for i, k := range styleKeys {
@@ -140,9 +140,15 @@ func buildSettingsWindow() fyne.Window {
 		setShown(pillStyleBox, i == 2 && pillFinishSelect.SelectedIndex() == 2)
 		setShown(pillStyleHint, i == 2)
 	}
-	modeRadio.OnChanged = func(string) { showMode(indexOf(modeLabels, modeRadio.Selected)); relayout() }
+	modeTouched := false // set once the user changes the mode here
+	modeRadio.OnChanged = func(string) {
+		modeTouched = true
+		showMode(indexOf(modeLabels, modeRadio.Selected))
+		relayout()
+	}
 	modeRadio.SetSelected(modeLabels[indexOf(modeKeys, current.DictationMode)])
 	showMode(indexOf(modeKeys, current.DictationMode))
+	modeTouched = false // SetSelected above fired OnChanged; that wasn't the user
 
 	// "Connected: …" line: asks the server what it is (Wyoming describe), on
 	// open and on "Check". Runs off the UI thread; a dead server only costs
@@ -314,8 +320,8 @@ func buildSettingsWindow() fyne.Window {
 	rwTimeoutEdit := newEntry(strconv.Itoa(current.RewriteTimeoutMs))
 
 	// Style radio: the labels map to the config values below.
-	styleLabels := []string{"Professional", "Concise", "Confident", "Custom"}
-	styleValues := []string{"professional", "concise", "confident", "custom"}
+	styleLabels := rewriteStyleLabels()
+	styleValues := rewriteStyleKeys()
 	rwStyle := widget.NewRadioGroup(styleLabels, nil)
 	rwStyle.Horizontal = true
 	rwStyle.Required = true // always exactly one style
@@ -423,8 +429,13 @@ func buildSettingsWindow() fyne.Window {
 			return
 		}
 		next.SilenceDurationMs = sil
-		if i := indexOf(modeLabels, modeRadio.Selected); i >= 0 {
-			next.DictationMode = modeKeys[i]
+		// Only change the mode if it was changed HERE: the tray submenu may
+		// have switched it while this window was open, and Save must not
+		// quietly put the old one back.
+		if modeTouched {
+			next.DictationMode = modeKeys[indexOf(modeLabels, modeRadio.Selected)]
+		} else {
+			next.DictationMode = currentConfig().DictationMode
 		}
 		next.DictateInWindow = next.DictationMode == dictationModeWindow
 		if i := pillFinishSelect.SelectedIndex(); i >= 0 {
@@ -476,6 +487,10 @@ func buildSettingsWindow() fyne.Window {
 		}
 		next.RewriteTimeoutMs = rwto
 		next.RewritePromptCustom = rwCustomEdit.Text
+		if next.PillFinish == pillFinishStyle && next.PillStyle == "custom" && strings.TrimSpace(next.RewritePromptCustom) == "" {
+			showError("Custom needs a prompt", "The helper pill is set to finish with the Custom style, but no custom prompt is set. Type one in the Rewrite tab's Custom prompt box, or pick another style under Dictation → When you stop.")
+			return
+		}
 		next.RewriteStyle = "professional"
 		for i, l := range styleLabels {
 			if l == rwStyle.Selected {

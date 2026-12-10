@@ -66,13 +66,14 @@ func requestReviewApply() bool {
 // reviewOption pairs a selector's config value with its button label.
 type reviewOption struct{ value, label string }
 
-var reviewOptions = []reviewOption{
-	{"cleanup", "Cleanup"},
-	{"professional", "Professional"},
-	{"concise", "Concise"},
-	{"confident", "Confident"},
-	{"custom", "Custom"},
-}
+// reviewOptions is Cleanup followed by the rewrite styles (config.go).
+var reviewOptions = func() []reviewOption {
+	opts := []reviewOption{{"cleanup", "Cleanup"}}
+	for _, st := range rewriteStyles {
+		opts = append(opts, reviewOption{st.Key, st.Label})
+	}
+	return opts
+}()
 
 // reviewEntry is the editable "Proposed" box: a normal multi-line text box
 // that also understands Ctrl+Enter (Apply) and Esc (Cancel).
@@ -311,6 +312,9 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 	}
 	for _, opt := range reviewOptions {
 		opt := opt
+		if opt.value == "custom" && !customEnabled {
+			opt.label = customNoPromptLabel // say why it's greyed out
+		}
 		rg := widget.NewRadioGroup([]string{opt.label}, func(string) {
 			if suppress {
 				return

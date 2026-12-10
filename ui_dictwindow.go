@@ -1,6 +1,6 @@
-// ui_dictwindow.go: the "Dictate in LucidType" capture window, built with Fyne.
+// ui_dictwindow.go: the LucidType dictation window, built with Fyne.
 //
-// When Settings → Dictation → "Dictate in LucidType" is on, pressing the
+// When Settings → Dictation → Dictation mode is "LucidType window", pressing the
 // dictation hotkey opens THIS window and starts a continuous listening
 // session (not push-to-talk): transcripts stream in as you speak, the box is
 // editable, and the session ends when you click "Done Dictating", close the

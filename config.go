@@ -666,10 +666,43 @@ func validPillFinish(s string) bool {
 	return s == pillFinishRaw || s == pillFinishCleanup || s == pillFinishStyle
 }
 
+// rewriteStyles is THE list of rewrite styles: the config key and the label
+// shown everywhere (Settings, the review window, the pill). Add a style here
+// and every list follows.
+var rewriteStyles = []struct{ Key, Label string }{
+	{"professional", "Professional"},
+	{"concise", "Concise"},
+	{"confident", "Confident"},
+	{"custom", "Custom"},
+}
+
+// rewriteStyleKeys / rewriteStyleLabels are rewriteStyles' two columns, in
+// order, for the Settings controls.
+func rewriteStyleKeys() []string {
+	var out []string
+	for _, s := range rewriteStyles {
+		out = append(out, s.Key)
+	}
+	return out
+}
+
+func rewriteStyleLabels() []string {
+	var out []string
+	for _, s := range rewriteStyles {
+		out = append(out, s.Label)
+	}
+	return out
+}
+
+// customNoPromptLabel is how "Custom" reads wherever it can't be used yet
+// because no custom prompt is set (the pill, the review window).
+const customNoPromptLabel = "Custom (no prompt set)"
+
 func validRewriteStyle(s string) bool {
-	switch s {
-	case "professional", "concise", "confident", "custom":
-		return true
+	for _, st := range rewriteStyles {
+		if st.Key == s {
+			return true
+		}
 	}
 	return false
 }

@@ -33,24 +33,25 @@ import (
 	"github.com/go-gl/glfw/v3.4/glfw"
 )
 
-// pillRowHeight is the height of the pill's one row, in Fyne units.
-const pillRowHeight = 44
-
-// pillStyles are the rewrite styles the pill's Style menu offers, in order.
-var pillStyles = []struct{ key, label string }{
-	{"professional", "Professional"},
-	{"concise", "Concise"},
-	{"confident", "Confident"},
-	{"custom", "Custom"},
-}
-
 func pillStyleLabel(key string) string {
-	for _, s := range pillStyles {
-		if s.key == key {
-			return s.label
+	for _, s := range rewriteStyles {
+		if s.Key == key {
+			return s.Label
 		}
 	}
 	return "Professional"
+}
+
+// pillMaxMessage caps a message on the pill (an AI server's error can be
+// a page of JSON). The full text is always in the log.
+const pillMaxMessage = 90
+
+func shortMessage(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > pillMaxMessage {
+		return string(r[:pillMaxMessage-1]) + "…"
+	}
+	return s
 }
 
 // pillSession is one helper-pill recording: its window, the finish chosen on
@@ -147,13 +148,13 @@ func (s *pillSession) build(customSet bool) {
 	// The Style menu opens ABOVE the row by growing the pill upward (a Fyne
 	// pop-up can't leave a 44-unit-tall window).
 	var items []fyne.CanvasObject
-	for _, st := range pillStyles {
+	for _, st := range rewriteStyles {
 		st := st
-		b := widget.NewButton(st.label, func() { s.choose(pillFinishStyle, st.key); s.toggleMenu() })
+		b := widget.NewButton(st.Label, func() { s.choose(pillFinishStyle, st.Key); s.toggleMenu() })
 		b.Alignment = widget.ButtonAlignLeading
 		b.Importance = widget.LowImportance
-		if st.key == "custom" && !customSet {
-			b.SetText("Custom (no prompt set)")
+		if st.Key == "custom" && !customSet {
+			b.SetText(customNoPromptLabel)
 			b.Disable()
 		}
 		items = append(items, b)
@@ -193,6 +194,9 @@ func fitPill(w fyne.Window) {
 	}
 	w.Resize(size)
 	placePill(w, size)
+	// Fyne can apply the resize a frame later, growing the window downward
+	// from where we just put it. Place it once more after that lands.
+	time.AfterFunc(80*time.Millisecond, func() { fyne.Do(func() { placePill(w, size) }) })
 }
 
 // choose sets the finish for THIS recording only (Settings keeps its own).
@@ -280,7 +284,7 @@ func (s *pillSession) showMessage(text string) {
 	fyne.Do(func() {
 		s.menu.Hide()
 		s.row.Hide()
-		s.status.SetText(text)
+		s.status.SetText(shortMessage(text))
 		s.status.Show()
 		fitPill(s.win)
 	})
@@ -290,7 +294,7 @@ func (s *pillSession) showMessage(text string) {
 // server failing mid-recording): the row stays, the text appears under it.
 func (s *pillSession) showWarning(text string) {
 	fyne.Do(func() {
-		s.status.SetText(text)
+		s.status.SetText(shortMessage(text))
 		s.status.Show()
 		fitPill(s.win)
 	})
@@ -312,11 +316,15 @@ func (s *pillSession) close() {
 // mid-recording (charter item B).
 const pillSpeechFailedText = "Speech server stopped responding; the rest wasn't transcribed."
 
+// pillNoServerText is shown when no speech server is set up at all.
+const pillNoServerText = "No speech server is set up. Add it in Settings → Dictation."
+
 // pillCollector gathers the transcript while the user talks.
 type pillCollector struct {
 	mu           sync.Mutex
 	parts        []string
 	speechFailed bool
+	notSetUp     bool // no speech server in Settings
 	done         chan struct{}
 }
 
@@ -341,6 +349,10 @@ func startPillConsumer(rec *ChunkedRecorder, sess *pillSession) *pillCollector {
 	go func() {
 		defer close(c.done)
 		if !speechConfigured(cfg) {
+			c.mu.Lock()
+			c.notSetUp = true
+			c.mu.Unlock()
+			sess.showWarning(pillNoServerText)
 			for range rec.Chunks() {
 			}
 			log.Print("pill: transcribe skipped: speech server not set (Settings → Dictation)")
@@ -377,7 +389,7 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 
 	sess := openPill(cfg)
 	log.Print("pill: recording started")
-	esc := registerPillEsc(sess.cancel)
+	esc, escDone := registerPillEsc(sess.cancel)
 	startRecordingIndicator()
 	rec := StartChunkedRecordingWithLevel(cfg.SilenceDurationMs, sess.setLevel)
 	col := startPillConsumer(rec, sess)
@@ -391,7 +403,7 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		cancelled = true
 		log.Print("pill: cancelled (X or Esc) — discarding")
 	}
-	unregisterPillEsc(esc)
+	unregisterPillEsc(esc, escDone)
 
 	// From here until the pill closes, presses of the hotkey are ignored,
 	// so a quick double press can't start a second recording on top.
@@ -414,7 +426,11 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	if text == "" {
 		// Silence, only a known Whisper hallucination, or nothing got
 		// through before the server failed: paste nothing, no AI call.
-		if speechFailed {
+		switch {
+		case col.notSetUp:
+			sess.showMessage(pillNoServerText)
+			time.Sleep(4 * time.Second)
+		case speechFailed:
 			sess.showMessage(pillSpeechFailedText)
 			time.Sleep(3 * time.Second)
 		}
@@ -498,22 +514,31 @@ func ignoreHotkeyPresses(hk *platformHotkey) (stop func()) {
 
 // registerPillEsc claims Esc (no modifier keys) only while the pill is
 // recording; any other time Esc reaches your app as usual. A press calls
-// onEsc. Returns nil if Esc couldn't be claimed (the X still works).
-func registerPillEsc(onEsc func()) *platformHotkey {
+// onEsc. Returns nil if Esc couldn't be claimed (the X still works). The
+// done channel ends the watcher: on the Mac, unregistering doesn't close
+// the hotkey's channel, so without it each recording would leave one
+// goroutine waiting forever.
+func registerPillEsc(onEsc func()) (*platformHotkey, chan struct{}) {
+	done := make(chan struct{})
 	hk := newPlatformHotkey(nil, pillEscKey)
 	if err := registerPlatformHotkey(hk); err != nil {
 		log.Printf("pill: could not claim Esc (the X still cancels): %v", err)
-		return nil
+		return nil, done
 	}
 	go func() {
-		if _, ok := <-hk.Keydown(); ok {
-			onEsc()
+		select {
+		case _, ok := <-hk.Keydown():
+			if ok {
+				onEsc()
+			}
+		case <-done:
 		}
 	}()
-	return hk
+	return hk, done
 }
 
-func unregisterPillEsc(hk *platformHotkey) {
+func unregisterPillEsc(hk *platformHotkey, done chan struct{}) {
+	close(done)
 	if hk == nil {
 		return
 	}

@@ -224,10 +224,14 @@ func registerHotkey(stop <-chan struct{}, done chan<- struct{}) {
 
 	for {
 		// Wait for the first DOWN that starts a press cycle. Which flow runs
-		// depends on the live "Dictate in LucidType" setting (snapshotted per
-		// press, so toggling it in Settings applies on the next press):
-		//   - off: classic push-to-talk — record while held, paste on release.
-		//   - on:  a continuous capture session into the dictation window.
+		// depends on the live Dictation mode setting (read per press, so a
+		// change in Settings or the tray applies on the next press):
+		//   - Live at pauses: classic push-to-talk — record while held,
+		//     paste at each pause, stop on release.
+		//   - LucidType window: a continuous capture session into the
+		//     dictation window, then the review window.
+		//   - Helper pill: press to start, press again to stop, one paste
+		//     (pill.go).
 		if !waitPressOrStop(hk, stop) {
 			return
 		}
