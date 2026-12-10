@@ -91,8 +91,8 @@ func startChunkedRecording(silenceDurationMs int, onLevel func(rms float64)) *Ch
 		silenceFrames: silenceFrames,
 		// 16-deep buffer = plenty for typical speech (each chunk is
 		// hundreds of ms, downstream paster drains quickly).
-		chunks: make(chan Chunk, 16),
-		stopCh: make(chan struct{}),
+		chunks:  make(chan Chunk, 16),
+		stopCh:  make(chan struct{}),
 		doneCh:  make(chan struct{}),
 		onLevel: onLevel,
 	}
