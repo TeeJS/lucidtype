@@ -72,7 +72,7 @@ func cliSetupNote(backend string) string {
 			"2. Run codex once in a terminal and sign in with ChatGPT."
 	case backendCopilot:
 		return "Uses your GitHub Copilot plan through the Copilot CLI — no API key needed.\n" +
-			"1. Install it: winget install GitHub.Copilot\n" +
+			"1. Install it: " + copilotInstallCmd + "\n" +
 			"2. Run copilot once in a terminal and sign in with GitHub."
 	}
 	return ""

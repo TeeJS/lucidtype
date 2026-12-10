@@ -243,10 +243,10 @@ func buildSettingsWindow() fyne.Window {
 		group("Microphone",
 			widget.NewLabel("Capture device:"),
 			micCombo,
-			hint("(\"System Default\" follows your Windows default mic. Applies on your next dictation.)"),
+			hint(micDefaultHint), // per OS: platform_<os>.go
 			manageVolume,
 			volSlider,
-			hint("(System-wide: changes the Windows mic level for every app, not just LucidType.)"),
+			hint(micLevelHint),
 			showMeter,
 			levelBar,
 			hint("(Speak and watch the bar. Flat bar = the mic isn't hearing you; raise the level or pick another device.)"),

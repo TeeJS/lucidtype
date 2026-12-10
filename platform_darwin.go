@@ -51,3 +51,11 @@ func setProcessDPIAware() {}
 
 // platformEOL: Mac apps use a bare "\n", exactly what Fyne gives us.
 func platformEOL(s string) string { return s }
+
+// Settings wording that names Mac features (platform_windows.go has the
+// Windows wording).
+const (
+	micDefaultHint    = "(\"System Default\" follows the input picked in System Settings → Sound. Applies on your next dictation.)"
+	micLevelHint      = "(System-wide: this is the Input level in System Settings → Sound, for every app, not just LucidType.)"
+	copilotInstallCmd = "npm install -g @github/copilot"
+)

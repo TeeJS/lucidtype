@@ -100,3 +100,11 @@ func setProcessDPIAware() {
 // "\r\n" — the old walk text boxes returned exactly that, and some targets
 // (classic EDIT controls, some Outlook paths) show a lone "\n" as nothing.
 func platformEOL(s string) string { return toCRLF(s) }
+
+// Settings wording that names Windows features (platform_darwin.go has the
+// Mac wording).
+const (
+	micDefaultHint    = "(\"System Default\" follows your Windows default mic. Applies on your next dictation.)"
+	micLevelHint      = "(System-wide: changes the Windows mic level for every app, not just LucidType.)"
+	copilotInstallCmd = "winget install GitHub.Copilot"
+)
