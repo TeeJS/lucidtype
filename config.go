@@ -133,15 +133,16 @@ type Config struct {
 
 	// PillFinish is what Hands-free – polished does when you stop:
 	// "cleanup" (the cleanup AI) or "style" (the rewrite AI with PillStyle).
-	// The pill's buttons (Raw / Cleanup / Style) override it for one
-	// recording only, in either hands-free mode.
+	// In Hands-free – polished, a Cleanup or Style click on the recording
+	// bar is saved here as the new starting choice (T.J. #750). Raw, and any
+	// click in Hands-free – raw, is for that one recording only.
 	PillFinish string `json:"pill_finish"`
 	// PillStyle is the rewrite style used when PillFinish is "style":
 	// "professional", "concise", "confident" or "custom".
 	PillStyle string `json:"pill_style"`
-	// PillPos is where the user dragged the pill to (T.J., #659); nil =
-	// the default, bottom centre. Settings → Dictation → "Reset pill
-	// position" sets it back to nil.
+	// PillPos is where the user dragged the recording bar to (T.J., #659);
+	// nil = the default, bottom centre. The tray menu's "Reset recording bar
+	// position" sets it back to nil (T.J. #718).
 	PillPos *PillPos `json:"pill_pos,omitempty"`
 
 	// SetupPending is true from first run until the setup window is finished
