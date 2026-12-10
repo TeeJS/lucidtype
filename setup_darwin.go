@@ -195,11 +195,11 @@ func newPasteSetupStep(cfg Config) setupStep {
 		case paste.Granted:
 			status.SetText("✓ Allowed: LucidType can paste into any app.")
 		case paste.ChosenAppsOnly:
-			status.SetText(wrapText("Limited: "+keystrokeHowTo(perm, true), hintWidth))
+			status.SetText(wrapText("✓ Allowed for the apps you chose. "+keystrokeHowTo(perm, true), hintWidth))
 		default:
 			status.SetText("Not allowed yet.")
 		}
-		granted := perm == paste.Granted
+		granted := perm != paste.NotGranted
 		setShown(steps, !granted)
 		setShown(open, !granted)
 		setShown(allow, !granted && paste.CanPrompt())

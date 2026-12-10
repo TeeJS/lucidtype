@@ -99,6 +99,13 @@ static int ltIs273OrLater(void) {
 	return [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:v] ? 1 : 0;
 }
 
+// ltAXCanControl: may LucidType send keystrokes to the app with this bundle
+// id? With "Choose Apps" that's true only for the apps the user listed.
+static int ltAXCanControl(const char *bundle) {
+	NSDictionary *opts = @{@"AXTrustedCheckOptionTargetBundleIdentifier": [NSString stringWithUTF8String:bundle]};
+	return AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts) ? 1 : 0;
+}
+
 static int ltAXFullAccess(void) {
 	NSDictionary *opts = @{@"AXTrustedCheckOptionTargetBundleIdentifier": @"*"};
 	return AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts) ? 1 : 0;
@@ -138,11 +145,13 @@ static int ltWriteText(const char *utf8) {
 static void ltClear(void) { [[NSPasteboard generalPasteboard] clearContents]; }
 
 // Fills pid and a malloc'd name for the app the user is working in.
-static void ltFrontmost(int *pid, char **name) {
+static void ltFrontmost(int *pid, char **name, char **bundle) {
 	NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
 	*pid = app ? (int)app.processIdentifier : 0;
 	NSString *n = app.localizedName ?: @"";
 	*name = strdup([n UTF8String]);
+	NSString *b = app.bundleIdentifier ?: @"";
+	*bundle = strdup([b UTF8String]);
 }
 
 static int ltActivate(int pid) {
@@ -207,8 +216,9 @@ const (
 
 // App identifies a running application by process ID. Name is for logs.
 type App struct {
-	PID  int
-	Name string
+	PID      int
+	Name     string
+	BundleID string
 }
 
 // IsSelf reports whether app is LucidType itself (e.g. the hotkey was
@@ -220,10 +230,11 @@ func (a App) IsSelf() bool { return a.PID == os.Getpid() }
 // where the result gets pasted back.
 func FrontmostApp() App {
 	var pid C.int
-	var name *C.char
-	C.ltFrontmost(&pid, &name)
+	var name, bundle *C.char
+	C.ltFrontmost(&pid, &name, &bundle)
 	defer C.free(unsafe.Pointer(name))
-	return App{PID: int(pid), Name: C.GoString(name)}
+	defer C.free(unsafe.Pointer(bundle))
+	return App{PID: int(pid), Name: C.GoString(name), BundleID: C.GoString(bundle)}
 }
 
 // Activate brings app to the front with keyboard focus. Returns false if
@@ -366,6 +377,24 @@ func KeystrokePermission() Permission {
 
 // CanPostEvents reports whether LucidType may send keystrokes to any app.
 func CanPostEvents() bool { return KeystrokePermission() == Granted }
+
+// CanControl reports whether LucidType may send keystrokes to app. With the
+// full grant (or before macOS 27.3) that's every app; with macOS 27.3's
+// "Choose Apps" it's only the apps the user put on LucidType's list.
+func CanControl(app App) bool {
+	switch KeystrokePermission() {
+	case Granted:
+		return true
+	case ChosenAppsOnly:
+		if app.BundleID == "" {
+			return false
+		}
+		cs := C.CString(app.BundleID)
+		defer C.free(unsafe.Pointer(cs))
+		return C.ltAXCanControl(cs) == 1
+	}
+	return false
+}
 
 // RequestPostEvents asks macOS for the keystroke permission where macOS
 // still allows that (before 27.3: Apple's own box, which also lists the

@@ -47,7 +47,7 @@ func getClipboardSequenceNumber() uint32 { return uint32(paste.ChangeCount()) }
 // (Command only), posted from a private event source at the session level.
 // Tested with Ctrl and Ctrl+Shift physically held.
 func sendCtrlV() error {
-	if err := requireAccessibility(); err != nil {
+	if err := requireAccessibility(false); err != nil {
 		return err
 	}
 	paste.PasteCmdV()
@@ -63,7 +63,7 @@ func sendCtrlVAfterRelease() error { return sendCtrlV() }
 // sendCtrlC presses Cmd+C (copy) in the frontmost app. Same flag handling as
 // sendCtrlV, so it can't turn into Ctrl+Cmd+C or a bare "c".
 func sendCtrlC() error {
-	if err := requireAccessibility(); err != nil {
+	if err := requireAccessibility(true); err != nil {
 		return err
 	}
 	paste.SendCmdC()
@@ -74,43 +74,88 @@ var errNoAccessibility = errors.New("macOS hasn't allowed LucidType to type into
 
 var (
 	axNoticeMu   sync.Mutex
-	axNoticeLast time.Time
-	axPrompted   bool // asked macOS to list LucidType (once per run)
+	axNoticeLast = map[string]time.Time{} // per app: notices at most once a minute
+	axPrompted   bool                     // asked macOS to list LucidType (once per run)
 )
 
-// requireAccessibility returns nil if LucidType may send keystrokes to any
-// app. If not, it tells the user why nothing happened and how to fix it, at
-// most once a minute so a held hotkey doesn't flood.
+// noticeDue rate-limits a notice to once a minute per key (an app name), so
+// a held hotkey doesn't flood.
+func noticeDue(key string) bool {
+	axNoticeMu.Lock()
+	defer axNoticeMu.Unlock()
+	if time.Since(axNoticeLast[key]) < time.Minute {
+		return false
+	}
+	axNoticeLast[key] = time.Now()
+	return true
+}
+
+// requireAccessibility decides whether LucidType may send Cmd+C / Cmd+V to
+// the app in front. forCopy says which (for the wording).
 //
-// Before macOS 27.3 the first block asks macOS itself (Apple's box, which
-// also lists LucidType). From 27.3 Apple doesn't let apps ask any more, so
-// LucidType opens the settings page and the notice gives the exact steps.
-func requireAccessibility() error {
-	if paste.CanPostEvents() {
+//   - Full grant: yes.
+//   - macOS 27.3 "Choose Apps" (T.J., 2026-12-09: the full "Override System
+//     Protections" grant is far too much to ask; Choose Apps lets the user
+//     pick the apps LucidType may type into): yes when the front app is on
+//     the list. When it isn't, we still try (in case macOS's per-app check
+//     is wrong; the keystroke is simply dropped if not allowed), and tell
+//     the user how to add that app, and that the text is on the clipboard.
+//   - Nothing granted: no. Say why and open the settings page.
+func requireAccessibility(forCopy bool) error {
+	perm := paste.KeystrokePermission()
+	if perm == paste.Granted {
 		return nil
 	}
-	axNoticeMu.Lock()
-	show := time.Since(axNoticeLast) > time.Minute
-	if show {
-		axNoticeLast = time.Now()
-	}
-	firstAsk := show && !axPrompted
-	if firstAsk {
-		axPrompted = true
-	}
-	axNoticeMu.Unlock()
-	if show {
-		perm := paste.KeystrokePermission()
-		go showTrayNotice("LucidType can't paste yet", keystrokeHowTo(perm, false), true)
-		if firstAsk && paste.CanPrompt() {
-			log.Printf("paste: keystroke permission not granted (%s); asking macOS", paste.PermissionState())
-			paste.RequestPostEvents()
-		} else {
-			log.Printf("paste: keystroke permission not granted (%s); opening System Settings", paste.PermissionState())
-			paste.OpenAccessibilitySettings()
+	front := paste.FrontmostApp()
+	if perm == paste.ChosenAppsOnly {
+		if paste.CanControl(front) {
+			return nil
 		}
+		log.Printf("paste: %q (%s) isn't on LucidType's Choose Apps list; trying anyway", front.Name, front.BundleID)
+		if noticeDue(front.Name) {
+			go showTrayNotice("Add "+appOrThis(front)+" to LucidType's apps", notListedHowTo(front, forCopy), true)
+		}
+		return nil
+	}
+	if !noticeDue("") {
+		return errNoAccessibility
+	}
+	axNoticeMu.Lock()
+	firstAsk := !axPrompted
+	axPrompted = true
+	axNoticeMu.Unlock()
+	go showTrayNotice("LucidType can't paste yet", keystrokeHowTo(perm, false), true)
+	if firstAsk && paste.CanPrompt() {
+		log.Printf("paste: keystroke permission not granted (%s); asking macOS", paste.PermissionState())
+		paste.RequestPostEvents()
+	} else {
+		log.Printf("paste: keystroke permission not granted (%s); opening System Settings", paste.PermissionState())
+		paste.OpenAccessibilitySettings()
 	}
 	return errNoAccessibility
+}
+
+// appOrThis names an app for a notice ("this app" if macOS gave no name).
+func appOrThis(a paste.App) string {
+	if a.Name == "" {
+		return "this app"
+	}
+	return a.Name
+}
+
+// moreAppsPath is where the user adds apps to LucidType's list later.
+const moreAppsPath = "System Settings → Privacy & Security → System & App Protection Override → ⓘ next to LucidType"
+
+// notListedHowTo explains a paste (or copy) into an app that isn't on
+// LucidType's Choose Apps list.
+func notListedHowTo(a paste.App, forCopy bool) string {
+	name := appOrThis(a)
+	if forCopy {
+		return "LucidType may not be allowed to copy from " + name + ". To fix it, add " + name +
+			" in " + moreAppsPath + ". Or copy the text yourself (⌘C) and use Clipboard only mode."
+	}
+	return "LucidType may not be allowed to paste into " + name + ". Your text is on the clipboard: press ⌘V. " +
+		"To paste there automatically, add " + name + " in " + moreAppsPath + "."
 }
 
 // keystrokeHowTo is what the user must do to let LucidType paste for them,
@@ -118,9 +163,7 @@ func requireAccessibility() error {
 // step-by-step form; false gives the one-paragraph notice form.
 func keystrokeHowTo(perm paste.Permission, numbered bool) string {
 	if perm == paste.ChosenAppsOnly {
-		return "LucidType may only control the apps you chose, so pasting anywhere else fails. " +
-			"In System Settings → Privacy & Security → System & App Protection Override, click ⓘ next to " +
-			"LucidType and turn on \"Control your entire Mac and all apps\"."
+		return "To add more apps later: " + moreAppsPath + "."
 	}
 	if paste.CanPrompt() {
 		return "Switch LucidType ON in System Settings → Privacy & Security → Accessibility, then try again."
@@ -128,14 +171,15 @@ func keystrokeHowTo(perm paste.Permission, numbered bool) string {
 	where := appLocation()
 	if numbered {
 		return "On the System & App Protection Override page:\n" +
-			"1. Click + below the list.\n" +
-			"2. Pick LucidType (in " + where + ") and click Open.\n" +
-			"3. Choose \"Override System Protections\", not \"Choose Apps\".\n" +
-			"4. Click OK on each box macOS shows, then enter your Mac password."
+			"1. Click + below the list, then LucidType (under \"Recently Requested\"). " +
+			"Not there? Click \"Choose App…\" and pick LucidType in " + where + ".\n" +
+			"2. Click \"Choose Apps\". (Not \"Override System Protections\": that's control of everything.)\n" +
+			"3. Add the apps you write in: TextEdit, Mail, Outlook, Teams, your browser…\n" +
+			"4. If macOS asks \"Ask First\" or \"At Any Time\", pick \"At Any Time\"."
 	}
-	return "In System Settings → Privacy & Security → System & App Protection Override (opening it now): " +
-		"click +, pick LucidType (in " + where + "), choose \"Override System Protections\", " +
-		"then OK each box and enter your password."
+	return "Your text is on the clipboard: press ⌘V. To let LucidType paste for you, in System Settings → " +
+		"Privacy & Security → System & App Protection Override (opening it now): click +, pick LucidType, " +
+		"click \"Choose Apps\" and add the apps you write in."
 }
 
 // appLocation names the folder LucidType.app is in, the way Finder's
