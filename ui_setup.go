@@ -184,57 +184,30 @@ func buildSetupWindow() fyne.Window {
 
 // ---- Step: Hotkeys (T.J., 2026-12-09: choose the hotkeys during setup) ----
 
-// hotkeyPicker is one chord's modifier checkboxes + key dropdown, the same
-// controls as Settings.
-type hotkeyPicker struct {
-	what string
-	mods *modifierChecks
-	key  *widget.Select
-}
-
-func (h hotkeyPicker) keyName() string {
-	if i := h.key.SelectedIndex(); i >= 0 {
-		return AllowedKeys[i]
-	}
-	return ""
-}
-
 func newWelcomeSetupStep(cfg Config) setupStep {
-	pickers := []hotkeyPicker{
-		{"Dictate", newModifierChecks(cfg.HotkeyModifiers), newKeySelect(cfg.HotkeyKey)},
-		{"Clean up", newModifierChecks(cfg.CleanupHotkeyModifiers), newKeySelect(cfg.CleanupHotkeyKey)},
-		{"Rewrite", newModifierChecks(cfg.RewriteHotkeyModifiers), newKeySelect(cfg.RewriteHotkeyKey)},
-	}
-	rows := []formRow{}
-	for _, h := range pickers {
-		rows = append(rows, row(h.what+":", container.NewHBox(h.mods.box(), h.key)))
-	}
+	win := func() fyne.Window { return setupWin }
+	dict := newHotkeyField(cfg.HotkeyModifiers, cfg.HotkeyKey, win)
+	clean := newHotkeyField(cfg.CleanupHotkeyModifiers, cfg.CleanupHotkeyKey, win)
+	rw := newHotkeyField(cfg.RewriteHotkeyModifiers, cfg.RewriteHotkeyKey, win)
+	linkHotkeyFields(map[*hotkeyField]string{dict: "Dictate", clean: "Clean up", rw: "Rewrite"})
 	return setupStep{
 		title: "Welcome to LucidType: your hotkeys",
 		body: container.NewVBox(
 			hint("LucidType types what you say into any app, and fixes or restyles text you've selected. "+
-				"Each of the three starts from a hotkey. Keep these, or pick your own:"),
-			form(rows...),
+				"Each starts from a hotkey. Keep these, or press Change and type the keys you want:"),
+			form(
+				row("Dictate:", dict.box),
+				row("Clean up:", clean.box),
+				row("Rewrite:", rw.box),
+			),
 			hint("Dictate: hold it, speak, let go. Clean up and Rewrite: select text first, then press it."),
 			hint("This setup takes about two minutes. You can change everything later in Settings "+
 				"("+trayMenuWhere+"), or run this setup again from the same menu."),
 		),
 		onLeave: func(d *Config) error {
-			seen := map[string]string{}
-			for _, h := range pickers {
-				m := h.mods.selected()
-				if len(m) == 0 {
-					return fmt.Errorf("%s needs at least one of Ctrl, Alt, Shift or Win.", h.what)
-				}
-				chord := HotkeyDisplay(m, h.keyName())
-				if other, dup := seen[chord]; dup {
-					return fmt.Errorf("%s and %s are both %s; give each its own hotkey.", other, h.what, chord)
-				}
-				seen[chord] = h.what
-			}
-			d.HotkeyModifiers, d.HotkeyKey = pickers[0].mods.selected(), pickers[0].keyName()
-			d.CleanupHotkeyModifiers, d.CleanupHotkeyKey = pickers[1].mods.selected(), pickers[1].keyName()
-			d.RewriteHotkeyModifiers, d.RewriteHotkeyKey = pickers[2].mods.selected(), pickers[2].keyName()
+			d.HotkeyModifiers, d.HotkeyKey = dict.Modifiers(), dict.Key()
+			d.CleanupHotkeyModifiers, d.CleanupHotkeyKey = clean.Modifiers(), clean.Key()
+			d.RewriteHotkeyModifiers, d.RewriteHotkeyKey = rw.Modifiers(), rw.Key()
 			return nil
 		},
 	}
