@@ -37,6 +37,9 @@ type setupStep struct {
 	body  fyne.CanvasObject
 	// onShow runs each time the step appears (optional), e.g. to focus a box.
 	onShow func()
+	// onHide runs when the step is left by Back or Next, or the window
+	// closes (optional), e.g. to release the microphone.
+	onHide func()
 	// onLeave copies the step's fields into the draft config when the user
 	// presses Next (optional). A non-nil error keeps the user on the step
 	// and is shown under the step's content.
@@ -75,6 +78,7 @@ func buildSetupWindow() fyne.Window {
 	draft := currentConfig()
 
 	steps := []setupStep{newWelcomeSetupStep(draft), setupSpeechStep(draft)}
+	steps = append(steps, setupMicSteps(draft)...)
 	steps = append(steps, setupPermissionSteps(draft)...)
 	steps = append(steps, newAISetupStep(draft), newTrySetupStep(draft))
 
@@ -91,7 +95,13 @@ func buildSetupWindow() fyne.Window {
 	skipBtn := widget.NewButton("Skip setup", nil)
 
 	cur := 0
+	hideCurrent := func() {
+		if h := steps[cur].onHide; h != nil {
+			h()
+		}
+	}
 	show := func(i int) {
+		hideCurrent()
 		cur = i
 		s := steps[i]
 		title.SetText(s.title)
@@ -154,6 +164,7 @@ func buildSetupWindow() fyne.Window {
 	skipBtn.OnTapped = func() { finish(true) }
 
 	w.SetOnClosed(func() {
+		hideCurrent()
 		setupWin = nil
 		if !finished {
 			// Closed with the X: keep setup pending, so it opens again next
@@ -312,6 +323,38 @@ func newTrySetupStep(cfg Config) setupStep {
 			if setupWin != nil {
 				setupWin.Canvas().Focus(box)
 			}
+		},
+	}
+}
+
+// ---- Step: Microphone (T.J., 2026-12-09: pick the app's mic during setup,
+// on both platforms). Windows shows it as its own step; the Mac embeds
+// newMicSetupContent in its Microphone step once access is allowed. ----
+
+// newMicSetupContent is the picker + level bar + hint, and the picker itself
+// (so a step can start/stop its meter and read the choice).
+func newMicSetupContent(cfg Config) (fyne.CanvasObject, *micPicker) {
+	mic := newMicPicker(cfg.MicDeviceID)
+	body := container.NewVBox(
+		hint("Pick the microphone LucidType should listen to. \"System Default\" follows the default microphone in your system's sound settings."),
+		mic.combo,
+		hint("Speak now: the bar should move. If it stays flat, pick another microphone."),
+		mic.levelBar,
+	)
+	return body, mic
+}
+
+// newMicSetupStep is the stand-alone Microphone step.
+func newMicSetupStep(cfg Config) setupStep {
+	body, mic := newMicSetupContent(cfg)
+	return setupStep{
+		title:  "Microphone",
+		body:   body,
+		onShow: mic.StartMeter,
+		onHide: mic.StopMeter,
+		onLeave: func(d *Config) error {
+			d.MicDeviceID, d.MicDeviceName = mic.SelectedID(), mic.SelectedName()
+			return nil
 		},
 	}
 }
