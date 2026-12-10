@@ -139,6 +139,10 @@ type Config struct {
 	// PillStyle is the rewrite style used when PillFinish is "style":
 	// "professional", "concise", "confident" or "custom".
 	PillStyle string `json:"pill_style"`
+	// PillPos is where the user dragged the pill to (T.J., #659); nil =
+	// the default, bottom centre. Settings → Dictation → "Reset pill
+	// position" sets it back to nil.
+	PillPos *PillPos `json:"pill_pos,omitempty"`
 
 	// SetupPending is true from first run until the setup window is finished
 	// or skipped (ui_setup.go). Absent in older configs = false, so existing
@@ -453,6 +457,7 @@ func LoadConfig() (Config, string, bool) {
 	if validRewriteStyle(fromFile.PillStyle) {
 		cfg.PillStyle = fromFile.PillStyle
 	}
+	cfg.PillPos = fromFile.PillPos // nil (absent) = bottom centre
 	cfg.SetupPending = fromFile.SetupPending
 	cfg.DictateStartMode = "clear"
 	if fromFile.DictateStartMode == "append" {
@@ -643,6 +648,15 @@ const (
 	dictationModePillPolished = "pill_polished" // Hands-free – polished
 )
 
+// dictationModes is the one list of dictation modes, in menu order, with
+// the names the user sees. Settings and the tray menu both build from it.
+var dictationModes = []struct{ Key, Label string }{
+	{dictationModeLive, "Live at pauses"},
+	{dictationModeWindow, "LucidType window"},
+	{dictationModePill, "Hands-free – raw"},
+	{dictationModePillPolished, "Hands-free – polished"},
+}
+
 // Helper-pill finishes (Config.PillFinish).
 const (
 	pillFinishRaw     = "raw" // the pill's "Raw" button; not a saved PillFinish
@@ -708,4 +722,32 @@ func validRewriteStyle(s string) bool {
 		}
 	}
 	return false
+}
+
+// PillPos is a dragged pill's spot, as fractions of the screen's work area
+// (the screen minus the taskbar or Dock). Both platforms follow this text:
+//   - X: the pill's LEFT edge, as a fraction of the free width (work width
+//     minus pill width): 0 = against the left edge, 1 = against the right.
+//   - Y: the pill's BOTTOM edge, as a fraction of the work height above the
+//     work area's bottom: 0 = on the taskbar/Dock, 1 = at the top.
+//
+// The bottom edge is what stays put, so a pill that grows (the Style menu,
+// a message) grows upward wherever it is, as it does by default; if that
+// would push it off the top, it's clamped back on screen. Fractions, not
+// pixels, so one saved spot works on whichever screen the user is typing on
+// (the pill can't be dragged between screens).
+type PillPos struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+// clampUnit keeps a fraction between 0 and 1.
+func clampUnit(f float64) float64 {
+	if f < 0 {
+		return 0
+	}
+	if f > 1 {
+		return 1
+	}
+	return f
 }

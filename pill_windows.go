@@ -6,6 +6,7 @@ package main
 
 import (
 	"log"
+	"math"
 	"unsafe"
 
 	"fyne.io/fyne/v2"
@@ -23,6 +24,8 @@ var (
 	procSetWindowLongPtrW = user32.NewProc("SetWindowLongPtrW")
 	procMonitorFromWindow = user32.NewProc("MonitorFromWindow")
 	procGetMonitorInfoW   = user32.NewProc("GetMonitorInfoW")
+	procGetWindowRect     = user32.NewProc("GetWindowRect")
+	procGetCursorPos      = user32.NewProc("GetCursorPos")
 
 	// DwmSetWindowAttribute rounds the pill's window itself (Windows 11).
 	procDwmSetWindowAttribute = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
@@ -107,8 +110,8 @@ func makePillNonActivating(w fyne.Window) {
 	})
 }
 
-// placePill puts the pill at the bottom centre of the remembered work area,
-// just above the taskbar. size is in Fyne units; the window's own scale
+// placePill puts the pill where the user dragged it (pillSavedPos), or at
+// the bottom centre of the remembered work area, just above the taskbar. size is in Fyne units; the window's own scale
 // turns it into pixels. Must run on the Fyne thread.
 func placePill(w fyne.Window, size fyne.Size) {
 	nw, ok := w.(driver.NativeWindow)
@@ -129,7 +132,105 @@ func placePill(w fyne.Window, size fyne.Size) {
 		}
 		x := work.Left + (work.Right-work.Left-pw)/2
 		y := work.Bottom - ph - gap
+		if p := pillSavedPos; p != nil { // see PillPos for the convention
+			x = work.Left + int32(math.Round(p.X*float64(work.Right-work.Left-pw)))
+			y = work.Bottom - int32(math.Round(p.Y*float64(work.Bottom-work.Top))) - ph
+			x = clampInt32(x, work.Left, work.Right-pw)
+			y = clampInt32(y, work.Top, work.Bottom-ph)
+		}
 		procSetWindowPos.Call(wc.HWND, pillTopmost, uintptr(x), uintptr(y), uintptr(pw), uintptr(ph),
 			swpNoActivateFlag)
 	})
+}
+
+// winPoint is Win32's POINT.
+type winPoint struct{ X, Y int32 }
+
+// The drag's starting point: the cursor and the window's top-left, in
+// screen pixels. Fyne thread only.
+var pillDragFrom struct{ cursor, window winPoint }
+
+// pillDragStart notes where the cursor and the pill are as a drag begins.
+func pillDragStart(w fyne.Window) {
+	nw, ok := w.(driver.NativeWindow)
+	if !ok {
+		return
+	}
+	nw.RunNative(func(ctx any) {
+		wc, ok := ctx.(driver.WindowsWindowContext)
+		if !ok {
+			return
+		}
+		var r windows.Rect
+		procGetWindowRect.Call(wc.HWND, uintptr(unsafe.Pointer(&r)))
+		procGetCursorPos.Call(uintptr(unsafe.Pointer(&pillDragFrom.cursor)))
+		pillDragFrom.window = winPoint{X: r.Left, Y: r.Top}
+	})
+}
+
+// pillDragMove puts the pill where the drag has taken it: its start spot
+// plus how far the cursor has moved, kept inside the work area.
+// SWP_NOACTIVATE: moving it never takes focus from the app being typed in.
+func pillDragMove(w fyne.Window) {
+	nw, ok := w.(driver.NativeWindow)
+	if !ok {
+		return
+	}
+	nw.RunNative(func(ctx any) {
+		wc, ok := ctx.(driver.WindowsWindowContext)
+		if !ok {
+			return
+		}
+		var r windows.Rect
+		var c winPoint
+		procGetWindowRect.Call(wc.HWND, uintptr(unsafe.Pointer(&r)))
+		procGetCursorPos.Call(uintptr(unsafe.Pointer(&c)))
+		x := pillDragFrom.window.X + c.X - pillDragFrom.cursor.X
+		y := pillDragFrom.window.Y + c.Y - pillDragFrom.cursor.Y
+		if work := pillWork; work.Right > work.Left {
+			x = clampInt32(x, work.Left, work.Right-(r.Right-r.Left))
+			y = clampInt32(y, work.Top, work.Bottom-(r.Bottom-r.Top))
+		}
+		procSetWindowPos.Call(wc.HWND, pillTopmost, uintptr(x), uintptr(y), 0, 0,
+			swpNoSizeFlag|swpNoActivateFlag)
+	})
+}
+
+// pillPositionFraction reports where the pill is now, in PillPos's
+// fractions. ok is false when it can't tell.
+func pillPositionFraction(w fyne.Window) (fx, fy float64, ok bool) {
+	nw, isNative := w.(driver.NativeWindow)
+	if !isNative {
+		return 0, 0, false
+	}
+	nw.RunNative(func(ctx any) {
+		wc, isWin := ctx.(driver.WindowsWindowContext)
+		if !isWin {
+			return
+		}
+		var r windows.Rect
+		if got, _, _ := procGetWindowRect.Call(wc.HWND, uintptr(unsafe.Pointer(&r))); got == 0 {
+			return
+		}
+		work := pillWork
+		freeW := (work.Right - work.Left) - (r.Right - r.Left)
+		workH := work.Bottom - work.Top
+		if work.Right <= work.Left || freeW <= 0 || workH <= 0 {
+			return
+		}
+		fx = clampUnit(float64(r.Left-work.Left) / float64(freeW))
+		fy = clampUnit(float64(work.Bottom-r.Bottom) / float64(workH))
+		ok = true
+	})
+	return fx, fy, ok
+}
+
+func clampInt32(v, lo, hi int32) int32 {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
 }

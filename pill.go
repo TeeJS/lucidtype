@@ -83,6 +83,77 @@ type pillSession struct {
 	closed    bool // set when the window closes; Fyne thread only
 }
 
+// pillSavedPos is where the user last dragged the pill (fractions, see
+// PillPos), or nil for the default bottom centre. The platform placePill
+// reads it. Touched only on the Fyne thread.
+var pillSavedPos *PillPos
+
+// pillGrip is the ⋮ handle at the pill's left end: drag it to move the pill
+// (T.J., #659). Dragging moves the window directly and never activates it,
+// so the app being typed into keeps keyboard focus. When the drag ends, the
+// spot is saved and the pill opens there next time.
+type pillGrip struct {
+	widget.BaseWidget
+	s        *pillSession
+	dragging bool
+}
+
+func newPillGrip(s *pillSession) *pillGrip {
+	g := &pillGrip{s: s}
+	g.ExtendBaseWidget(g)
+	return g
+}
+
+func (g *pillGrip) CreateRenderer() fyne.WidgetRenderer {
+	return widget.NewSimpleRenderer(widget.NewIcon(theme.MoreVerticalIcon()))
+}
+
+// Dragged moves the window with the mouse. It deliberately ignores Fyne's
+// DX/DY: those are measured inside the window, and the window is moving
+// under the pointer, so they'd jitter. The platform half instead moves the
+// window by how far the OS cursor has moved on screen since the drag began.
+func (g *pillGrip) Dragged(*fyne.DragEvent) {
+	if !g.dragging { // no MouseDown seen (shouldn't happen): start from here
+		g.dragging = true
+		pillDragStart(g.s.win)
+	}
+	pillDragMove(g.s.win)
+}
+
+// MouseDown starts the drag from the exact press point. Fyne only reports a
+// drag once the mouse has moved a few pixels, so starting there would make
+// the pill lag the pointer by that much.
+func (g *pillGrip) MouseDown(*desktop.MouseEvent) {
+	g.dragging = true
+	pillDragStart(g.s.win)
+}
+
+func (g *pillGrip) MouseUp(*desktop.MouseEvent) {}
+
+// DragEnd remembers the new spot for this pill (so growing it for the Style
+// menu doesn't snap it back) and saves it for the next one.
+func (g *pillGrip) DragEnd() {
+	g.dragging = false // the next press starts afresh
+	fx, fy, ok := pillPositionFraction(g.s.win)
+	if !ok {
+		return
+	}
+	p := PillPos{X: fx, Y: fy}
+	pillSavedPos = &p
+	go savePillPos(&p)
+}
+
+// savePillPos stores the pill's spot in config.json. It changes only that
+// one field, starting from the live config, so nothing else moves.
+func savePillPos(p *PillPos) {
+	next := currentConfig()
+	next.PillPos = p
+	if err := next.Save(); err != nil {
+		log.Printf("pill: saving position: %v", err)
+	}
+	appConfig.Store(&next)
+}
+
 // pillBorderColor is the pill's outline colour: the theme's accent blue, the
 // same as the selected button, so it stands out over dark windows (T.J.,
 // #648). Both platform halves draw their outline in this one colour.
@@ -115,6 +186,11 @@ func openPill(cfg Config) *pillSession {
 
 	ready := make(chan struct{})
 	fyne.Do(func() {
+		pillSavedPos = nil
+		if cfg.PillPos != nil {
+			p := PillPos{X: clampUnit(cfg.PillPos.X), Y: clampUnit(cfg.PillPos.Y)}
+			pillSavedPos = &p
+		}
 		s.build(customSet)
 		showPillWindow(s.win)
 		s.fit()
@@ -163,7 +239,8 @@ func (s *pillSession) build(customSet bool) {
 	s.msgBox = container.NewBorder(nil, nil, nil, s.msgClose, s.status)
 	s.msgBox.Hide()
 
-	s.row = container.NewHBox(mic, levelSlot, s.rawBtn, s.cleanBtn, s.styleBtn, layout.NewSpacer(), closeBtn)
+	grip := newPillGrip(s)
+	s.row = container.NewHBox(grip, mic, levelSlot, s.rawBtn, s.cleanBtn, s.styleBtn, layout.NewSpacer(), closeBtn)
 
 	// The Style menu opens ABOVE the row by growing the pill upward (a Fyne
 	// pop-up can't leave a 44-unit-tall window).

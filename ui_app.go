@@ -196,15 +196,10 @@ func refreshTrayModeMenu() {
 	}
 	mode := currentConfig().DictationMode
 	var items []*fyne.MenuItem
-	for _, m := range []struct{ key, label string }{
-		{dictationModeLive, "Live at pauses"},
-		{dictationModeWindow, "LucidType window"},
-		{dictationModePill, "Hands-free – raw"},
-		{dictationModePillPolished, "Hands-free – polished"},
-	} {
+	for _, m := range dictationModes {
 		m := m
-		it := fyne.NewMenuItem(m.label, func() { setDictationModeFromTray(m.key) })
-		it.Checked = m.key == mode
+		it := fyne.NewMenuItem(m.Label, func() { setDictationModeFromTray(m.Key) })
+		it.Checked = m.Key == mode
 		items = append(items, it)
 	}
 	trayModeItem.ChildMenu.Items = items

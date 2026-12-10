@@ -98,8 +98,11 @@ func buildSettingsWindow() fyne.Window {
 	// old "Dictate in LucidType" checkbox; the two Hands-free modes are
 	// press-to-start, press-to-stop with one paste at the end (pill.go),
 	// either raw or polished by the AI first.
-	modeLabels := []string{"Live at pauses", "LucidType window", "Hands-free – raw", "Hands-free – polished"}
-	modeKeys := []string{dictationModeLive, dictationModeWindow, dictationModePill, dictationModePillPolished}
+	var modeLabels, modeKeys []string
+	for _, m := range dictationModes {
+		modeLabels = append(modeLabels, m.Label)
+		modeKeys = append(modeKeys, m.Key)
+	}
 	liveHint := hint("(Hold the hotkey and talk. Text is pasted at the cursor each time you pause. Let go to stop.)")
 	windowHint := hint("(The hotkey opens a LucidType window and listens until you click \"Done Dictating\" or press the hotkey again. Then the review window lets you clean it up before it's pasted where you started.)")
 	pillHint := hint("(Press the hotkey to start: a small bar appears at the bottom of the screen. Press it again to stop, and everything you said is pasted once at the cursor, exactly as you said it. Esc or the bar's X cancels and throws it away. The bar's Cleanup and Style buttons polish one recording.)")
@@ -130,6 +133,16 @@ func buildSettingsWindow() fyne.Window {
 		}
 	}
 	setShown(pillStyleBox, pillFinishSelect.SelectedIndex() == 1)
+	// Reset pill position: puts a dragged pill back at the bottom centre.
+	// Saved at once (like the tray menu), not on Save, so there's no way
+	// for it to be lost; Save keeps whatever is live.
+	pillResetBtn := widget.NewButton("Reset pill position", nil)
+	pillResetHint := hint("(Drag the pill by its ⋮ handle to move it; it opens there next time. This puts it back at the bottom centre.)")
+	pillResetBtn.OnTapped = func() {
+		savePillPos(nil)
+		pillResetBtn.SetText("Reset pill position ✓")
+	}
+	pillResetBox := container.NewHBox(pillResetBtn)
 	pillStyleHint := hint("(Style uses the AI and prompts in Settings → Rewrite. Custom needs a custom prompt there.)")
 
 	modeRadio := widget.NewRadioGroup(modeLabels, nil)
@@ -142,6 +155,8 @@ func buildSettingsWindow() fyne.Window {
 		setShown(pillFinishBox, i == 3)
 		setShown(pillStyleBox, i == 3 && pillFinishSelect.SelectedIndex() == 1)
 		setShown(pillStyleHint, i == 3)
+		setShown(pillResetBox, i == 2 || i == 3)
+		setShown(pillResetHint, i == 2 || i == 3)
 	}
 	modeTouched := false // set once the user changes the mode here
 	modeRadio.OnChanged = func(string) {
@@ -214,6 +229,8 @@ func buildSettingsWindow() fyne.Window {
 			pillFinishBox,
 			pillStyleBox,
 			pillStyleHint,
+			pillResetBox,
+			pillResetHint,
 		),
 	)
 
@@ -442,6 +459,7 @@ func buildSettingsWindow() fyne.Window {
 			next.DictationMode = currentConfig().DictationMode
 		}
 		next.DictateInWindow = next.DictationMode == dictationModeWindow
+		next.PillPos = currentConfig().PillPos // dragged/reset live, never from this window
 		if i := pillFinishSelect.SelectedIndex(); i >= 0 {
 			next.PillFinish = finishKeys[i]
 		}
