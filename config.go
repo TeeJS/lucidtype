@@ -134,9 +134,8 @@ type Config struct {
 
 	// PillFinish is what Hands-free – polished does when you stop:
 	// "cleanup" (the cleanup AI) or "style" (the rewrite AI with PillStyle).
-	// In Hands-free – polished, a Cleanup or Style click on the recording
-	// bar is saved here as the new starting choice (T.J. #750). Raw, and any
-	// click in Hands-free – raw, is for that one recording only.
+	// The recording bar's buttons (Raw / Cleanup / Style) change it for one
+	// recording only; each new bar opens on this choice again (T.J. #811).
 	PillFinish string `json:"pill_finish"`
 	// PillStyle is the rewrite style used when PillFinish is "style":
 	// "professional", "concise", "confident" or "custom".
