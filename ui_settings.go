@@ -76,8 +76,8 @@ func buildSettingsWindow() fyne.Window {
 	serverEdit := newEntry(current.WhisperHost)
 	portEdit := newEntry(strconv.Itoa(current.WhisperPort))
 	languageEdit := newEntry(current.Language)
-	dictMods := newModifierChecks(current.HotkeyModifiers)
-	keyCombo := newKeySelect(current.HotkeyKey)
+	settingsWinFn := func() fyne.Window { return settingsWin }
+	dictHK := newHotkeyField(current.HotkeyModifiers, current.HotkeyKey, settingsWinFn)
 	silenceEdit := newEntry(strconv.Itoa(current.SilenceDurationMs))
 
 	dictStartOptions := []string{"Start with an empty box", "Keep the last dictation and add to it"}
@@ -132,11 +132,8 @@ func buildSettingsWindow() fyne.Window {
 		)),
 		widget.NewSeparator(),
 		group("Hotkey",
-			widget.NewLabel("Modifiers (at least one required):"),
-			dictMods.box(),
-			widget.NewLabel("Key:"),
-			keyCombo,
-			widget.NewLabel("(Hotkey changes apply when you press Save.)"),
+			dictHK.box,
+			widget.NewLabel("(Press Change, then type the keys you want. Applies when you press Save.)"),
 		),
 		widget.NewSeparator(),
 		group("Streaming",
@@ -204,8 +201,7 @@ func buildSettingsWindow() fyne.Window {
 	)
 
 	// ---------------- Cleanup tab ----------------
-	cleanMods := newModifierChecks(current.CleanupHotkeyModifiers)
-	cleanupKeyCombo := newKeySelect(current.CleanupHotkeyKey)
+	cleanHK := newHotkeyField(current.CleanupHotkeyModifiers, current.CleanupHotkeyKey, settingsWinFn)
 	endpointEdit := newEntry(current.CleanerEndpoint)
 	modelEdit := newEntry(current.CleanerModel)
 	apiKeyEdit := newPasswordEntry(current.APIKey)
@@ -225,8 +221,7 @@ func buildSettingsWindow() fyne.Window {
 	promptEdit := newPromptBox(current.CleanerSystemPrompt)
 
 	cleanupRows := []formRow{
-		row("Hotkey modifiers:", cleanMods.box()),
-		row("Hotkey key:", cleanupKeyCombo),
+		row("Hotkey:", cleanHK.box),
 	}
 	cleanupRows = append(cleanupRows, cleanAI.rows()...)
 	cleanupRows = append(cleanupRows, row("Request timeout (ms):", timeoutEdit))
@@ -240,8 +235,8 @@ func buildSettingsWindow() fyne.Window {
 	)
 
 	// ---------------- Rewrite tab ----------------
-	rwMods := newModifierChecks(current.RewriteHotkeyModifiers)
-	rwKeyCombo := newKeySelect(current.RewriteHotkeyKey)
+	rwHK := newHotkeyField(current.RewriteHotkeyModifiers, current.RewriteHotkeyKey, settingsWinFn)
+	linkHotkeyFields(map[*hotkeyField]string{dictHK: "Dictate", cleanHK: "Cleanup", rwHK: "Rewrite"})
 	rwEndpointEdit := newEntry(current.RewriteEndpoint)
 	rwModelEdit := newEntry(current.RewriteModel)
 	rwApiKeyEdit := newPasswordEntry(current.RewriteAPIKey)
@@ -274,8 +269,7 @@ func buildSettingsWindow() fyne.Window {
 	rwCustomEdit := newPromptBox(current.RewritePromptCustom)
 
 	rewriteRows := []formRow{
-		row("Hotkey modifiers:", rwMods.box()),
-		row("Hotkey key:", rwKeyCombo),
+		row("Hotkey:", rwHK.box),
 	}
 	rewriteRows = append(rewriteRows, rwAI.rows()...)
 	rewriteRows = append(rewriteRows, row("Request timeout (ms):", rwTimeoutEdit))
@@ -355,15 +349,7 @@ func buildSettingsWindow() fyne.Window {
 				log.Printf("settings: could not apply mic level: %v", verr)
 			}
 		}
-		mods := dictMods.selected()
-		if len(mods) == 0 {
-			showError("No modifier", "Select at least one modifier (Ctrl/Alt/Shift/Win).")
-			return
-		}
-		next.HotkeyModifiers = mods
-		if i := keyCombo.SelectedIndex(); i >= 0 {
-			next.HotkeyKey = AllowedKeys[i]
-		}
+		next.HotkeyModifiers, next.HotkeyKey = dictHK.Modifiers(), dictHK.Key()
 		next.NotifyColorChange = notifyColor.Checked
 		next.NotifyBeep = notifyBeep.Checked
 		next.RestoreClipboard = restoreClipboard.Checked
@@ -380,15 +366,7 @@ func buildSettingsWindow() fyne.Window {
 		}
 
 		// --- Cleanup mode ---
-		cmods := cleanMods.selected()
-		if len(cmods) == 0 {
-			showError("No cleanup modifier", "Select at least one modifier for the cleanup hotkey.")
-			return
-		}
-		next.CleanupHotkeyModifiers = cmods
-		if i := cleanupKeyCombo.SelectedIndex(); i >= 0 {
-			next.CleanupHotkeyKey = AllowedKeys[i]
-		}
+		next.CleanupHotkeyModifiers, next.CleanupHotkeyKey = cleanHK.Modifiers(), cleanHK.Key()
 		next.CleanerBackend = cleanAI.selected()
 		next.CleanerOwuiURL = strings.TrimSpace(cleanAI.owuiURL.Text)
 		next.CleanerOwuiAPIKey = strings.TrimSpace(cleanAI.owuiKey.Text)
@@ -413,15 +391,7 @@ func buildSettingsWindow() fyne.Window {
 		next.CleanerTimeoutMs = to
 
 		// --- Rewrite mode ---
-		rwmods := rwMods.selected()
-		if len(rwmods) == 0 {
-			showError("No rewrite modifier", "Select at least one modifier for the rewrite hotkey.")
-			return
-		}
-		next.RewriteHotkeyModifiers = rwmods
-		if i := rwKeyCombo.SelectedIndex(); i >= 0 {
-			next.RewriteHotkeyKey = AllowedKeys[i]
-		}
+		next.RewriteHotkeyModifiers, next.RewriteHotkeyKey = rwHK.Modifiers(), rwHK.Key()
 		next.RewriteEndpoint = rwEndpointEdit.Text
 		next.RewriteModel = rwModelEdit.Text
 		next.RewriteAPIKey = rwApiKeyEdit.Text

@@ -52,6 +52,9 @@ func startHotkeys() {
 func reregisterChangedHotkeys(old, next Config) {
 	hotkeysMu.Lock()
 	defer hotkeysMu.Unlock()
+	if hotkeysSuspended > 0 {
+		return // resumeHotkeys registers from the (new) current config
+	}
 	var changed []*hotkeyLoop
 	for _, l := range hotkeyLoops {
 		if l.stop != nil && l.chord(old) != l.chord(next) {
@@ -95,4 +98,42 @@ func waitPressOrStop(hk *hotkey.Hotkey, stop <-chan struct{}) bool {
 		}
 		return false
 	}
+}
+
+// hotkeysSuspended counts open "listening" hotkey fields (ui_hotkeyfield.go).
+var hotkeysSuspended int
+
+// suspendHotkeys unregisters all three chords so a hotkey field can hear
+// them as ordinary key presses. Pair every call with resumeHotkeys.
+func suspendHotkeys() {
+	hotkeysMu.Lock()
+	defer hotkeysMu.Unlock()
+	hotkeysSuspended++
+	if hotkeysSuspended > 1 {
+		return
+	}
+	for _, l := range hotkeyLoops {
+		if l.stop != nil {
+			l.halt()
+			l.stop = nil
+		}
+	}
+	log.Print("hotkeys: paused while a hotkey is being recorded")
+}
+
+// resumeHotkeys re-registers the chords from the current config.
+func resumeHotkeys() {
+	hotkeysMu.Lock()
+	defer hotkeysMu.Unlock()
+	if hotkeysSuspended == 0 {
+		return
+	}
+	hotkeysSuspended--
+	if hotkeysSuspended > 0 {
+		return
+	}
+	for _, l := range hotkeyLoops {
+		l.start()
+	}
+	log.Print("hotkeys: resumed")
 }
