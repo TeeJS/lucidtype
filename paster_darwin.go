@@ -69,12 +69,18 @@ var errNoAccessibility = errors.New("macOS hasn't allowed LucidType to type into
 var (
 	axNoticeMu   sync.Mutex
 	axNoticeLast time.Time
+	axPrompted   bool // asked macOS to list LucidType (once per run)
 )
 
 // requireAccessibility returns nil if LucidType may send keystrokes. If not,
-// it tells the user why nothing happened and opens the right settings page.
-// The notice is limited to once a minute, so holding a hotkey down doesn't
-// flood the screen.
+// it tells the user why nothing happened and gets them to the switch.
+//
+// The first time in a run, it asks macOS itself (AXIsProcessTrustedWithOptions
+// with the prompt option). That shows Apple's own dialog AND adds LucidType
+// to the Accessibility list, switched off. Only opening the settings page,
+// as we did at first, leaves LucidType out of the list entirely, so the user
+// had to find it with "+". After that, a repeat opens the page directly.
+// Either way, at most once a minute so a held hotkey doesn't flood.
 func requireAccessibility() error {
 	if paste.AXTrusted(false) {
 		return nil
@@ -84,15 +90,28 @@ func requireAccessibility() error {
 	if show {
 		axNoticeLast = time.Now()
 	}
+	firstAsk := show && !axPrompted
+	if firstAsk {
+		axPrompted = true
+	}
 	axNoticeMu.Unlock()
 	if show {
-		log.Print("paste: Accessibility not granted; opening System Settings")
-		go showTrayNotice("LucidType can't paste yet",
-			"Turn LucidType on in System Settings → Privacy & Security → Accessibility (opening it now), then try again.", true)
-		paste.OpenAccessibilitySettings()
+		go showTrayNotice("LucidType can't paste yet", axNoticeText, true)
+		if firstAsk {
+			log.Print("paste: Accessibility not granted; asking macOS to list LucidType")
+			paste.AXTrusted(true)
+		} else {
+			log.Print("paste: Accessibility not granted; opening System Settings")
+			paste.OpenAccessibilitySettings()
+		}
 	}
 	return errNoAccessibility
 }
+
+// axNoticeText names the setting both ways: macOS 27 retitled the
+// Accessibility list "System & App Protection Override".
+const axNoticeText = "Switch LucidType ON in System Settings → Privacy & Security → Accessibility " +
+	"(\"System & App Protection Override\" on newer macOS), then try again."
 
 // sourceApp is where the user was working when a flow started: on macOS,
 // the frontmost app. (paster_windows.go keeps an HWND instead.)
