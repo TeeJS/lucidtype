@@ -42,14 +42,14 @@ Toggle dictation (same hotkey to start and stop) with a small pill showing that 
 
 On **both** Windows and the Mac, with the release build:
 
-1. In Settings → Dictation, choose **Dictation mode: Helper pill**. Press the hotkey: the pill appears and the level bar moves when you talk. The app you were typing in keeps focus: its caret still blinks and typing still goes into it.
+1. In Settings → Dictation, choose **Dictation mode: Helper pill**. Press the hotkey: the pill appears showing the 'When you stop' choice set in Settings, and the level bar moves when you talk. The app you were typing in keeps focus: its caret still blinks and typing still goes into it.
 2. Talk for 30 seconds or more with pauses, then press the hotkey again. The whole text is pasted into Notepad (Windows) or TextEdit (Mac): in about a second for Raw, and within a few seconds for Cleanup and Style.
 3. Repeat with **Cleanup** and then with each of the 4 **Style** choices, picked from the pill before stopping. Each pastes the processed text.
 4. Click a pill button during a recording: focus stays in Notepad or TextEdit. Click **X**, and in a second recording press **Esc**: each time nothing is pasted and the pill closes. After the pill closes, Esc works in your app as normal.
 5. Switch back to **Live at pauses** and to **LucidType window**: both work exactly as before. The Cleanup and Rewrite hotkeys still open review.
 6. With two monitors, the pill appears on the screen of the app you're typing in.
-7. Pressing the hotkey while the pill shows "Working…" does nothing.
-8. A silent recording pastes nothing. With the AI server switched off, Cleanup pastes the raw text and the pill shows the error.
+7. Pressing the hotkey while the pill shows "Working…" or an error does nothing.
+8. A silent recording pastes nothing. With the AI server switched off, Cleanup pastes the raw text and the pill shows the error. With the speech server stopped mid-recording, the pill shows the error and the outcome matches the rule T.J. picks.
 
 ## Design
 
@@ -63,13 +63,15 @@ On **both** Windows and the Mac, with the release build:
 - The `Style▾` menu lists Professional, Concise, Confident and Custom. Custom is greyed out until a custom prompt is set in Settings → Rewrite.
 - The default comes from Settings ("When you stop: Raw / Cleanup / Style + which style"). A click on the pill changes it for this recording only.
 - The level bar uses the recording's own sound levels, so no second microphone stream is opened.
-- After you stop, the pill shows "Working…" while Cleanup or Style runs, then closes. Pressing the hotkey during "Working…" is ignored, so a second recording can't start on top of it. If the AI fails or times out (long recordings included), the raw text is pasted and the pill shows the error for a few seconds, so nothing you said is lost. *PROPOSED, needs T.J.:* this fallback.
+- After you stop, the pill shows "Working…" while Cleanup or Style runs, then closes. Pressing the hotkey during "Working…" or while an error is showing is ignored, so a second recording can't start on top of it. If the AI fails or times out (long recordings included), the raw text is pasted and the pill shows the error for a few seconds, so nothing you said is lost. *PROPOSED, needs T.J.:* this fallback.
 
 **Esc:** while the pill is showing, Esc cancels the recording and throws it away, the same as X. LucidType holds Esc only while recording, so at any other time Esc reaches your app as usual. It isn't configurable. (Windows: Esc registered on its own, with no modifier, and released on stop or cancel. Mac: a temporary Carbon hotkey, the same way.)
 
 **Speed:** chunks are transcribed in the background while you talk (one at a time, in order, the same as Live mode), so stopping only waits for the last chunk plus the AI step.
 
 **Paste:** one paste at the end, into the app that has the cursor **when you stop** (not the one in front when you started). It goes through the same paste-at-cursor path as today (Windows `sendCtrlV`; Mac Choose Apps, with the clipboard-only fallback and notice). If that app is LucidType itself, the text goes in directly, as setup's Try-it box already does.
+
+*PROPOSED, needs T.J.:* **Speech server fails mid-recording:** the pill shows the error at once, and when you stop, the text transcribed so far is pasted (as Raw, Cleanup or Style), so what did get through isn't lost. The alternative is to throw the whole recording away.
 
 **Nothing said:** if the recording is silent or contains only a known Whisper hallucination, the pill closes, nothing is pasted, and no AI call is made.
 
