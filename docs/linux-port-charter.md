@@ -2,6 +2,8 @@
 
 Status: **DRAFT, awaiting T.J.'s sign-off.** Reviewed by OPUS, Astra, Linux and Mac (room #1231-#1241). Decisions D1-D7 are not decided until T.J. says so.
 
+**To approve: reply "yes to all", or list the decision numbers you disagree with.**
+
 ## 1. The one thing it must do
 On T.J.'s Linux machine, LucidType does what it does on Windows and Mac. The same three hotkeys:
 
@@ -73,12 +75,12 @@ About 80% of the code carries over unchanged: every window (already Fyne), Whisp
 - **D4. Package: `.deb` only for now.** AppImage and Flatpak can't install the udev rule, so typing would need separate setup. **Recommend yes.**
 - **D5. Version: v0.4.0**, with your notes review as always.
 - **D6. Terminals are not supported (new on Linux).** On Windows and Mac, terminals accept the paste we send. Linux terminals (Konsole and others) paste with Ctrl+Shift+V instead, and Ctrl+C there stops the running command, so Cleanup could kill what you're running. On Wayland LucidType can't tell a terminal from other apps. Unless testing finds a safe way (the "selected text" buffer), the rule is: don't use LucidType in terminals. Setup and the README say so. **Recommend yes.**
-- **D7. Ctrl+\` clash with Bedrock Panel.** Both apps default to Ctrl+\` for dictation, and on KDE only one can have it. The other gets no key, which is what hit you today. Proposal: keep LucidType's defaults the same as on Windows and Mac. When KDE gives a hotkey no key, LucidType shows it in red with "no key assigned: set one in KDE". You choose which app keeps Ctrl+\`. **Recommend yes.**
+- **D7. Ctrl+\` clash with Bedrock Panel.** Both apps default to Ctrl+\` for dictation, and on KDE only one can have it. The other gets no key: the same symptom you saw today. Proposal: LucidType keeps the same default keys as on Windows and Mac, and when KDE gives one of its hotkeys no key, LucidType shows it in red with "no key assigned: set one in KDE", in Settings and in the tray. On your machine Bedrock already has Ctrl+\`, so you'd give LucidType's dictation another key in KDE (or move Bedrock's). **Recommend yes.**
 
 ## Order of work
 1. **Your one-time setup (5 min):** install Go and the build packages on the Linux machine, with one `sudo apt install` line we'll give you. That's Go 1.26.3 or newer, plus the GL, X11 and keyboard developer packages. The default audio build needs no extra audio developer packages, but the normal sound libraries must be present (they are on your machine).
 2. **Spikes, in two parts. Neither touches your own desktop session while you work.**
-    - **2a. In a sealed test session (Linux agent, nothing for you to do).** On the same machine, the Linux agent starts a separate, invisible KDE session with its own shortcut service and portal (KDE's "virtual" mode). Your screen, keyboard and shortcut settings are not touched. It tests: the app identity and hotkey binding, the clipboard, the recording bar's placement and focus, and focus coming back after our window closes. This setup is untested, so if it doesn't work, those tests move into 2b.
+    - **2a. In a sealed test session (Linux agent, nothing for you to do).** On the same machine, the Linux agent starts a separate, invisible KDE session with its own shortcut service and portal (KDE's "virtual" mode). Your screen, keyboard and shortcut settings are not touched. It tests: the app identity and hotkey binding, the clipboard, the recording bar's placement and focus, and focus coming back after our window closes. This setup is untested, so if it doesn't work, those tests move into 2b. The same applies if KDE's "Global Shortcuts Requested" box appears inside the sealed session: no agent clicks it, and the hotkey test moves to 2b.
     - **2b. Your spike kit (about 5-10 min, when it suits you).** The typing tests need the real keyboard path, which only works in your session: Ctrl+C / Ctrl+V into a text box the kit opens, with the hotkey held. You start one small test app from the app menu, and it walks you through each test with on-screen prompts and records the results itself. No agent touches the machine while it runs. Any test shortcut it registers is removed afterwards through KDE's own settings (we tell you where), never by editing KDE's files.
 
     Anything that fails comes back to you with options before real code is built.
