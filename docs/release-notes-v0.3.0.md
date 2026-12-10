@@ -17,7 +17,7 @@
      - **Style:** rewritten as Professional, Concise, Confident or Custom.
   4. **Changed your mind?** Press **Esc** or click **X** at any time, even while the pill is working. The recording is thrown away and nothing is pasted.
 
-  The pill never takes the cursor away from your app, even when you click its buttons, so the text goes where you were typing. There's no review window in this mode; Cleanup and Rewrite hotkeys still give you one.
+  The pill never takes the cursor away from your app, even when you click its buttons, so the text goes where you were typing. There's no review window in these modes; the Cleanup and Rewrite hotkeys still give you one.
 - **"When you stop" setting.** For **Hands-free – polished**, choose Cleanup or a Style in Settings → Dictation. That's what the pill starts on.
 - **Dictation mode in the tray menu.** Right-click the tray icon (Mac: click the menu-bar icon) → **Dictation mode** to switch between **Live at pauses**, **LucidType window**, **Hands-free – raw** and **Hands-free – polished** without opening Settings.
 
