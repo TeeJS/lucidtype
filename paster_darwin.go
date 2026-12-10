@@ -198,7 +198,7 @@ func notListedHowTo(a paste.App, forCopy bool) string {
 			" in " + moreAppsPath + ". Or copy the text yourself (⌘C) and use Clipboard only mode."
 	}
 	return "LucidType may not be allowed to paste into " + name + ". Your text is on the clipboard: press ⌘V. " +
-		"To paste there automatically, add " + name + " in " + moreAppsPath + "."
+		"To paste there automatically, add " + name + " in " + moreAppsPath + " and set it to \"At Any Time\"."
 }
 
 // keystrokeHowTo is what the user must do to let LucidType paste for them,
@@ -206,7 +206,7 @@ func notListedHowTo(a paste.App, forCopy bool) string {
 // step-by-step form; false gives the one-paragraph notice form.
 func keystrokeHowTo(perm paste.Permission, numbered bool) string {
 	if perm == paste.ChosenAppsOnly {
-		return "To add more apps later, click \"Add apps…\" (also in Settings → General), then ⓘ next to LucidType."
+		return "To add more apps later, click \"Add apps…\" (also in Settings → General), then ⓘ next to LucidType, + and \"At Any Time\"."
 	}
 	if paste.CanPrompt() {
 		return "Switch LucidType ON in System Settings → Privacy & Security → Accessibility, then try again."
@@ -218,11 +218,11 @@ func keystrokeHowTo(perm paste.Permission, numbered bool) string {
 			"Not there? Click \"Choose App…\" and pick LucidType in " + where + ".\n" +
 			"2. Click \"Choose Apps\". (Not \"Override System Protections\": that's control of everything.)\n" +
 			"3. Add the apps you write in: TextEdit, Mail, Outlook, Teams, your browser…\n" +
-			"4. If macOS asks \"Ask First\" or \"At Any Time\", pick \"At Any Time\"."
+			"4. Next to each app, change \"Ask First\" to \"At Any Time\", then click Done. (With Ask First, macOS asks at every paste, and one \"No\" blocks that app.)"
 	}
 	return "Your text is on the clipboard: press ⌘V. To let LucidType paste for you, in System Settings → " +
 		"Privacy & Security → System & App Protection Override (opening it now): click +, pick LucidType, " +
-		"click \"Choose Apps\" and add the apps you write in."
+		"click \"Choose Apps\", add the apps you write in and set each to \"At Any Time\"."
 }
 
 // appLocation names the folder LucidType.app is in, the way Finder's
