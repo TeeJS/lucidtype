@@ -58,6 +58,12 @@ static int ltAXTrusted(int prompt) {
 	return AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts) ? 1 : 0;
 }
 
+// Post-event access is the narrower TCC service behind CGEventPost: "may this
+// app send keystrokes". Unlike the AX check, the request reliably makes macOS
+// show its prompt AND list the app (switched off) in Settings.
+static int ltPostEventAllowed(void) { return CGPreflightPostEventAccess() ? 1 : 0; }
+static int ltRequestPostEvent(void) { return CGRequestPostEventAccess() ? 1 : 0; }
+
 static void ltOpenAccessibilitySettings(void) {
 	NSURL *url = [NSURL URLWithString:
 		@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"];
@@ -269,6 +275,16 @@ func AXTrusted(prompt bool) bool {
 	}
 	return C.ltAXTrusted(C.int(p)) == 1
 }
+
+// CanPostEvents reports whether LucidType may send keystrokes, through
+// either grant: Accessibility, or the narrower post-event permission.
+// It never prompts.
+func CanPostEvents() bool { return C.ltPostEventAllowed() == 1 || AXTrusted(false) }
+
+// RequestPostEvents asks macOS for permission to send keystrokes: macOS
+// shows its own dialog (once per app build) and adds LucidType to the list
+// in System Settings, switched off. Returns true if already granted.
+func RequestPostEvents() bool { return C.ltRequestPostEvent() == 1 }
 
 // OpenAccessibilitySettings opens System Settings straight at the
 // Accessibility list, where the user switches LucidType on.
