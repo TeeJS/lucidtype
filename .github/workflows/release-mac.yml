@@ -1,0 +1,99 @@
+# macOS release: build LucidType.app (universal), sign it with T.J.'s
+# Developer ID, notarize + staple it, and attach a zip to a DRAFT GitHub
+# release. The steps live in packaging/mac/release.sh so they can be run and
+# tested on a Mac too; this file just wires them together.
+#
+# Triggers: pushing a v* tag (makes the draft release), or "Run workflow"
+# (workflow_dispatch: builds, signs, notarizes and keeps the zip as a run
+# artifact; no release). workflow_dispatch only appears once this file is on
+# the default branch.
+#
+# Secrets (names only; values are set by T.J. in the repo settings):
+# MAC_CERT_P12_BASE64, MAC_CERT_PASSWORD, APPLE_ID,
+# APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID. Missing any → the job fails
+# with a message naming them (release.sh check).
+#
+# Separate from the Windows release on purpose; they get merged later.
+name: release-mac
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # create the draft release and upload the zip
+
+concurrency:
+  group: release-mac-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # build-app.sh reads the version from git tags
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable   # latest stable Go, deliberately not pinned
+          cache-dependency-path: go.sum
+
+      - name: Version
+        id: ver
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v=${GITHUB_REF_NAME#v}; else v=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//'); v=${v:-0.0.0}; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "LucidType $v (build $GITHUB_RUN_NUMBER)"
+
+      - name: Build LucidType.app (universal, ad-hoc signed)
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          BUILD: ${{ github.run_number }}
+        run: packaging/mac/build-app.sh   # → build/LucidType.app
+
+      - name: Check signing secrets
+        env: &secrets   # only the steps that need them see the secrets (not the build)
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: packaging/mac/release.sh check
+
+      - name: Sign (Developer ID, hardened runtime)
+        env: *secrets
+        run: packaging/mac/release.sh sign build/LucidType.app
+
+      - name: Notarize and staple
+        env: *secrets
+        run: packaging/mac/release.sh notarize build/LucidType.app
+
+      - name: Zip
+        run: packaging/mac/release.sh zip build/LucidType.app "build/LucidType-${{ steps.ver.outputs.version }}-macOS.zip"
+
+      - name: Keep the zip as a run artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LucidType-${{ steps.ver.outputs.version }}-macOS
+          path: build/LucidType-${{ steps.ver.outputs.version }}-macOS.zip
+
+      - name: Draft GitHub release (tags only)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          ZIP: build/LucidType-${{ steps.ver.outputs.version }}-macOS.zip
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP" --clobber
+          else
+            gh release create "$TAG" "$ZIP" --draft --title "LucidType $TAG" --notes "Draft. macOS build attached; add release notes before publishing."
+          fi
+
+      - name: Remove the signing keychain
+        if: always()
+        run: packaging/mac/release.sh cleanup

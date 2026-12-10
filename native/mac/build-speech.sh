@@ -38,7 +38,7 @@ done
 NAME=lucidtype-speech          # must match speech.HelperName in internal/mac/speech
 MIN_MACOS=14.0                 # loads on 14+; the option is only offered on 26+ (speech.Available)
 SRC="$HERE/speech-server.swift"
-LIBS="$HERE/lib/Common.swift"
+LIB="$HERE/lib/Common.swift"
 PLIST="$HERE/speech-server.plist"
 OUT="$OUT_DIR/$NAME"
 
@@ -51,20 +51,20 @@ else
   ARCHES=$(uname -m)
 fi
 
-SLICES=""
+set --                          # the per-arch files, as a list safe for spaces in paths
 for arch in $ARCHES; do
   slice="$OUT"
   [ "$UNIVERSAL" = 1 ] && slice="$OUT.$arch"
   echo "build-speech: compiling $NAME ($arch)"
   xcrun swiftc -O -parse-as-library -target "$arch-apple-macos$MIN_MACOS" \
-    -o "$slice" "$SRC" $LIBS \
+    -o "$slice" "$SRC" "$LIB" \
     -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$PLIST"
-  SLICES="$SLICES $slice"
+  set -- "$@" "$slice"
 done
 
 if [ "$UNIVERSAL" = 1 ]; then
-  xcrun lipo -create $SLICES -output "$OUT"
-  rm -f $SLICES
+  xcrun lipo -create "$@" -output "$OUT"
+  rm -f "$@"
 fi
 
 codesign --force --sign - "$OUT"

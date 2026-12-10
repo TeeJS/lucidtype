@@ -64,15 +64,15 @@ if [ "$NATIVE" = 1 ]; then
 else
   GOARCHES="arm64 amd64"
 fi
-SLICES=""
+set --                          # the per-arch binaries, as a list safe for spaces in paths
 for goarch in $GOARCHES; do
   case $goarch in arm64) carch=arm64 ;; amd64) carch=x86_64 ;; esac
   echo "build-app: go build ($goarch)"
   (cd "$REPO" && CGO_ENABLED=1 GOOS=darwin GOARCH=$goarch CC="xcrun clang -arch $carch" \
     go build -trimpath -ldflags="-s -w" -o "$TMP/LucidType.$goarch" "$GO_PKG")
-  SLICES="$SLICES $TMP/LucidType.$goarch"
+  set -- "$@" "$TMP/LucidType.$goarch"
 done
-xcrun lipo -create $SLICES -output "$MACOS/LucidType"
+xcrun lipo -create "$@" -output "$MACOS/LucidType"
 
 # 2. Speech helper, same architectures.
 if [ "$NATIVE" = 1 ]; then
