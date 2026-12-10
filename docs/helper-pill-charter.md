@@ -1,6 +1,6 @@
 # Charter: Helper-pill dictation (third dictation mode)
 
-Status: **awaiting T.J.'s sign-off.** Drafted 2026-12-09 from T.J.'s answers in the room (#505, #509, #512, #514).
+Status: **approved by T.J. 2026-12-09 (#529), including A, B and C.** Drafted 2026-12-09 from T.J.'s answers in the room (#505, #509, #512, #514).
 
 ## The feature, from T.J.'s side
 
@@ -49,13 +49,13 @@ On **both** Windows and the Mac, with the release build:
 5. Switch back to **Live at pauses** and to **LucidType window**: both work exactly as before. The Cleanup and Rewrite hotkeys still open review.
 6. With two monitors, the pill appears on the screen of the app you're typing in.
 7. Pressing the hotkey while the pill shows "Working…" or an error does nothing.
-8. A silent recording pastes nothing. With the AI server switched off, Cleanup pastes the raw text and the pill shows the error. With the speech server stopped mid-recording, the pill shows the error and the outcome matches the rule T.J. picks.
+8. A silent recording pastes nothing. With the AI server switched off, Cleanup pastes the raw text and the pill shows the error. With the speech server stopped mid-recording, the pill shows the error and the text transcribed before the failure is pasted as Raw.
 
 ## Design
 
 **Dictation mode** (Settings → Dictation): **Live at pauses** (today's default), **LucidType window** (today's "Dictate in LucidType" checkbox) or **Helper pill** (new). The old checkbox setting becomes this choice automatically, so nobody's current mode changes. The old `dictate_in_window` field keeps being read for older configs (with a unit test).
 
-*PROPOSED, needs T.J.:* a **Dictation mode** submenu in the tray menu as well, so switching takes one right-click instead of opening Settings.
+*Approved (C):* a **Dictation mode** submenu in the tray menu as well, so switching takes one right-click instead of opening Settings.
 
 **Pill:**
 
@@ -64,7 +64,7 @@ On **both** Windows and the Mac, with the release build:
 - The `Style▾` menu lists Professional, Concise, Confident and Custom. Custom is greyed out until a custom prompt is set in Settings → Rewrite.
 - The default comes from Settings ("When you stop: Raw / Cleanup / Style + which style"). A click on the pill changes it for this recording only.
 - The level bar uses the recording's own sound levels, so no second microphone stream is opened.
-- After you stop, the pill shows "Working…" while Cleanup or Style runs, then closes. Pressing the hotkey during "Working…" or while an error is showing is ignored, so a second recording can't start on top of it. If the AI fails or times out (long recordings included), the raw text is pasted and the pill shows the error for a few seconds, so nothing you said is lost. *PROPOSED, needs T.J.:* this fallback.
+- After you stop, the pill shows "Working…" while Cleanup or Style runs, then closes. Pressing the hotkey during "Working…" or while an error is showing is ignored, so a second recording can't start on top of it. If the AI fails or times out (long recordings included), the raw text is pasted and the pill shows the error for a few seconds, so nothing you said is lost. *Approved (A).*
 
 **Esc:** while the pill is showing, Esc cancels the recording and throws it away, the same as X. LucidType holds Esc only while recording, so at any other time Esc reaches your app as usual. It isn't configurable. (Windows: Esc registered on its own, with no modifier, and released on stop or cancel. Mac: a temporary Carbon hotkey, the same way.)
 
@@ -72,7 +72,7 @@ On **both** Windows and the Mac, with the release build:
 
 **Paste:** one paste at the end, into the app that has the cursor **when you stop** (not the one in front when you started). It goes through the same paste-at-cursor path as today (Windows `sendCtrlV`; Mac Choose Apps, with the clipboard-only fallback and notice). If that app is LucidType itself, the text goes in directly, as setup's Try-it box already does.
 
-*PROPOSED, needs T.J.:* **Speech server fails mid-recording:** the pill shows "Speech server stopped responding; the rest wasn't transcribed" at once. When you stop, the text transcribed so far is pasted as Raw (no AI step), so what did get through isn't lost. If nothing was transcribed, nothing is pasted. The alternative is to throw the whole recording away.
+*Approved (B):* **Speech server fails mid-recording:** the pill shows "Speech server stopped responding; the rest wasn't transcribed" at once. When you stop, the text transcribed so far is pasted as Raw (no AI step), so what did get through isn't lost. If nothing was transcribed, nothing is pasted. 
 
 **Nothing said:** if the recording is silent or contains only a known Whisper hallucination, the pill closes, nothing is pasted, and no AI call is made.
 
