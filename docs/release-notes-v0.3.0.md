@@ -15,7 +15,7 @@
 
   The pill never takes the cursor away from your app, even when you click its buttons, so the text goes where you were typing. There's no review window in this mode; Cleanup and Rewrite hotkeys still give you one.
 - **"When you stop" setting.** Choose what the pill starts on (Raw, Cleanup or a Style) in Settings → Dictation. A click on the pill changes it for that recording only.
-- **Dictation mode in the tray menu.** Right-click the tray icon → **Dictation mode** to switch between **Live at pauses**, **LucidType window** and **Helper pill** without opening Settings.
+- **Dictation mode in the tray menu.** Right-click the tray icon (Mac: click the menu-bar icon) → **Dictation mode** to switch between **Live at pauses**, **LucidType window** and **Helper pill** without opening Settings.
 
 ## Changed
 
