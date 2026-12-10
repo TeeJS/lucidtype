@@ -86,9 +86,9 @@ func Transcribe(endpoint, language string, pcm []byte) (string, error) {
 	// Declare the format of audio we're about to send. The server uses
 	// these numbers to drive its internal resampler.
 	if err := sendEvent(conn, "audio-start", map[string]any{
-		"rate":     int(captureSampleRate),    // 48000
+		"rate":     int(captureSampleRate),        // 48000
 		"width":    int(captureBitsPerSample) / 8, // bytes per sample = 2
-		"channels": int(captureChannels),       // 1
+		"channels": int(captureChannels),          // 1
 	}, nil); err != nil {
 		return "", fmt.Errorf("send audio-start: %w", err)
 	}
@@ -232,4 +232,64 @@ func readEvent(r *bufio.Reader) (wyomingHeader, []byte, []byte, error) {
 		}
 	}
 	return hdr, dataBlock, payload, nil
+}
+
+// DescribeServer asks a Wyoming speech server what it is (the "describe"
+// event, answered with "info") and returns a short human label such as
+// "parakeet (nemo-parakeet-tdt-0.6b-v2)". Settings shows it as
+// "Connected: …" so the user can see which engine they're talking to;
+// LucidType itself works the same with any Wyoming speech-to-text server.
+func DescribeServer(endpoint string) (string, error) {
+	conn, err := net.DialTimeout("tcp", endpoint, 3*time.Second)
+	if err != nil {
+		return "", fmt.Errorf("can't reach %s", endpoint)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if err := sendEvent(conn, "describe", nil, nil); err != nil {
+		return "", err
+	}
+	reader := bufio.NewReader(conn)
+	for {
+		evt, data, _, err := readEvent(reader)
+		if err != nil {
+			return "", fmt.Errorf("no answer from %s", endpoint)
+		}
+		if evt.Type != "info" {
+			continue
+		}
+		raw := []byte(evt.Data)
+		if len(raw) == 0 {
+			raw = data
+		}
+		return describeLabel(raw), nil
+	}
+}
+
+// describeLabel turns a Wyoming "info" body into "program (model)". Pure,
+// so it's unit-tested. Falls back to "speech server" if it names nothing.
+func describeLabel(raw []byte) string {
+	var info struct {
+		ASR []struct {
+			Name   string `json:"name"`
+			Models []struct {
+				Name string `json:"name"`
+			} `json:"models"`
+		} `json:"asr"`
+	}
+	if json.Unmarshal(raw, &info) != nil || len(info.ASR) == 0 {
+		return "speech server"
+	}
+	a := info.ASR[0]
+	label := a.Name
+	if len(a.Models) > 0 && a.Models[0].Name != "" && a.Models[0].Name != a.Name {
+		if label == "" {
+			return a.Models[0].Name
+		}
+		label += " (" + a.Models[0].Name + ")"
+	}
+	if label == "" {
+		return "speech server"
+	}
+	return label
 }

@@ -98,11 +98,38 @@ func buildSettingsWindow() fyne.Window {
 	})
 	dictateInWindow.SetChecked(current.DictateInWindow)
 
+	// "Connected: …" line: asks the server what it is (Wyoming describe), on
+	// open and on "Check". Runs off the UI thread; a dead server only costs
+	// a 3 s timeout there, never a frozen window.
+	serverStatus := widget.NewLabel("")
+	checkServer := func() {
+		ep := strings.TrimSpace(serverEdit.Text) + ":" + strings.TrimSpace(portEdit.Text)
+		if strings.TrimSpace(serverEdit.Text) == "" {
+			serverStatus.SetText("Not set")
+			return
+		}
+		serverStatus.SetText("Checking…")
+		go func() {
+			label, err := DescribeServer(ep)
+			fyne.Do(func() {
+				if err != nil {
+					serverStatus.SetText("Not connected: " + err.Error())
+				} else {
+					serverStatus.SetText("Connected: " + label)
+				}
+			})
+		}()
+	}
+	checkServerBtn := widget.NewButton("Check", checkServer)
+	checkServer()
+
 	dictationTab := container.NewVBox(
-		group("Whisper Server", form(
+		group("Speech-to-text server", form(
 			row("Host (IP or DNS):", serverEdit),
 			row("Port:", portEdit),
 			row("Language:", languageEdit),
+			rightRow(container.NewHBox(checkServerBtn, serverStatus)),
+			rightRow(narrowHint("(Works with any Wyoming speech server: Whisper, Parakeet, …)")),
 		)),
 		widget.NewSeparator(),
 		group("Hotkey",
