@@ -14,8 +14,7 @@
 # --native builds only this Mac's architecture (faster while developing).
 #
 # Environment:
-#   GO_PKG   Go package to build (default ./packaging/mac/stub until the root
-#            package builds on darwin; then set GO_PKG=.)
+#   GO_PKG   Go package to build (default ., the LucidType app itself)
 #   VERSION  e.g. 0.2.0  (default: latest git tag without the "v")
 #   BUILD    e.g. 57     (default: number of commits on HEAD)
 #
@@ -42,7 +41,7 @@ for a in "$@"; do
   esac
 done
 
-GO_PKG=${GO_PKG:-./packaging/mac/stub}
+GO_PKG=${GO_PKG:-.}
 VERSION=${VERSION:-$(git -C "$REPO" describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')}
 VERSION=${VERSION:-0.0.0}
 BUILD=${BUILD:-$(git -C "$REPO" rev-list --count HEAD 2>/dev/null || echo 1)}
