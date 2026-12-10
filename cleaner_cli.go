@@ -73,6 +73,7 @@ type CLICleaner struct {
 	Backend      string // backendClaude / backendCodex / backendCopilot
 	SystemPrompt string
 	ClaudeToken  string // optional `claude setup-token` value (Claude only)
+	CodexModel   string // Codex only; "" = first model the account allows
 }
 
 // Clean sends the prompt + text to the CLI and returns its answer.
@@ -92,7 +93,7 @@ func (c *CLICleaner) Clean(ctx context.Context, text string) (string, error) {
 		// unchanged) and slightly faster than the combined input.
 		out, err = runClaudeCLI(ctx, strings.TrimSpace(c.SystemPrompt), text, c.ClaudeToken)
 	case backendCodex:
-		out, err = runCodexCLI(ctx, input)
+		out, err = runCodexCLI(ctx, input, c.CodexModel)
 	case backendCopilot:
 		out, err = runCopilotACP(ctx, input)
 	default:
@@ -231,7 +232,14 @@ func runClaudeCLI(ctx context.Context, systemPrompt, text, token string) (string
 
 // ---- Codex ----
 
-func runCodexCLI(ctx context.Context, input string) (string, error) {
+// codexArgs runs Codex as a plain text-in/text-out call, the same idea as
+// claudeArgs: a read-only sandbox, no saved session, no MCP servers, and
+// low reasoning effort (the user's own config may say "xhigh", which is
+// far too slow for a grammar fix). Measured 2026-12-09: ~7 s, answer only.
+var codexArgs = []string{"exec", "-", "--skip-git-repo-check", "--sandbox", "read-only",
+	"--ephemeral", "-c", "mcp_servers={}", "-c", "model_reasoning_effort=low"}
+
+func runCodexCLI(ctx context.Context, input, model string) (string, error) {
 	exe, err := findCLI("codex")
 	if err != nil {
 		return "", err
@@ -240,7 +248,17 @@ func runCodexCLI(ctx context.Context, input string) (string, error) {
 	// final answer to a file, which is what we want.
 	outFile := filepath.Join(cliWorkDir(), fmt.Sprintf("codex-reply-%d.txt", time.Now().UnixNano()))
 	defer os.Remove(outFile)
-	cmd := newCLICommand(ctx, exe, "exec", "-", "--skip-git-repo-check", "--output-last-message", outFile)
+	if model == "" {
+		model = defaultCodexModel()
+	}
+	args := append([]string{}, codexArgs...)
+	if model != "" {
+		// Override the model in the user's ~/.codex/config.toml, which may
+		// name one their ChatGPT sign-in isn't allowed to use.
+		args = append(args, "-m", model)
+	}
+	args = append(args, "--output-last-message", outFile)
+	cmd := newCLICommand(ctx, exe, args...)
 	if _, err := runOnce(ctx, "Codex", cmd, input); err != nil {
 		return "", err
 	}
