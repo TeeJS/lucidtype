@@ -22,8 +22,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-
-	"golang.design/x/hotkey"
 )
 
 // appConfig holds the runtime configuration as an atomically-swappable
@@ -199,8 +197,8 @@ func registerHotkey() {
 	}
 	display := HotkeyDisplay(cfg.HotkeyModifiers, cfg.HotkeyKey)
 
-	hk := hotkey.New(mods, key)
-	if err := hk.Register(); err != nil {
+	hk := newPlatformHotkey(mods, key)
+	if err := registerPlatformHotkey(hk); err != nil {
 		log.Printf("hotkey register failed (%s): %v", display, err)
 		return
 	}
@@ -225,7 +223,7 @@ func registerHotkey() {
 // returns once the chord is genuinely released — i.e. an UP that ISN'T
 // followed by another DOWN within debounceWindow. Shared by both dictation
 // flows (and the toggle-off detection in the continuous one).
-func waitForRelease(hk *hotkey.Hotkey, debounceWindow time.Duration) {
+func waitForRelease(hk *platformHotkey, debounceWindow time.Duration) {
 	for {
 		<-hk.Keyup()
 		timer := time.NewTimer(debounceWindow)
@@ -244,7 +242,7 @@ func waitForRelease(hk *hotkey.Hotkey, debounceWindow time.Duration) {
 // runPushToTalk is the classic dictation flow: record while the chord is held,
 // transcribe chunks as VAD reports pauses, paste each at the cursor, and stop
 // on release. Unchanged behavior from before the dictation-window feature.
-func runPushToTalk(hk *hotkey.Hotkey, debounceWindow time.Duration) {
+func runPushToTalk(hk *platformHotkey, debounceWindow time.Duration) {
 	log.Print("hotkey DOWN — recording started")
 	startRecordingIndicator()
 	rec := StartChunkedRecording(currentConfig().SilenceDurationMs)
@@ -275,7 +273,7 @@ func runPushToTalk(hk *hotkey.Hotkey, debounceWindow time.Duration) {
 // captured text to the review window. On Apply we put the result on the
 // clipboard (so a mis-focus is recoverable) and paste it at the cursor in the
 // app that was focused when dictation began.
-func runContinuousDictation(hk *hotkey.Hotkey, debounceWindow time.Duration) {
+func runContinuousDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	// Capture the source window BEFORE our window steals focus, so the final
 	// paste lands where the user started.
 	src := captureSourceApp()
@@ -410,8 +408,8 @@ func registerCleanupHotkey() {
 	}
 	display := HotkeyDisplay(cfg.CleanupHotkeyModifiers, cfg.CleanupHotkeyKey)
 
-	hk := hotkey.New(mods, key)
-	if err := hk.Register(); err != nil {
+	hk := newPlatformHotkey(mods, key)
+	if err := registerPlatformHotkey(hk); err != nil {
 		log.Printf("cleanup hotkey register failed (%s): %v", display, err)
 		return
 	}
@@ -465,8 +463,8 @@ func registerRewriteHotkey() {
 	}
 	display := HotkeyDisplay(cfg.RewriteHotkeyModifiers, cfg.RewriteHotkeyKey)
 
-	hk := hotkey.New(mods, key)
-	if err := hk.Register(); err != nil {
+	hk := newPlatformHotkey(mods, key)
+	if err := registerPlatformHotkey(hk); err != nil {
 		log.Printf("rewrite hotkey register failed (%s): %v", display, err)
 		return
 	}

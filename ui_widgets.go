@@ -126,7 +126,7 @@ func newModifierChecks(current []string) *modifierChecks {
 		has[m] = true
 	}
 	mk := func(name string) *widget.Check {
-		c := widget.NewCheck(name, nil)
+		c := widget.NewCheck(modifierLabel(name), nil) // Option/Cmd on a Mac
 		c.SetChecked(has[name])
 		return c
 	}
