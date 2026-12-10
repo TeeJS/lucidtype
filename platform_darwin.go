@@ -66,3 +66,8 @@ const (
 var applyModifiers = []fyne.KeyModifier{fyne.KeyModifierControl, fyne.KeyModifierSuper}
 
 const applyButtonLabel = "Apply (⌘Enter)"
+
+// openURL opens a web link in the default browser (NSWorkspace, in-process;
+// platform_windows.go uses ShellExecute for the same reason: no spawned
+// helper process).
+func openURL(u string) { appkit.OpenURL(u) }

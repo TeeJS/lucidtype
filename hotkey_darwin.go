@@ -59,6 +59,19 @@ func registerPlatformHotkey(hk *platformHotkey) error {
 	return err
 }
 
+// reregisterOffUIThread: the Mac re-registers in the background, because
+// (un)registering needs Fyne's thread, which the caller is usually holding.
+const reregisterOffUIThread = true
+
+// unregisterPlatformHotkey releases the chord on the main thread too, the
+// same as registering (Carbon event hotkeys belong to the main run loop).
+// Called from a hotkey goroutine, never from Fyne's thread.
+func unregisterPlatformHotkey(hk *platformHotkey) error {
+	var err error
+	fyne.DoAndWait(func() { err = hk.Unregister() })
+	return err
+}
+
 // modifierLabel shows a stored modifier name the Mac way.
 func modifierLabel(name string) string {
 	switch name {

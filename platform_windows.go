@@ -114,3 +114,18 @@ const (
 var applyModifiers = []fyne.KeyModifier{fyne.KeyModifierControl}
 
 const applyButtonLabel = "Apply (Ctrl+Enter)"
+
+// openURL opens a web link in the default browser through the Windows shell
+// (ShellExecute "open"). Fyne's own OpenURL starts "rundll32 url.dll,..."
+// as a child process, a pattern endpoint protection watches for, so links
+// in our windows call this instead.
+func openURL(u string) {
+	verb, _ := windows.UTF16PtrFromString("open")
+	target, err := windows.UTF16PtrFromString(u)
+	if err != nil {
+		return
+	}
+	if err := windows.ShellExecute(0, verb, target, nil, nil, windows.SW_SHOWNORMAL); err != nil {
+		log.Printf("open link %s: %v", u, err)
+	}
+}

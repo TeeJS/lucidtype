@@ -27,6 +27,13 @@ func newPlatformHotkey(mods []hotkeyMod, key hotkeyKey) *platformHotkey {
 // registerPlatformHotkey claims the chord system-wide.
 func registerPlatformHotkey(hk *platformHotkey) error { return hk.Register() }
 
+// reregisterOffUIThread: Windows re-registers in place (see hotkeys.go).
+const reregisterOffUIThread = false
+
+// unregisterPlatformHotkey releases the chord (golang.design handles its
+// own thread on Windows).
+func unregisterPlatformHotkey(hk *platformHotkey) error { return hk.Unregister() }
+
 // modifierLabel is how a stored modifier name is shown: as-is on Windows.
 func modifierLabel(name string) string { return name }
 

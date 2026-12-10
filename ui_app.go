@@ -107,9 +107,7 @@ func runUI() {
 
 		// Each hotkey runs its own event loop on its own goroutine, so they
 		// work concurrently with the tray and the windows.
-		go registerHotkey()
-		go registerCleanupHotkey()
-		go registerRewriteHotkey()
+		startHotkeys()
 
 		// First run (or a setup that was closed before finishing): open the
 		// setup window, which walks through server, AI and a test.

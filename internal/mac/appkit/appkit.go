@@ -10,6 +10,7 @@ package appkit
 #cgo LDFLAGS: -framework AppKit
 
 #import <AppKit/AppKit.h>
+#include <stdlib.h>
 #include <stdint.h>
 
 // Brings our window to the front AND gives it keyboard focus. Must run on
@@ -34,8 +35,19 @@ static int ltIsKey(uintptr_t nswindow) {
 }
 
 static void ltBeep(void) { NSBeep(); }
+
+// ltOpenURL opens a web link in the default browser through Launch
+// Services (NSWorkspace), in-process: no child process is started.
+static void ltOpenURL(const char *u) {
+	NSURL *url = [NSURL URLWithString:[NSString stringWithUTF8String:u]];
+	if (url != nil) {
+		[[NSWorkspace sharedWorkspace] openURL:url];
+	}
+}
 */
 import "C"
+
+import "unsafe"
 
 // RaiseWindow brings the NSWindow (from Fyne's driver.MacWindowContext) to
 // the front with keyboard focus. Main thread only: call it from Fyne's
@@ -56,3 +68,10 @@ func IsKeyWindow(nsWindow uintptr) bool {
 // Beep plays the user's system alert sound (System Settings → Sound),
 // at the alert volume they chose. Returns immediately.
 func Beep() { C.ltBeep() }
+
+// OpenURL opens a web link in the user's default browser.
+func OpenURL(u string) {
+	cs := C.CString(u)
+	defer C.free(unsafe.Pointer(cs))
+	C.ltOpenURL(cs)
+}

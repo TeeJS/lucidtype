@@ -153,8 +153,9 @@ func applyConfigChange(next Config) {
 		next.Endpoint(), next.Language, newHotkey, next.SilenceDurationMs,
 		next.NotifyColorChange, next.NotifyBeep)
 	if oldHotkey != newHotkey {
-		log.Printf("hotkey changed (%s → %s); restart required to apply", oldHotkey, newHotkey)
+		log.Printf("hotkey changed (%s → %s)", oldHotkey, newHotkey)
 	}
+	reregisterChangedHotkeys(old, next)
 }
 
 // registerHotkey registers the user-configured push-to-talk chord as a
@@ -179,16 +180,16 @@ func applyConfigChange(next Config) {
 // burst are reported. We do this by waiting `debounceWindow` after each UP
 // to see if another DOWN follows. If one does, it was auto-repeat noise; if
 // it doesn't, the release is real.
-func registerHotkey() {
+func registerHotkey(stop <-chan struct{}, done chan<- struct{}) {
+	defer close(done)
 	// 80ms comfortably exceeds the keyboard auto-repeat interval (default
 	// Windows repeat rate is ~30/sec = 33ms; max-fast is around 30ms). If a
 	// user is genuinely tapping the chord faster than 12 times per second to
 	// trigger separate press cycles, they will be merged — acceptable trade.
 	const debounceWindow = 80 * time.Millisecond
 
-	// Snapshot the config once: the chord is registered with Win32 a single
-	// time at startup and can't change without a restart, so there's nothing
-	// to gain from re-reading it here.
+	// Snapshot the config once: this loop serves one chord. A changed chord
+	// is applied by stopping this loop and starting a new one (hotkeys.go).
 	cfg := currentConfig()
 	mods, err := ParseModifiers(cfg.HotkeyModifiers)
 	if err != nil {
@@ -219,7 +220,9 @@ func registerHotkey() {
 		// press, so toggling it in Settings applies on the next press):
 		//   - off: classic push-to-talk — record while held, paste on release.
 		//   - on:  a continuous capture session into the dictation window.
-		<-hk.Keydown()
+		if !waitPressOrStop(hk, stop) {
+			return
+		}
 		if currentConfig().DictateInWindow {
 			runContinuousDictation(hk, debounceWindow)
 		} else {
@@ -404,7 +407,8 @@ watch:
 // multi-second network round-trip doesn't stall this loop's draining of the
 // auto-repeat events; runCleanup single-flights, so a second trigger during a
 // run is harmlessly dropped.
-func registerCleanupHotkey() {
+func registerCleanupHotkey(stop <-chan struct{}, done chan<- struct{}) {
+	defer close(done)
 	const debounceWindow = 80 * time.Millisecond
 
 	cfg := currentConfig()
@@ -432,7 +436,9 @@ func registerCleanupHotkey() {
 	log.Printf("cleanup hotkey registered: %s", display)
 
 	for {
-		<-hk.Keydown()
+		if !waitPressOrStop(hk, stop) {
+			return
+		}
 		log.Print("cleanup hotkey DOWN — running cleanup")
 		go runCleanup()
 
@@ -459,7 +465,8 @@ func registerCleanupHotkey() {
 // its own independent event loop and runs a rewrite on each genuine press,
 // using whichever style is currently selected (config/Settings). Same tap +
 // auto-repeat-debounce behavior as the cleanup hotkey.
-func registerRewriteHotkey() {
+func registerRewriteHotkey(stop <-chan struct{}, done chan<- struct{}) {
+	defer close(done)
 	const debounceWindow = 80 * time.Millisecond
 
 	cfg := currentConfig()
@@ -487,7 +494,9 @@ func registerRewriteHotkey() {
 	log.Printf("rewrite hotkey registered: %s", display)
 
 	for {
-		<-hk.Keydown()
+		if !waitPressOrStop(hk, stop) {
+			return
+		}
 		log.Print("rewrite hotkey DOWN — running rewrite")
 		go runRewrite()
 

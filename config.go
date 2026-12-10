@@ -414,6 +414,7 @@ func LoadConfig() (Config, string, bool) {
 	}
 	// Boolean: absent decodes to false, which is the classic paste default.
 	cfg.DictateInWindow = fromFile.DictateInWindow
+	cfg.SetupPending = fromFile.SetupPending
 	cfg.DictateStartMode = "clear"
 	if fromFile.DictateStartMode == "append" {
 		cfg.DictateStartMode = "append"
