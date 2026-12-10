@@ -58,6 +58,9 @@ func main() {
 		// First run: write the defaults to disk so the user has a file
 		// to inspect/edit and to anchor the settings GUI's auto-open
 		// behavior. Failure to write is logged but non-fatal.
+		// (A new Mac picks Apple speech here when it can; no-op on Windows.)
+		platformFirstRunDefaults(&cfg)
+		appConfig.Store(&cfg)
 		if err := cfg.Save(); err != nil {
 			log.Printf("config: first-run save failed: %v", err)
 		} else {
@@ -88,7 +91,11 @@ func main() {
 	// Hand the main goroutine to Fyne: the tray, the windows and the hotkey
 	// loops all start from runUI (ui_app.go), which returns when the user
 	// picks Quit.
+	// The speech engine that runs inside LucidType (Apple speech on a Mac;
+	// nothing on Windows, where speech always goes to the Whisper server).
+	startSpeechEngine(cfg)
 	runUI()
+	stopSpeechEngine()
 }
 
 // setupLogging redirects Go's default logger to %LOCALAPPDATA%\lucidtype\debug.log.
@@ -139,6 +146,7 @@ func applyConfigChange(next Config) {
 	oldHotkey := HotkeyDisplay(old.HotkeyModifiers, old.HotkeyKey)
 	newHotkey := HotkeyDisplay(next.HotkeyModifiers, next.HotkeyKey)
 	appConfig.Store(&next)
+	speechEngineChanged(old, next) // start/stop/restart Apple speech (Mac only)
 	log.Printf("config updated: endpoint=%s language=%s hotkey=%s silenceMs=%d notify(color=%v beep=%v)",
 		next.Endpoint(), next.Language, newHotkey, next.SilenceDurationMs,
 		next.NotifyColorChange, next.NotifyBeep)
@@ -543,7 +551,7 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 	// endpoint/language won't meaningfully change mid-utterance.
 	cfg := currentConfig()
 
-	if !cfg.EndpointConfigured() {
+	if !speechConfigured(cfg) {
 		// Drain chunks but don't try to transcribe — log once and bail.
 		go func() {
 			defer close(done)
@@ -599,7 +607,7 @@ func startDictConsumer(rec *ChunkedRecorder, sess *dictSession) <-chan struct{} 
 	done := make(chan struct{})
 	cfg := currentConfig()
 
-	if !cfg.EndpointConfigured() {
+	if !speechConfigured(cfg) {
 		go func() {
 			defer close(done)
 			logged := false
@@ -630,7 +638,7 @@ func startDictConsumer(rec *ChunkedRecorder, sess *dictSession) <-chan struct{} 
 // used, or ("", false) to skip. Shared by both dictation consumers.
 func transcribeChunk(cfg Config, chunk Chunk) (string, bool) {
 	start := time.Now()
-	text, err := Transcribe(cfg.Endpoint(), cfg.Language, chunk.PCM)
+	text, err := Transcribe(speechEndpoint(cfg), cfg.Language, chunk.PCM)
 	elapsed := time.Since(start)
 	if err != nil {
 		log.Printf("chunk %d transcribe failed (%.2fs): %v", chunk.Seq, elapsed.Seconds(), err)

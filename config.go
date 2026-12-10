@@ -34,6 +34,13 @@ type Config struct {
 	// whisper port is 10300. Zero == unset.
 	WhisperPort int `json:"whisper_port"`
 
+	// SpeechEngine picks what turns speech into text. "" (the default) is
+	// the Whisper server above. "apple" (speechEngineApple) is macOS only:
+	// Apple's own speech recognition through LucidType's bundled helper
+	// (macOS 26+). Windows never sets it, and omitempty keeps it out of a
+	// Windows config.json.
+	SpeechEngine string `json:"speech_engine,omitempty"`
+
 	// Language is the BCP-47-ish code passed to whisper for forced language
 	// selection. "en" for English. Empty lets whisper auto-detect.
 	Language string `json:"language"`
@@ -334,6 +341,9 @@ func LoadConfig() (Config, string, bool) {
 	if fromFile.WhisperPort != 0 {
 		cfg.WhisperPort = fromFile.WhisperPort
 	}
+	if fromFile.SpeechEngine != "" {
+		cfg.SpeechEngine = fromFile.SpeechEngine
+	}
 	if fromFile.Language != "" {
 		cfg.Language = fromFile.Language
 	}
@@ -463,6 +473,9 @@ func (c Config) Save() error {
 	}
 	return nil
 }
+
+// speechEngineApple is SpeechEngine's value for Apple speech (macOS only).
+const speechEngineApple = "apple"
 
 // Endpoint returns the host:port string used for dialing the whisper server.
 func (c Config) Endpoint() string {

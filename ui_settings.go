@@ -77,6 +77,11 @@ func buildSettingsWindow() fyne.Window {
 	serverEdit := newEntry(current.WhisperHost)
 	portEdit := newEntry(strconv.Itoa(current.WhisperPort))
 	languageEdit := newEntry(current.Language)
+	serverRow := row("Host (IP or DNS):", serverEdit)
+	portRow := row("Port:", portEdit)
+	// The speech-engine choice (Apple speech on a Mac; nothing on Windows,
+	// so there this section is exactly the Whisper server lines).
+	engine := newSpeechEngineUI(current, []formRow{serverRow, portRow}, relayout)
 	dictMods := newModifierChecks(current.HotkeyModifiers)
 	keyCombo := newKeySelect(current.HotkeyKey)
 	silenceEdit := newEntry(strconv.Itoa(current.SilenceDurationMs))
@@ -99,11 +104,11 @@ func buildSettingsWindow() fyne.Window {
 	dictateInWindow.SetChecked(current.DictateInWindow)
 
 	dictationTab := container.NewVBox(
-		group("Whisper Server", form(
-			row("Host (IP or DNS):", serverEdit),
-			row("Port:", portEdit),
+		group(engine.title(), form(append(engine.rows(),
+			serverRow,
+			portRow,
 			row("Language:", languageEdit),
-		)),
+		)...)),
 		widget.NewSeparator(),
 		group("Hotkey",
 			widget.NewLabel("Modifiers (at least one required):"),
@@ -393,6 +398,7 @@ func buildSettingsWindow() fyne.Window {
 		}
 		next.WhisperPort = p
 		next.Language = languageEdit.Text
+		engine.apply(&next)
 		// micCombo's index lines up with micIDs ([0] = "" = system default).
 		if i := micCombo.SelectedIndex(); i >= 0 && i < len(micIDs) {
 			next.MicDeviceID = micIDs[i]
@@ -534,6 +540,7 @@ func buildSettingsWindow() fyne.Window {
 	// stop the level meter (release the mic) and allow a new window next time.
 	w.SetOnClosed(func() {
 		stopMeter()
+		engine.close()
 		settingsWin = nil
 	})
 
