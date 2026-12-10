@@ -74,10 +74,15 @@ func setupSpeechStep(cfg Config) setupStep {
 	}
 }
 
-// setupPermissionSteps: the Mac asks for the microphone and, unless the
-// user picks clipboard-only, for permission to send keystrokes.
+// setupMicSteps: none on the Mac. The microphone picker lives inside the
+// Microphone permission step below, shown once access is allowed.
+func setupMicSteps(cfg Config) []setupStep { return nil }
+
+// setupPermissionSteps: the Mac asks for the microphone (then lets the user
+// pick one) and, unless the user picks clipboard-only, for permission to
+// send keystrokes.
 func setupPermissionSteps(cfg Config) []setupStep {
-	return []setupStep{newMicSetupStep(), newPasteSetupStep(cfg)}
+	return []setupStep{newMacMicSetupStep(cfg), newPasteSetupStep(cfg)}
 }
 
 // watchWhileShown polls check every second while its step is on screen and
@@ -108,8 +113,13 @@ func watchWhileShown(check func() bool, show func(bool)) (start, stop func()) {
 	return start, stop
 }
 
-func newMicSetupStep() setupStep {
+func newMacMicSetupStep(cfg Config) setupStep {
 	status := widget.NewLabel("")
+	// The shared picker (ui_setup.go), shown once macOS allows the mic; its
+	// level meter only runs while the step is on screen and access is allowed.
+	pickerBody, mic := newMicSetupContent(cfg)
+	pickerBody.Hide()
+	shown := false
 	allow := widget.NewButton("Allow microphone", nil)
 	open := widget.NewButton("Open Microphone settings", func() { audio.OpenMicrophoneSettings() })
 	show := func(bool) {
@@ -124,6 +134,11 @@ func newMicSetupStep() setupStep {
 		}
 		setShown(allow, st == audio.NotDetermined)
 		setShown(open, st == audio.Denied || st == audio.Restricted)
+		ok := st == audio.Authorized
+		setShown(pickerBody, ok)
+		if ok && shown {
+			mic.StartMeter() // no-op if already running
+		}
 	}
 	start, stop := watchWhileShown(func() bool { return audio.MicAuthorization() == audio.Authorized }, show)
 	allow.OnTapped = func() {
@@ -138,9 +153,16 @@ func newMicSetupStep() setupStep {
 			hint("LucidType needs the microphone to hear you. Click the button, then click Allow in the box macOS shows."),
 			container.NewHBox(allow, open),
 			status,
+			pickerBody,
 		),
-		onShow:  start,
-		onLeave: func(*Config) error { stop(); return nil },
+		onShow: func() { shown = true; start() },
+		onHide: func() { shown = false; stop(); mic.StopMeter() },
+		onLeave: func(d *Config) error {
+			if audio.MicAuthorization() == audio.Authorized {
+				d.MicDeviceID, d.MicDeviceName = mic.SelectedID(), mic.SelectedName()
+			}
+			return nil
+		},
 	}
 }
 
@@ -215,8 +237,8 @@ func newPasteSetupStep(cfg Config) setupStep {
 			hint("(You can change this later in Settings → General.)"),
 		),
 		onShow: start,
+		onHide: stop,
 		onLeave: func(d *Config) error {
-			stop()
 			d.PasteMethod = pasteMethodValue(choice.Selected)
 			return nil
 		},

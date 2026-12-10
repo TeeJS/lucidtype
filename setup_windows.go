@@ -8,5 +8,8 @@ package main
 // setupSpeechStep: Windows uses a speech-to-text server.
 func setupSpeechStep(cfg Config) setupStep { return newServerSetupStep(cfg) }
 
+// setupMicSteps: Windows needs no permission, so the mic gets its own step.
+func setupMicSteps(cfg Config) []setupStep { return []setupStep{newMicSetupStep(cfg)} }
+
 // setupPermissionSteps: Windows needs no permissions for the mic or pasting.
 func setupPermissionSteps(cfg Config) []setupStep { return nil }

@@ -20,7 +20,6 @@ import (
 	"log"
 	"strconv"
 	"strings"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -162,39 +161,10 @@ func buildSettingsWindow() fyne.Window {
 	)
 
 	// ---------------- Audio tab ----------------
-	// Enumerate microphones for the device picker. "System Default" (empty ID)
-	// is always first; the rest come from the OS. micNames drives the dropdown;
-	// micIDs is the parallel list of device IDs we actually save. If listing
-	// fails we just offer "System Default" and log it.
-	micNames := []string{"System Default"}
-	micIDs := []string{""}
-	if devs, derr := listCaptureDevices(); derr != nil {
-		log.Printf("settings: could not list microphones: %v", derr)
-	} else {
-		for _, d := range devs {
-			label := d.Name
-			if label == "" {
-				label = d.ID
-			}
-			micNames = append(micNames, label)
-			micIDs = append(micIDs, d.ID)
-		}
-	}
-	micIndex := 0
-	for i, id := range micIDs {
-		if id == current.MicDeviceID {
-			micIndex = i
-			break
-		}
-	}
-	micCombo := widget.NewSelect(micNames, nil)
-	micCombo.SetSelectedIndex(micIndex)
-	selectedMicID := func() string {
-		if i := micCombo.SelectedIndex(); i >= 0 && i < len(micIDs) {
-			return micIDs[i]
-		}
-		return ""
-	}
+	// Microphone chooser + live level bar (shared with the setup window).
+	mic := newMicPicker(current.MicDeviceID)
+	micCombo, levelBar := mic.combo, mic.levelBar
+	selectedMicID := mic.SelectedID
 
 	// Microphone input-level slider. When we're managing the level, seed it
 	// from config; otherwise show the device's current actual level so that
@@ -220,45 +190,7 @@ func buildSettingsWindow() fyne.Window {
 		}
 	}
 
-	// Live "test mic" level meter. Not saved — it's a momentary test mode.
-	// While on, a levelMonitor captures from the selected device and a ticker
-	// goroutine pushes the peak into the bar (on Fyne's thread via fyne.Do).
-	// Torn down when unticked, when the device changes, and when the window
-	// closes.
-	levelBar := widget.NewProgressBar()
-	levelBar.Max = 100
-	levelBar.TextFormatter = func() string { return "" } // a meter, not a percentage
-	var meter *levelMonitor
-	var meterTickStop chan struct{}
-	stopMeter := func() {
-		if meter == nil {
-			return
-		}
-		close(meterTickStop)
-		meter.Stop()
-		meter = nil
-	}
-	startMeter := func() {
-		if meter != nil {
-			return
-		}
-		meter = startLevelMonitor(selectedMicID())
-		meterTickStop = make(chan struct{})
-		go func(stop chan struct{}, mon *levelMonitor) {
-			t := time.NewTicker(80 * time.Millisecond)
-			defer t.Stop()
-			for {
-				select {
-				case <-stop:
-					fyne.Do(func() { levelBar.SetValue(0) }) // final frame: empty bar
-					return
-				case <-t.C:
-					lvl := float64(mon.Level())
-					fyne.Do(func() { levelBar.SetValue(lvl) })
-				}
-			}
-		}(meterTickStop, meter)
-	}
+	stopMeter, startMeter := mic.StopMeter, mic.StartMeter
 	showMeter := widget.NewCheck("Test microphone (show live input level)", func(on bool) {
 		if on {
 			startMeter()
@@ -266,15 +198,6 @@ func buildSettingsWindow() fyne.Window {
 			stopMeter()
 		}
 	})
-	// Re-point the live meter at the newly selected device so you can compare
-	// mics on the fly. (Hooked after the initial selection so it doesn't fire.)
-	micCombo.OnChanged = func(string) {
-		if meter != nil {
-			stopMeter()
-			startMeter()
-		}
-	}
-
 	audioTab := container.NewVBox(
 		group("Microphone",
 			widget.NewLabel("Capture device:"),
@@ -435,14 +358,7 @@ func buildSettingsWindow() fyne.Window {
 		next.WhisperPort = p
 		next.Language = languageEdit.Text
 		engine.apply(&next)
-		// micCombo's index lines up with micIDs ([0] = "" = system default).
-		if i := micCombo.SelectedIndex(); i >= 0 && i < len(micIDs) {
-			next.MicDeviceID = micIDs[i]
-			next.MicDeviceName = ""
-			if i > 0 {
-				next.MicDeviceName = micNames[i]
-			}
-		}
+		next.MicDeviceID, next.MicDeviceName = mic.SelectedID(), mic.SelectedName()
 		next.MicVolumeManage = manageVolume.Checked
 		next.MicVolume = int(volSlider.Value)
 		// Apply the level right away so the change is visible in Windows
@@ -585,6 +501,6 @@ func buildSettingsWindow() fyne.Window {
 
 	w.Resize(fyne.NewSize(780, 720))
 	w.CenterOnScreen()
-	log.Printf("settings: opened (%d microphones listed)", len(micIDs)-1)
+	log.Printf("settings: opened (%d microphones listed)", len(mic.ids)-1)
 	return w
 }
