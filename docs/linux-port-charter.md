@@ -4,6 +4,7 @@ Status: **DRAFT, awaiting T.J.'s sign-off.** Anything marked **PROPOSED** is not
 
 ## 1. The one thing it must do
 On T.J.'s Linux machine, LucidType does what it does on Windows and Mac. The same three hotkeys:
+
 - **Dictate:** speak, and the text lands at the cursor in any app.
 - **Cleanup:** select text in any app, press the hotkey, review the result, Apply, and it replaces the selection in place.
 - **Rewrite:** same as Cleanup, with the review window's style picker.
@@ -14,6 +15,7 @@ Plus the four dictation modes and the recording bar that v0.3.0 has on Windows a
 **Paste-over in any app, from a global hotkey, on Wayland.** A Linux build that only works under X11, or only puts text on the clipboard for you to paste, or needs its hotkey pressed while its own window has focus, is not LucidType.
 
 ## 3. Off-limits as workarounds
+
 - "Copy to clipboard, you paste it" as the normal flow. (It stays only as the fallback when typing is blocked, and says so, as on the Mac.)
 - Running LucidType as root, making `/dev/uinput` world-writable, or adding the user to the whole `input` group.
 - Asking users to type terminal commands to set it up. Installing the `.deb` is the only step.
@@ -21,11 +23,13 @@ Plus the four dictation modes and the recording bar that v0.3.0 has on Windows a
 - Any change to how Windows or Mac behave. Both keep passing their tests.
 
 ## 4. Deployment target and backup
+
 - **Target:** a `.deb` attached to the TeeJS/lucidtype GitHub release, built in GitHub Actions on a GitHub Ubuntu runner (the repo is public now, so those minutes are free).
 - **Supported desktop:** KDE Plasma on Wayland (T.J.'s machine: Ubuntu 26.04, Plasma 6.6). **PROPOSED (D1)**
 - **Backup:** git (all work on branches and PRs); branch SHAs go to `D:\Github\_backups` before deletion.
 
 ## 5. How we verify it's done
+
 - On T.J.'s Linux machine, all three hotkeys work in Kate, Firefox and a terminal-free app of his choice. The selection is replaced in place and its trailing newline is kept.
 - All four dictation modes work. The recording bar appears, doesn't steal focus, and X cancels.
 - If the hotkey or typing permission is missing, LucidType says exactly what to do in plain words, never fails silently.
@@ -52,6 +56,7 @@ About 70% carries over unchanged: every window (already Fyne), Whisper, every AI
 | One copy running | a file lock | standard |
 
 ## Decisions for T.J.
+
 - **D1. Scope: KDE Plasma on Wayland, your machine, is what we promise.** GNOME and X11 should mostly work too, but we won't test or promise them. **Recommend yes.** Saying "all Linux desktops" would triple the testing and still fail on desktops without the hotkey portal.
 - **D2. Changing a hotkey on Linux is done in KDE's System Settings.** KDE takes an app's proposed key only the first time; after that only System Settings can change it (Bedrock proved this). So LucidType's Settings shows the current key and a button that opens KDE's Shortcuts page, instead of the record-a-key box. **Recommend yes.** The alternative (try to change it live) would look like it worked and silently not.
 - **D3. Typing permission: the `.deb` installs a udev rule that lets the logged-in user use the virtual keyboard.** Same as Bedrock. **Recommend yes.** The alternative is KDE's "remote control" permission, which pops up an "allow this app to control your computer?" box. We'll test it in the spike and come back if it turns out better.
@@ -68,6 +73,7 @@ About 70% carries over unchanged: every window (already Fyne), Whisper, every AI
 Each phase is usable on its own.
 
 ## Who does what
+
 - **Claude:** all code, CI and release notes. Every PR is reviewed by another agent.
 - **Linux agent:** spikes and builds on your Linux machine, without touching your screen or keyboard.
 - **T.J. (hands needed):**
