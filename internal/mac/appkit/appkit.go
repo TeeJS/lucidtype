@@ -53,7 +53,7 @@ static void ltBeep(void) { NSBeep(); }
 //     may take focus; we log that.
 static BOOL ltNo(id self, SEL _cmd) { return NO; }
 
-static int ltMakeNonActivating(uintptr_t p) {
+static int ltMakeNonActivating(uintptr_t p, double r, double g, double b, double a) {
 	NSWindow *w = (__bridge NSWindow *)(void *)p;
 	Class base = object_getClass(w);
 	if (![NSStringFromClass(base) hasPrefix:@"LTPill_"]) {
@@ -76,6 +76,20 @@ static int ltMakeNonActivating(uintptr_t p) {
 	w.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces |
 		NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorStationary;
 	w.hidesOnDeactivate = NO;
+	// Round the window itself (the pill's own drawing is square): a clear,
+	// non-opaque window whose content layer is clipped to rounded corners.
+	// 8 pt matches Windows 11's own window rounding (DWM "round").
+	w.opaque = NO;
+	w.backgroundColor = NSColor.clearColor;
+	NSView *v = w.contentView;
+	v.wantsLayer = YES;
+	v.layer.cornerRadius = 8.0;
+	v.layer.masksToBounds = YES;
+	// The contrasting border (T.J. #648): drawn by this same rounded layer,
+	// above the pill's own drawing, so it follows the corners exactly.
+	v.layer.borderWidth = 1.0;
+	v.layer.borderColor = [NSColor colorWithSRGBRed:r green:g blue:b alpha:a].CGColor;
+	[w invalidateShadow];
 	[w orderFrontRegardless];
 	return ok;
 }
@@ -137,7 +151,10 @@ static void ltOpenURL(const char *u) {
 */
 import "C"
 
-import "unsafe"
+import (
+	"image/color"
+	"unsafe"
+)
 
 // RaiseWindow brings the NSWindow (from Fyne's driver.MacWindowContext) to
 // the front with keyboard focus. Main thread only: call it from Fyne's
@@ -160,12 +177,21 @@ func IsKeyWindow(nsWindow uintptr) bool {
 // LucidType, even when clicked. It also remembers the screen the user is
 // working on, for PlacePill. Returns false if macOS lacks the private
 // no-activation switch (a click may then take focus). Main thread only.
-func MakePillNonActivating(nsWindow uintptr) bool {
+//
+// border is the colour of the pill's 1 pt outline.
+func MakePillNonActivating(nsWindow uintptr, border color.Color) bool {
 	if nsWindow == 0 {
 		return false
 	}
 	C.ltRememberPillScreen()
-	return C.ltMakeNonActivating(C.uintptr_t(nsWindow)) == 1
+	r, g, b, a := border.RGBA() // 16-bit, alpha-premultiplied
+	f := func(v uint32) C.double { return C.double(float64(v) / 0xffff) }
+	if a == 0 {
+		return C.ltMakeNonActivating(C.uintptr_t(nsWindow), 0, 0, 0, 0) == 1
+	}
+	// Un-premultiply for NSColor.
+	return C.ltMakeNonActivating(C.uintptr_t(nsWindow),
+		f(r*0xffff/a), f(g*0xffff/a), f(b*0xffff/a), f(a)) == 1
 }
 
 // PlacePill puts the pill at the bottom centre of the remembered screen,

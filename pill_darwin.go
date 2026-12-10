@@ -36,7 +36,8 @@ func pillNSWindow(w fyne.Window) uintptr {
 }
 
 // makePillNonActivating: never take focus or activate LucidType, float on
-// top on every Space, and note the user's screen. Fyne thread, after Show
+// top on every Space, round the window's corners with a blue outline, and
+// note the user's screen. Fyne thread, after Show
 // (shared showPillWindow has already shown it with FocusOnShow off).
 func makePillNonActivating(w fyne.Window) {
 	ns := pillNSWindow(w)
@@ -44,7 +45,9 @@ func makePillNonActivating(w fyne.Window) {
 		log.Print("pill: window has no native handle")
 		return
 	}
-	if !appkit.MakePillNonActivating(ns) {
+	// The outline colour comes from shared pillBorderColor (pill.go), the
+	// same source as the Windows DWM border (T.J. #648).
+	if !appkit.MakePillNonActivating(ns, pillBorderColor()) {
 		log.Print("pill: macOS lacks the no-activation switch; clicking the pill may take focus")
 	}
 }
