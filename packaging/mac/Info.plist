@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- LucidType.app's Info.plist. build-app.sh copies it into the bundle and
+     fills in __VERSION__ / __BUILD__ (never hard-code them here). -->
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>com.teejs.lucidtype</string>
+	<key>CFBundleName</key>
+	<string>LucidType</string>
+	<key>CFBundleDisplayName</key>
+	<string>LucidType</string>
+	<key>CFBundleExecutable</key>
+	<string>LucidType</string>
+	<key>CFBundleIconFile</key>
+	<string>LucidType</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<!-- The version people see (About, Finder) and the build number macOS compares. -->
+	<key>CFBundleShortVersionString</key>
+	<string>__VERSION__</string>
+	<key>CFBundleVersion</key>
+	<string>__BUILD__</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<!-- A tray (menu bar) app: no Dock icon, no app menu. -->
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<!-- The text macOS shows in its permission prompts. Without the microphone
+	     one, macOS kills the app the moment it asks for the mic. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>LucidType listens to your microphone only while you hold the dictation hotkey, to turn your speech into text.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>LucidType uses macOS speech recognition on this Mac for dictation when you choose the built-in speech engine.</string>
+</dict>
+</plist>

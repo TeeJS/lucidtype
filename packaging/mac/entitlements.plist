@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- Entitlements for LucidType under the hardened runtime (required for
+     notarization). The hardened runtime blocks the microphone unless the app
+     declares audio-input here; the user still has to allow it in the macOS
+     prompt. Nothing else is needed: hotkeys (Carbon), the pasteboard and
+     synthetic Cmd+C/Cmd+V (Accessibility permission) need no entitlement. -->
+<dict>
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+</dict>
+</plist>

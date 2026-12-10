@@ -3,6 +3,7 @@ module github.com/TeeJS/lucidtype
 go 1.26.3
 
 require (
+	github.com/gen2brain/malgo v0.11.28
 	fyne.io/fyne/v2 v2.8.4
 	fyne.io/systray v1.12.3-0.20260810170012-af4e8e793ec4
 	github.com/go-ole/go-ole v1.3.0

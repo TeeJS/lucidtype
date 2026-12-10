@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Embedded into the helper binary as its __info_plist section (native/mac/build-speech.sh):
+	     macOS (TCC) kills any process that asks for speech recognition without this usage string in
+	     its OWN Info.plist, even a helper inside an app bundle. Adapted from TeeJS/bedrock-panel's
+	     native/mac/speech-server.plist. -->
+	<key>CFBundleIdentifier</key>
+	<string>com.teejs.lucidtype.speech-server</string>
+	<key>CFBundleName</key>
+	<string>LucidType Speech</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>LucidType uses macOS speech recognition on this Mac for dictation when you choose the built-in speech engine.</string>
+</dict>
+</plist>
