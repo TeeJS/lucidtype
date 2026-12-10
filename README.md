@@ -57,7 +57,7 @@ To save the raw microphone audio of each recording for troubleshooting, set the 
 
 ## Build from source
 
-Requires Go (see `go.mod` for the version).
+Requires Go (see `go.mod` for the version) and a C compiler, because the Fyne UI uses cgo. On Windows put gcc on PATH (for example WinLibs); on Mac, Xcode's command-line tools include one.
 
 **Windows:**
 
@@ -65,7 +65,7 @@ Requires Go (see `go.mod` for the version).
 go build -ldflags="-H windowsgui -s -w" -o lucidtype.exe
 ```
 
-`-H windowsgui` hides the console window (it's a tray app), and `-s -w` makes the file smaller. The Windows manifest is embedded from `rsrc_windows_amd64.syso`.
+`-H windowsgui` hides the console window (it's a tray app), and `-s -w` makes the file smaller. `rsrc_windows_amd64.syso` embeds the icon; the manifest comes from the C toolchain (see [`CLAUDE.md`](./CLAUDE.md)).
 
 **Mac** (needs Xcode's command-line tools):
 
