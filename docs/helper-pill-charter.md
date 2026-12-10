@@ -43,34 +43,41 @@ Toggle dictation (same hotkey to start and stop) with a small pill showing that 
 On **both** Windows and the Mac, with the release build:
 
 1. In Settings → Dictation, choose **Dictation mode: Helper pill**. Press the hotkey: the pill appears and the level bar moves when you talk. The app you were typing in keeps focus: its caret still blinks and typing still goes into it.
-2. Talk for 30 seconds or more with pauses, then press the hotkey again. The whole text is pasted into Notepad (Windows) or TextEdit (Mac) in about a second.
+2. Talk for 30 seconds or more with pauses, then press the hotkey again. The whole text is pasted into Notepad (Windows) or TextEdit (Mac): in about a second for Raw, and within a few seconds for Cleanup and Style.
 3. Repeat with **Cleanup** and then with each of the 4 **Style** choices, picked from the pill before stopping. Each pastes the processed text.
 4. Click a pill button during a recording: focus stays in Notepad or TextEdit. Click **X**, and in a second recording press **Esc**: each time nothing is pasted and the pill closes. After the pill closes, Esc works in your app as normal.
 5. Switch back to **Live at pauses** and to **LucidType window**: both work exactly as before. The Cleanup and Rewrite hotkeys still open review.
-6. The tray menu's **Dictation mode** submenu switches modes, and Settings shows the change.
+6. With two monitors, the pill appears on the screen of the app you're typing in.
+7. Pressing the hotkey while the pill shows "Working…" does nothing.
+8. A silent recording pastes nothing. With the AI server switched off, Cleanup pastes the raw text and the pill shows the error.
 
 ## Design
 
-**Dictation mode** (Settings → Dictation, plus a tray submenu): **Live at pauses** (today's default), **LucidType window** (today's "Dictate in LucidType" checkbox) or **Helper pill** (new). The old checkbox setting becomes this choice automatically, so nobody's current mode changes.
+**Dictation mode** (Settings → Dictation): **Live at pauses** (today's default), **LucidType window** (today's "Dictate in LucidType" checkbox) or **Helper pill** (new). The old checkbox setting becomes this choice automatically, so nobody's current mode changes. The old `dictate_in_window` field keeps being read for older configs (with a unit test).
+
+*PROPOSED, needs T.J.:* a **Dictation mode** submenu in the tray menu as well, so switching takes one right-click instead of opening Settings.
 
 **Pill:**
-- About 260×44 px, bottom centre, just above the taskbar or Dock, always on top, and never takes focus.
+- About 260×44 px, bottom centre of the visible area (above the taskbar, clear of the Dock wherever it sits) on the screen that has the active window, always on top, and never takes focus.
 - Shows: mic icon, live level bar, `Raw | Cleanup | Style▾`, X.
-- The `Style▾` menu lists Professional, Concise, Confident and Custom.
+- The `Style▾` menu lists Professional, Concise, Confident and Custom. Custom is greyed out until a custom prompt is set in Settings → Rewrite.
 - The default comes from Settings ("When you stop: Raw / Cleanup / Style + which style"). A click on the pill changes it for this recording only.
-- After you stop, the pill shows "Working…" while Cleanup or Style runs, then closes. If the AI fails, the raw text is pasted and the pill shows the error for a few seconds, so nothing you said is lost. *PROPOSED, needs T.J.:* this fallback.
+- The level bar uses the recording's own sound levels, so no second microphone stream is opened.
+- After you stop, the pill shows "Working…" while Cleanup or Style runs, then closes. Pressing the hotkey during "Working…" is ignored, so a second recording can't start on top of it. If the AI fails or times out (long recordings included), the raw text is pasted and the pill shows the error for a few seconds, so nothing you said is lost. *PROPOSED, needs T.J.:* this fallback.
 
-**Esc:** while the pill is showing, Esc cancels the recording and throws it away, the same as X. LucidType holds Esc only while recording, so at any other time Esc reaches your app as usual. It isn't configurable.
+**Esc:** while the pill is showing, Esc cancels the recording and throws it away, the same as X. LucidType holds Esc only while recording, so at any other time Esc reaches your app as usual. It isn't configurable. (Windows: Esc registered on its own, with no modifier, and released on stop or cancel. Mac: a temporary Carbon hotkey, the same way.)
 
 **Speed:** chunks are transcribed in the background while you talk (one at a time, in order, the same as Live mode), so stopping only waits for the last chunk plus the AI step.
 
-**Paste:** one paste at the end, through the same paste-at-cursor path as today (Windows `sendCtrlV`; Mac Choose Apps, with the clipboard-only fallback and notice).
+**Paste:** one paste at the end, into the app that has the cursor **when you stop** (not the one in front when you started). It goes through the same paste-at-cursor path as today (Windows `sendCtrlV`; Mac Choose Apps, with the clipboard-only fallback and notice). If that app is LucidType itself, the text goes in directly, as setup's Try-it box already does.
+
+**Nothing said:** if the recording is silent or contains only a known Whisper hallucination, the pill closes, nothing is pasted, and no AI call is made.
 
 ## Who builds what
 
 | Part | Owner |
 |---|---|
-| Mode setting + migration, tray submenu, Settings controls | Claude (shared code) |
+| Mode setting + migration, Settings controls (and the tray submenu, if approved) | Claude (shared code) |
 | Toggle flow: background transcription, assembling the text, Raw/Cleanup/Style, single paste | Claude (shared code) |
 | Pill UI (Fyne), level bar (reuses the setup meter) | Claude (shared code) |
 | "Never take focus": Windows `WS_EX_NOACTIVATE` + `WS_EX_TOPMOST`, no taskbar button | Claude (Windows) |
@@ -82,8 +89,11 @@ Code is only the toggle and paste plumbing. The text work (cleanup, styles) is t
 
 ## Plan (one sign-off covers all of it)
 
-1. **Prove the focus risk first, on both platforms:** a test pill over Notepad and TextEdit, with clicks on its buttons. If either platform can't do it, stop and bring options to T.J. before building more.
-2. Mode setting + migration + tray submenu + Settings controls.
+1. **Prove the focus risk first, on both platforms:** a test pill over Notepad and TextEdit, with clicks on its buttons.
+    - Windows: add `WS_EX_NOACTIVATE` to the Fyne window.
+    - Mac: Fyne makes a plain macOS window, which takes focus when clicked. The Mac agent tries (a) turning it into a non-activating panel that can't take keyboard focus; then (b) a small native Mac panel for the pill only, drawn to match the Fyne pill exactly, with the same look and behaviour.
+    - If neither works on a platform, stop and bring options to T.J. before building more.
+2. Mode setting + migration + Settings controls (+ the tray submenu if approved).
 3. Toggle flow with background transcription and the single paste (Raw).
 4. Cleanup and Style on stop, plus the AI-failure fallback.
 5. Pill UI, wired to all of the above; Mac panel seam.
