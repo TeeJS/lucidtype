@@ -25,10 +25,19 @@ import (
 
 type hotkeyStub struct {
 	mu          sync.Mutex
-	err         error // what register returns
-	block       chan struct{}
+	err         error         // what register returns
+	block       chan struct{} // a test's hold on register, if any
 	registers   int
 	unregisters int
+
+	// abort releases every register call that is (or will be) waiting on a
+	// hold, whichever channel it copied. Closed once, by releaseAll.
+	abort     chan struct{}
+	abortOnce sync.Once
+}
+
+func newHotkeyStub(err error) *hotkeyStub {
+	return &hotkeyStub{err: err, abort: make(chan struct{})}
 }
 
 func (s *hotkeyStub) register(*platformHotkey) error {
@@ -37,10 +46,23 @@ func (s *hotkeyStub) register(*platformHotkey) error {
 	err, block := s.err, s.block
 	s.mu.Unlock()
 	if block != nil {
-		<-block
+		select {
+		case <-block:
+		case <-s.abort:
+		}
 	}
 	return err
 }
+
+func (s *hotkeyStub) registerCalls() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.registers
+}
+
+// releaseAll frees every held register call, now and later. Cleanup calls
+// it so an early return or failed assertion can't strand a loop.
+func (s *hotkeyStub) releaseAll() { s.abortOnce.Do(func() { close(s.abort) }) }
 
 func (s *hotkeyStub) unregister(*platformHotkey) error {
 	s.mu.Lock()
@@ -69,7 +91,7 @@ func isolateHotkeys(t *testing.T, regErr error) *hotkeyStub {
 	cfg := DefaultConfig()
 	appConfig.Store(&cfg)
 	resetHotkeyGlobals()
-	stub := &hotkeyStub{err: regErr}
+	stub := newHotkeyStub(regErr)
 	oldReg, oldUnreg := registerHotkeyFn, unregisterHotkeyFn
 	nativeBefore := nativeHotkeyAttempts.Load()
 	registerHotkeyFn, unregisterHotkeyFn = stub.register, stub.unregister
@@ -79,7 +101,7 @@ func isolateHotkeys(t *testing.T, regErr error) *hotkeyStub {
 	uiQueue = make(chan func(), 1024)
 	postToUI = func(fn func()) { uiQueue <- fn }
 	t.Cleanup(func() {
-		stub.set(regErr, nil) // never leave a loop blocked in register
+		stub.releaseAll() // never leave a loop blocked in register
 		if !joinHotkeyWork(t) {
 			t.Error("hotkey work still running at cleanup; the stubs stay installed")
 			return
@@ -147,6 +169,63 @@ func TestNativeHotkeysBlockedInTests(t *testing.T) {
 	}
 	if nativeHotkeyAttempts.Load()-before != 2 {
 		t.Fatal("blocked attempts are not counted")
+	}
+}
+
+// Cleanup must free a registration the test was still holding when it ended
+// early (a return or a failed assertion take the same cleanup path).
+func TestCleanupReleasesHeldRegistration(t *testing.T) {
+	var held chan struct{}
+	t.Run("ends early while holding", func(t *testing.T) {
+		stub := isolateHotkeys(t, errors.New("stub"))
+		held = make(chan struct{}) // never closed by the test
+		stub.set(errors.New("stub"), held)
+		hotkeysMu.Lock()
+		hotkeyLoops[2].start()
+		hotkeysMu.Unlock()
+		// Wait until the loop is really inside register, holding.
+		deadline := time.Now().Add(2 * time.Second)
+		for stub.registerCalls() == 0 {
+			if time.Now().After(deadline) {
+				t.Fatal("the loop never reached register")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		// Return without releasing: cleanup has to.
+	})
+	if t.Failed() {
+		t.Fatal("cleanup did not release the held registration")
+	}
+	select {
+	case <-hotkeyLoops[2].done:
+	default:
+		t.Fatal("the loop is still running after cleanup")
+	}
+	if registerHotkeyFn == nil || unregisterHotkeyFn == nil {
+		t.Fatal("seams not restored")
+	}
+}
+
+func TestStubReleaseAllFreesCopiedHold(t *testing.T) {
+	stub := newHotkeyStub(nil)
+	stub.set(nil, make(chan struct{}))
+	returned := make(chan struct{})
+	go func() { stub.register(nil); close(returned) }()
+	// Let it copy the hold and wait, then swap the field: that alone must
+	// not be what frees it.
+	time.Sleep(20 * time.Millisecond)
+	stub.set(nil, nil)
+	select {
+	case <-returned:
+		t.Fatal("freed by changing the field; the test is not exercising the copied hold")
+	case <-time.After(20 * time.Millisecond):
+	}
+	stub.releaseAll()
+	stub.releaseAll() // idempotent
+	select {
+	case <-returned:
+	case <-time.After(2 * time.Second):
+		t.Fatal("releaseAll did not free a waiter on the copied hold")
 	}
 }
 
