@@ -43,6 +43,13 @@ Reuses FreeWhisper's hardened machinery: hotkey registration, clipboard read/wri
 ## Pluggable cleaner
 Define a `Cleaner` interface (text in → cleaned text [+ optional structured suggestions] out). **v1 implementation: LLM via litellm** (`POST /chat/completions`). LanguageTool (local Java HTTP server returning offset/replacement suggestions) can slot in later as a second implementation — the maintainer is *not married to one engine*.
 
+## Rule: take the user to the setting, never send them looking (T.J., 2026-12-10)
+Applies to this repo and to Bedrock Panel, on every platform.
+- **Never tell a user to go find a setting.** Every message, notice, hint or setup step that names a setting, whether LucidType's own or the OS's (Privacy & Security, Accessibility, Microphone, Keyboard, KDE Shortcuts, device access…), comes with a **button or link that opens that exact page**. For LucidType's own Settings, that means opening the right tab.
+- **If the OS can't open the exact spot, that comes to T.J. before it ships.** Don't settle for "open the nearest page and list the remaining clicks".
+- Privileged fixes (for example a udev rule on Linux) are an explicit button with the OS's own authentication prompt. Never ask the user to type terminal commands.
+- **Every review checks every new or changed user-facing string for this.** A path like "Settings → X" with no action attached is a bug.
+
 ## Conventions (inherited from FreeWhisper — keep these)
 - Single `config.json` (gitignored); `config.example.json` committed. No config sprawl.
 - Commit early/often; **PR-per-feature**; merge to `main`. **Branch before committing on `main`.**
