@@ -54,6 +54,9 @@ func newPlatformHotkey(mods []hotkeyMod, key hotkeyKey) *platformHotkey {
 // (The callers are background goroutines, never Fyne's thread, so waiting
 // can't deadlock.)
 func registerPlatformHotkey(hk *platformHotkey) error {
+	if nativeHotkeysBlocked() {
+		return errNativeHotkeysBlocked
+	}
 	var err error
 	fyne.DoAndWait(func() { err = hk.Register() })
 	return err
@@ -67,10 +70,22 @@ const reregisterOffUIThread = true
 // same as registering (Carbon event hotkeys belong to the main run loop).
 // Called from a hotkey goroutine, never from Fyne's thread.
 func unregisterPlatformHotkey(hk *platformHotkey) error {
+	if nativeHotkeysBlocked() {
+		return errNativeHotkeysBlocked
+	}
 	var err error
 	fyne.DoAndWait(func() { err = hk.Unregister() })
 	return err
 }
+
+// osName is how messages name the operating system.
+const osName = "macOS"
+
+// isHotkeyInUse: macOS (Carbon's RegisterEventHotKey, internal/mac/hotkey)
+// refuses only a chord THIS process already holds; another app holding it
+// doesn't make registration fail (both apps then fire). So "in use by
+// another program" never applies here; any refusal shows as a plain failure.
+func isHotkeyInUse(error) bool { return false }
 
 // modifierLabel shows a stored modifier name the Mac way.
 func modifierLabel(name string) string {

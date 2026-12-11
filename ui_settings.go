@@ -24,7 +24,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
@@ -32,6 +31,40 @@ import (
 // settingsWin is the open Settings window, or nil. Only touched on Fyne's
 // thread, so it needs no lock.
 var settingsWin fyne.Window
+
+// settingsTabs is the open Settings window's tabs (Fyne thread only), so a
+// "Fix the … hotkey" link can open the right one.
+var settingsTabs *container.AppTabs
+
+// hotkeySettingsTab is the Settings tab that holds an action's hotkey.
+func hotkeySettingsTab(action string) string {
+	switch action {
+	case hotkeyActionCleanup:
+		return "Cleanup"
+	case hotkeyActionRewrite:
+		return "Rewrite"
+	}
+	return "Dictation"
+}
+
+// OpenSettingsAtHotkey opens Settings on the tab with that action's hotkey,
+// where the line under it says what's wrong. Safe from any goroutine.
+func OpenSettingsAtHotkey(action string) {
+	OpenSettings()
+	fyne.Do(func() { selectSettingsTab(hotkeySettingsTab(action)) })
+}
+
+// selectSettingsTab switches the open Settings window to the named tab.
+func selectSettingsTab(title string) {
+	if settingsTabs == nil {
+		return
+	}
+	for _, it := range settingsTabs.Items {
+		if it.Text == title {
+			settingsTabs.Select(it)
+		}
+	}
+}
 
 // OpenSettings shows the Settings window. Safe to call from any goroutine.
 // If Settings is already open, the existing window is brought to the front
@@ -79,7 +112,8 @@ func buildSettingsWindow() fyne.Window {
 	serverRow := row("Host (IP or DNS):", serverEdit)
 	portRow := row("Port:", portEdit)
 	settingsWinFn := func() fyne.Window { return settingsWin }
-	dictHK := newHotkeyField(current.HotkeyModifiers, current.HotkeyKey, settingsWinFn)
+	dictHK := newHotkeyField(hotkeyActionDictation, current.HotkeyModifiers, current.HotkeyKey, settingsWinFn)
+	dictHK.onLayout = relayout
 	silenceEdit := newEntry(strconv.Itoa(current.SilenceDurationMs))
 
 	dictStartOptions := []string{"Start with an empty box", "Keep the last dictation and add to it"}
@@ -273,7 +307,8 @@ func buildSettingsWindow() fyne.Window {
 	)
 
 	// ---------------- Cleanup tab ----------------
-	cleanHK := newHotkeyField(current.CleanupHotkeyModifiers, current.CleanupHotkeyKey, settingsWinFn)
+	cleanHK := newHotkeyField(hotkeyActionCleanup, current.CleanupHotkeyModifiers, current.CleanupHotkeyKey, settingsWinFn)
+	cleanHK.onLayout = relayout
 	endpointEdit := newEntry(current.CleanerEndpoint)
 	modelEdit := newEntry(current.CleanerModel)
 	apiKeyEdit := newPasswordEntry(current.APIKey)
@@ -307,7 +342,8 @@ func buildSettingsWindow() fyne.Window {
 	)
 
 	// ---------------- Rewrite tab ----------------
-	rwHK := newHotkeyField(current.RewriteHotkeyModifiers, current.RewriteHotkeyKey, settingsWinFn)
+	rwHK := newHotkeyField(hotkeyActionRewrite, current.RewriteHotkeyModifiers, current.RewriteHotkeyKey, settingsWinFn)
+	rwHK.onLayout = relayout
 	linkHotkeyFields(map[*hotkeyField]string{dictHK: "Dictate", cleanHK: "Cleanup", rwHK: "Rewrite"})
 	rwEndpointEdit := newEntry(current.RewriteEndpoint)
 	rwModelEdit := newEntry(current.RewriteModel)
@@ -403,6 +439,11 @@ func buildSettingsWindow() fyne.Window {
 		dialog.NewCustom(title, "OK", body, w).Show()
 	}
 
+	var saveBtn *widget.Button
+	// saveNote reports a hotkey check that is still running after Save, or
+	// its late result (startSavedHotkeyCheck).
+	saveNote := widget.NewLabel("")
+	saveNote.Hide()
 	save := func() {
 		// Gather form values into a candidate Config.
 		next := current
@@ -514,6 +555,7 @@ func buildSettingsWindow() fyne.Window {
 			showError("Custom needs a prompt", "Hands-free – polished is set to the Custom style, but no custom prompt is set. Type one in the Rewrite tab's Custom prompt box, or pick another style under Dictation → When you stop.")
 			return
 		}
+		changedHotkeys := changedHotkeyActions(live, next)
 		err = next.Save()
 		if err == nil {
 			applyConfigChange(next)
@@ -523,13 +565,71 @@ func buildSettingsWindow() fyne.Window {
 			showError("Save failed", err.Error())
 			return
 		}
-		w.Close()
+		if len(changedHotkeys) == 0 {
+			w.Close()
+			return
+		}
+		// A changed hotkey is re-registered now. Wait for the real result
+		// before closing: if the OS refused it, stay open on its tab so the
+		// problem is seen, rather than closing on a hotkey that does nothing.
+		// A result that is slow to come is not a success: the window stays
+		// open and says so, and reacts to the result when it arrives.
+		saveBtn.Disable()
+		saveBtn.SetText("Checking the hotkeys…")
+		saveNote.Hide()
+		// The check outlives this window: if it is closed before the
+		// answer, a refusal is still reported and Settings reopened on it.
+		slowShown := false
+		startSavedHotkeyCheck(changedHotkeys, next, w, savedCheckUI{
+			onSlow: func(pending []string) {
+				slowShown = true
+				saveBtn.SetText("Save")
+				saveBtn.Enable()
+				selectSettingsTab(hotkeySettingsTab(pending[0]))
+				saveNote.SetText(wrapText(hotkeySlowNote(pending), 60))
+				saveNote.Show()
+			},
+			onSettled: func(failed []string) {
+				saveBtn.SetText("Save")
+				saveBtn.Enable()
+				if len(failed) == 0 {
+						if !slowShown {
+							w.Close() // the usual case: everything works
+							return
+						}
+						// The user may be editing again after the "still
+						// checking" note; confirm instead of closing.
+					saveNote.SetText(wrapText("Saved. "+hotkeyWorksNote(changedHotkeys), 60))
+					saveNote.Show()
+					return
+				}
+				saveNote.Hide()
+				var problems, details []string
+				for _, a := range failed {
+					st := getHotkeyStatus(a)
+					problems = append(problems, hotkeyActionLabel(a)+": "+st.problem())
+					if d := st.detail(); d != "" {
+						details = append(details, "Details ("+hotkeyActionLabel(a)+"): "+d)
+					}
+				}
+				selectSettingsTab(hotkeySettingsTab(failed[0]))
+				msg := "Your settings were saved. " + strings.Join(problems, " ") +
+					" Change the affected hotkeys, then Save again."
+				if len(details) > 0 {
+					msg += "\n\n" + strings.Join(details, "\n")
+				}
+				showError("Saved, but a hotkey isn't working", wrapText(msg, 60))
+			},
+		})
 	}
 
-	saveBtn := widget.NewButton("Save", save)
+	saveBtn = widget.NewButton("Save", save)
 	saveBtn.Importance = widget.HighImportance
 	cancelBtn := widget.NewButton("Cancel", func() { w.Close() })
-	buttons := container.NewHBox(layout.NewSpacer(), saveBtn, cancelBtn)
+	// The note can run to three lines; the buttons keep their own height
+	// beside it (an HBox would stretch them to the note's height).
+	buttons := container.NewBorder(nil, nil, nil,
+		container.NewCenter(container.NewHBox(saveBtn, cancelBtn)), saveNote)
 
 	w.SetContent(container.NewBorder(nil, buttons, nil, nil, tabs))
 
@@ -557,11 +657,16 @@ func buildSettingsWindow() fyne.Window {
 	// Every way the window goes away (Save, Cancel, Esc, the X) ends here:
 	// stop the level meter (release the mic) and allow a new window next time.
 	w.SetOnClosed(func() {
+		for _, f := range []*hotkeyField{dictHK, cleanHK, rwHK} {
+			f.detach()
+		}
+		settingsTabs = nil
 		stopMeter()
 		engine.close()
 		settingsWin = nil
 	})
 
+	settingsTabs = tabs
 	w.Resize(fyne.NewSize(780, 720))
 	w.CenterOnScreen()
 	log.Printf("settings: opened (%d microphones listed)", len(mic.ids)-1)

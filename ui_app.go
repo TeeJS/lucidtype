@@ -108,6 +108,9 @@ func runUI() {
 		}
 		trayMenu = fyne.NewMenu("LucidType", trayMenuItems...)
 		refreshTrayModeMenu()
+		// A hotkey that doesn't work gets a "Fix the … hotkey…" line at the
+		// top of this menu, for as long as it doesn't work.
+		onHotkeyStatus(func() { fyne.Do(refreshTrayModeMenu) })
 		desk.SetSystemTrayMenu(trayMenu)
 		desk.SetSystemTrayIcon(trayIconIdle)
 	}
@@ -118,6 +121,13 @@ func runUI() {
 		// Each hotkey runs its own event loop on its own goroutine, so they
 		// work concurrently with the tray and the windows.
 		startHotkeys()
+		// Once the three have been tried (however long that takes), a
+		// hotkey that doesn't work gets one notice, and LucidType opens the
+		// place to fix it: Settings on that hotkey's tab, or the setup if
+		// it is still to be finished (its hotkey step shows the problem).
+		watchHotkeys(hotkeyActions, 0, nil, func() {
+			fyne.Do(recoverFailedHotkeysAtStartup)
+		})
 
 		// First run (or a setup that was closed before finishing): open the
 		// setup window, which walks through server, AI and a test.
@@ -213,15 +223,35 @@ func refreshTrayModeMenu() {
 	if trayMenu != nil {
 		handsFree := mode == dictationModePill || mode == dictationModePillPolished
 		var top []*fyne.MenuItem
-		for _, it := range trayMenuItems {
+		for i, it := range trayMenuItems {
 			if it == trayResetBarItem && !handsFree {
 				continue
 			}
 			top = append(top, it)
+			if i == 0 { // right under the version line
+				top = append(top, hotkeyFixMenuItems()...)
+			}
 		}
 		trayMenu.Items = top
 		trayMenu.Refresh()
 	}
+}
+
+// recoverFailedHotkeysAtStartup takes the user straight to the hotkey
+// that doesn't work. Fyne thread.
+func recoverFailedHotkeysAtStartup() {
+	recoverHotkeyFailures(failedHotkeys(), "", setupWin != nil || currentConfig().SetupPending)
+}
+
+// hotkeyFixMenuItems are the tray lines for hotkeys that don't work, each
+// opening Settings on that hotkey's tab; none when all work.
+func hotkeyFixMenuItems() []*fyne.MenuItem {
+	var out []*fyne.MenuItem
+	for _, a := range failedHotkeys() {
+		a := a
+		out = append(out, fyne.NewMenuItem(hotkeyFixLabel(a), func() { OpenSettingsAtHotkey(a) }))
+	}
+	return out
 }
 
 // setDictationModeFromTray switches the dictation mode, saves it to

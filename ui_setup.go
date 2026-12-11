@@ -51,18 +51,41 @@ type setupStep struct {
 var setupWin fyne.Window
 
 // OpenSetup shows the setup window. Safe from any goroutine.
-func OpenSetup() {
+// setupShowStep jumps the open setup window to a step (nil when closed).
+// Fyne thread.
+var setupShowStep func(int)
+
+// setupHotkeyFields are the Welcome step's hotkey fields, detached when the
+// setup window closes.
+var setupHotkeyFields []*hotkeyField
+
+// setupRelayout re-measures the open setup step's scroll area after a line
+// in it is shown or hidden (nil when setup is closed). Fyne thread only.
+var setupRelayout func()
+
+func OpenSetup() { fyne.Do(openSetupNow) }
+
+// OpenSetupAtHotkeys opens setup on its hotkey step, also when it is already
+// open on a later step (startup recovery for a hotkey that doesn't work).
+func OpenSetupAtHotkeys() {
 	fyne.Do(func() {
-		if setupWin != nil {
-			setupWin.Show()
-			setupWin.RequestFocus()
-			raiseWindow(setupWin)
-			return
+		openSetupNow()
+		if setupShowStep != nil {
+			setupShowStep(0) // the Welcome step, where the hotkeys are chosen
 		}
-		setupWin = buildSetupWindow()
-		setupWin.Show()
-		raiseWindow(setupWin)
 	})
+}
+
+func openSetupNow() {
+	if setupWin != nil {
+		setupWin.Show()
+		setupWin.RequestFocus()
+		raiseWindow(setupWin)
+		return
+	}
+	setupWin = buildSetupWindow()
+	setupWin.Show()
+	raiseWindow(setupWin)
 }
 
 // saveSetupDraft writes the draft to config.json and makes it live.
@@ -96,20 +119,29 @@ func buildSetupWindow() fyne.Window {
 	skipBtn := widget.NewButton("Skip setup", nil)
 
 	cur := 0
+	var show func(int)
+	setupShowStep = func(i int) { show(i) }
 	hideCurrent := func() {
 		if h := steps[cur].onHide; h != nil {
 			h()
 		}
 	}
-	show := func(i int) {
+	show = func(i int) {
 		hideCurrent()
 		cur = i
 		s := steps[i]
 		title.SetText(s.title)
 		counter.SetText(fmt.Sprintf("Step %d of %d", i+1, len(steps)))
 		errLabel.Hide()
-		body.Objects = []fyne.CanvasObject{container.NewVScroll(container.NewPadded(s.body))}
+		sc := container.NewVScroll(container.NewPadded(s.body))
+		body.Objects = []fyne.CanvasObject{sc}
 		body.Refresh()
+		setupRelayout = func() {
+			c := sc.Content
+			min := c.MinSize()
+			c.Resize(fyne.NewSize(fyne.Max(min.Width, sc.Size().Width), fyne.Max(min.Height, sc.Size().Height)))
+			sc.Refresh()
+		}
 		setShown(backBtn, i > 0)
 		if i == len(steps)-1 {
 			nextBtn.SetText("Finish")
@@ -166,6 +198,12 @@ func buildSetupWindow() fyne.Window {
 
 	w.SetOnClosed(func() {
 		hideCurrent()
+		for _, f := range setupHotkeyFields {
+			f.detach()
+		}
+		setupHotkeyFields = nil
+		setupShowStep = nil
+		setupRelayout = nil
 		setupWin = nil
 		if !finished {
 			// Closed with the X: keep setup pending, so it opens again next
@@ -186,10 +224,18 @@ func buildSetupWindow() fyne.Window {
 
 func newWelcomeSetupStep(cfg Config) setupStep {
 	win := func() fyne.Window { return setupWin }
-	dict := newHotkeyField(cfg.HotkeyModifiers, cfg.HotkeyKey, win)
-	clean := newHotkeyField(cfg.CleanupHotkeyModifiers, cfg.CleanupHotkeyKey, win)
-	rw := newHotkeyField(cfg.RewriteHotkeyModifiers, cfg.RewriteHotkeyKey, win)
+	dict := newHotkeyField(hotkeyActionDictation, cfg.HotkeyModifiers, cfg.HotkeyKey, win)
+	clean := newHotkeyField(hotkeyActionCleanup, cfg.CleanupHotkeyModifiers, cfg.CleanupHotkeyKey, win)
+	rw := newHotkeyField(hotkeyActionRewrite, cfg.RewriteHotkeyModifiers, cfg.RewriteHotkeyKey, win)
 	linkHotkeyFields(map[*hotkeyField]string{dict: "Dictate", clean: "Clean up", rw: "Rewrite"})
+	setupHotkeyFields = []*hotkeyField{dict, clean, rw}
+	for _, f := range setupHotkeyFields {
+		f.onLayout = func() {
+			if setupRelayout != nil {
+				setupRelayout()
+			}
+		}
+	}
 	return setupStep{
 		title: "Welcome to LucidType: your hotkeys",
 		body: container.NewVBox(
@@ -322,13 +368,34 @@ func newTrySetupStep(cfg Config) setupStep {
 	box.SetPlaceHolder("Your words appear here.")
 	box.SetMinRowsVisible(6)
 	steps := widget.NewLabel("")
+	// A hotkey that doesn't work is said plainly, with a way straight back
+	// to the step where it's chosen, instead of telling the user to press it.
+	problem := widget.NewLabel("")
+	problem.Importance = widget.DangerImportance
+	changeBtn := widget.NewButton("Change the hotkeys", func() {
+		if setupShowStep != nil {
+			setupShowStep(0) // the Welcome step, where the hotkeys are chosen
+		}
+	})
+	problemBox := container.NewVBox(problem, container.NewHBox(changeBtn))
+	problemBox.Hide()
 	// Platform note (macOS clipboard-only mode: "press ⌘V"); empty and
 	// hidden on Windows. Set on show, since the paste step may change it.
 	pasteNote := hint("")
 	pasteNote.Hide()
+	render := func() {
+		// Read the hotkeys now: the user may have just changed them.
+		t := tryItText(currentConfig(), getHotkeyStatus(hotkeyActionDictation), getHotkeyStatus(hotkeyActionCleanup))
+		steps.SetText(wrapText(t.steps, hintWidth))
+		problem.SetText(wrapText(t.problem, hintWidth))
+		setShown(problemBox, t.problem != "")
+		setShown(box, t.canDictate)
+	}
+	var removeListener func()
 	return setupStep{
 		title: "Try it",
 		body: container.NewVBox(
+			problemBox,
 			steps,
 			box,
 			pasteNote,
@@ -339,18 +406,63 @@ func newTrySetupStep(cfg Config) setupStep {
 		onShow: func() {
 			setShown(pasteNote, tryItPasteNote() != "")
 			pasteNote.SetText(wrapText(tryItPasteNote(), hintWidth))
-			// Read the hotkeys now: the user may have just changed them.
-			c := currentConfig()
-			dict := HotkeyDisplay(c.HotkeyModifiers, c.HotkeyKey)
-			clean := HotkeyDisplay(c.CleanupHotkeyModifiers, c.CleanupHotkeyKey)
-			steps.SetText(wrapText("1. Click in the box below.\n"+
-				"2. Hold "+dict+", say a sentence, then let go. Your words should appear in the box.\n"+
-				"3. Optional: select the text and press "+clean+" to try cleanup. Apply puts the result back.", hintWidth))
+			render()
+			// The hotkeys were just saved and are being registered: follow
+			// the result as it arrives.
+			removeListener = onHotkeyStatus(func() { fyne.Do(render) })
 			if setupWin != nil {
 				setupWin.Canvas().Focus(box)
 			}
 		},
+		onHide: func() {
+			if removeListener != nil {
+				removeListener()
+				removeListener = nil
+			}
+		},
 	}
+}
+
+// tryItContent is what the Try it step says.
+type tryItContent struct {
+	steps      string // the numbered instructions
+	problem    string // hotkeys that don't work, or ""
+	canDictate bool   // the dictation hotkey works, so the box is useful
+}
+
+// tryItText builds the Try it step from the hotkeys' real registration
+// results: it only tells the user to press a hotkey that works.
+func tryItText(c Config, dict, clean hotkeyStatus) tryItContent {
+	if dict.State == hotkeyPending || clean.State == hotkeyPending {
+		return tryItContent{steps: "Checking that the hotkeys work…"}
+	}
+	var problems []string
+	dictOK := !dict.failed()
+	cleanOK := !clean.failed()
+	if !dictOK {
+		problems = append(problems, "The Dictate hotkey isn't working: "+dict.problem())
+	}
+	if !cleanOK {
+		problems = append(problems, "The Cleanup hotkey isn't working: "+clean.problem())
+	}
+	out := tryItContent{canDictate: dictOK}
+	if len(problems) > 0 {
+		out.problem = strings.Join(problems, "\n") + "\nPress Change the hotkeys to pick different ones."
+	}
+	dictKeys := hotkeyLabel(c.HotkeyModifiers, c.HotkeyKey)
+	cleanKeys := hotkeyLabel(c.CleanupHotkeyModifiers, c.CleanupHotkeyKey)
+	switch {
+	case dictOK && cleanOK:
+		out.steps = "1. Click in the box below.\n" +
+			"2. Hold " + dictKeys + ", say a sentence, then let go. Your words should appear in the box.\n" +
+			"3. Optional: select the text and press " + cleanKeys + " to try cleanup. Apply puts the result back."
+	case dictOK:
+		out.steps = "1. Click in the box below.\n" +
+			"2. Hold " + dictKeys + ", say a sentence, then let go. Your words should appear in the box."
+	default:
+		out.steps = "Dictation can't be tried until its hotkey works."
+	}
+	return out
 }
 
 // ---- Step: Microphone (T.J., 2026-12-09: pick the app's mic during setup,
