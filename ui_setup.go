@@ -59,18 +59,33 @@ var setupShowStep func(int)
 // setup window closes.
 var setupHotkeyFields []*hotkeyField
 
-func OpenSetup() {
+// setupRelayout re-measures the open setup step's scroll area after a line
+// in it is shown or hidden (nil when setup is closed). Fyne thread only.
+var setupRelayout func()
+
+func OpenSetup() { fyne.Do(openSetupNow) }
+
+// OpenSetupAtHotkeys opens setup on its hotkey step, also when it is already
+// open on a later step (startup recovery for a hotkey that doesn't work).
+func OpenSetupAtHotkeys() {
 	fyne.Do(func() {
-		if setupWin != nil {
-			setupWin.Show()
-			setupWin.RequestFocus()
-			raiseWindow(setupWin)
-			return
+		openSetupNow()
+		if setupShowStep != nil {
+			setupShowStep(0) // the Welcome step, where the hotkeys are chosen
 		}
-		setupWin = buildSetupWindow()
-		setupWin.Show()
-		raiseWindow(setupWin)
 	})
+}
+
+func openSetupNow() {
+	if setupWin != nil {
+		setupWin.Show()
+		setupWin.RequestFocus()
+		raiseWindow(setupWin)
+		return
+	}
+	setupWin = buildSetupWindow()
+	setupWin.Show()
+	raiseWindow(setupWin)
 }
 
 // saveSetupDraft writes the draft to config.json and makes it live.
@@ -118,8 +133,15 @@ func buildSetupWindow() fyne.Window {
 		title.SetText(s.title)
 		counter.SetText(fmt.Sprintf("Step %d of %d", i+1, len(steps)))
 		errLabel.Hide()
-		body.Objects = []fyne.CanvasObject{container.NewVScroll(container.NewPadded(s.body))}
+		sc := container.NewVScroll(container.NewPadded(s.body))
+		body.Objects = []fyne.CanvasObject{sc}
 		body.Refresh()
+		setupRelayout = func() {
+			c := sc.Content
+			min := c.MinSize()
+			c.Resize(fyne.NewSize(fyne.Max(min.Width, sc.Size().Width), fyne.Max(min.Height, sc.Size().Height)))
+			sc.Refresh()
+		}
 		setShown(backBtn, i > 0)
 		if i == len(steps)-1 {
 			nextBtn.SetText("Finish")
@@ -181,6 +203,7 @@ func buildSetupWindow() fyne.Window {
 		}
 		setupHotkeyFields = nil
 		setupShowStep = nil
+		setupRelayout = nil
 		setupWin = nil
 		if !finished {
 			// Closed with the X: keep setup pending, so it opens again next
@@ -206,6 +229,13 @@ func newWelcomeSetupStep(cfg Config) setupStep {
 	rw := newHotkeyField(hotkeyActionRewrite, cfg.RewriteHotkeyModifiers, cfg.RewriteHotkeyKey, win)
 	linkHotkeyFields(map[*hotkeyField]string{dict: "Dictate", clean: "Clean up", rw: "Rewrite"})
 	setupHotkeyFields = []*hotkeyField{dict, clean, rw}
+	for _, f := range setupHotkeyFields {
+		f.onLayout = func() {
+			if setupRelayout != nil {
+				setupRelayout()
+			}
+		}
+	}
 	return setupStep{
 		title: "Welcome to LucidType: your hotkeys",
 		body: container.NewVBox(

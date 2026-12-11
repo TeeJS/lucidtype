@@ -240,19 +240,7 @@ func refreshTrayModeMenu() {
 // recoverFailedHotkeysAtStartup takes the user straight to the hotkey
 // that doesn't work. Fyne thread.
 func recoverFailedHotkeysAtStartup() {
-	failed := failedHotkeys()
-	if len(failed) == 0 {
-		return
-	}
-	if setupWin != nil || currentConfig().SetupPending {
-		title, text := hotkeyStartupNotice("the setup")
-		showTrayNotice(title, text, true)
-		OpenSetup()
-		return
-	}
-	title, text := hotkeyStartupNotice("Settings")
-	showTrayNotice(title, text, true)
-	OpenSettingsAtHotkey(failed[0])
+	recoverHotkeyFailures(failedHotkeys(), "", setupWin != nil || currentConfig().SetupPending)
 }
 
 // hotkeyFixMenuItems are the tray lines for hotkeys that don't work, each

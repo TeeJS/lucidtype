@@ -44,6 +44,10 @@ type hotkeyField struct {
 
 	removeListener func()
 
+	// onLayout runs after the field shows or hides a line, so the window can
+	// re-measure its scroll area (Fyne doesn't resize scroll content itself).
+	onLayout func()
+
 	// validate may refuse a recorded chord (e.g. already used by another
 	// line); a non-empty return is shown and the old chord is kept.
 	validate func(mods []string, key string) string
@@ -102,7 +106,11 @@ func (f *hotkeyField) statusText() string {
 	if !st.failed() || !st.forChord(f.mods, f.key) {
 		return ""
 	}
-	return st.problem() + " Press Change to pick a different one."
+	t := st.problem() + " Press Change to pick a different one."
+	if d := st.detail(); d != "" {
+		t += "\nDetails: " + d
+	}
+	return t
 }
 
 // refreshStatus shows or hides the registration line. Fyne thread.
@@ -113,11 +121,19 @@ func (f *hotkeyField) refreshStatus() {
 	}
 	f.status.SetText(wrapText(t, narrowHintWidth))
 	setShown(f.status, t != "")
+	f.laidOut()
+}
+
+func (f *hotkeyField) laidOut() {
+	if f.onLayout != nil {
+		f.onLayout()
+	}
 }
 
 func (f *hotkeyField) startListening() {
 	f.message.Hide()
 	f.status.Hide()
+	f.laidOut()
 	f.label.SetText("Press the keys…  (Esc cancels)")
 	f.button.Disable()
 	f.choose.Disable()

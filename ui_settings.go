@@ -20,12 +20,10 @@ import (
 	"log"
 	"strconv"
 	"strings"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
@@ -115,6 +113,7 @@ func buildSettingsWindow() fyne.Window {
 	portRow := row("Port:", portEdit)
 	settingsWinFn := func() fyne.Window { return settingsWin }
 	dictHK := newHotkeyField(hotkeyActionDictation, current.HotkeyModifiers, current.HotkeyKey, settingsWinFn)
+	dictHK.onLayout = relayout
 	silenceEdit := newEntry(strconv.Itoa(current.SilenceDurationMs))
 
 	dictStartOptions := []string{"Start with an empty box", "Keep the last dictation and add to it"}
@@ -309,6 +308,7 @@ func buildSettingsWindow() fyne.Window {
 
 	// ---------------- Cleanup tab ----------------
 	cleanHK := newHotkeyField(hotkeyActionCleanup, current.CleanupHotkeyModifiers, current.CleanupHotkeyKey, settingsWinFn)
+	cleanHK.onLayout = relayout
 	endpointEdit := newEntry(current.CleanerEndpoint)
 	modelEdit := newEntry(current.CleanerModel)
 	apiKeyEdit := newPasswordEntry(current.APIKey)
@@ -343,6 +343,7 @@ func buildSettingsWindow() fyne.Window {
 
 	// ---------------- Rewrite tab ----------------
 	rwHK := newHotkeyField(hotkeyActionRewrite, current.RewriteHotkeyModifiers, current.RewriteHotkeyKey, settingsWinFn)
+	rwHK.onLayout = relayout
 	linkHotkeyFields(map[*hotkeyField]string{dictHK: "Dictate", cleanHK: "Cleanup", rwHK: "Rewrite"})
 	rwEndpointEdit := newEntry(current.RewriteEndpoint)
 	rwModelEdit := newEntry(current.RewriteModel)
@@ -440,10 +441,9 @@ func buildSettingsWindow() fyne.Window {
 
 	var saveBtn *widget.Button
 	// saveNote reports a hotkey check that is still running after Save, or
-	// its late result. cancelHotkeyWatch stops that check.
+	// its late result (startSavedHotkeyCheck).
 	saveNote := widget.NewLabel("")
 	saveNote.Hide()
-	var cancelHotkeyWatch func()
 	save := func() {
 		// Gather form values into a candidate Config.
 		next := current
@@ -577,64 +577,59 @@ func buildSettingsWindow() fyne.Window {
 		saveBtn.Disable()
 		saveBtn.SetText("Checking the hotkeys…")
 		saveNote.Hide()
-		if cancelHotkeyWatch != nil {
-			cancelHotkeyWatch()
-		}
+		// The check outlives this window: if it is closed before the
+		// answer, a refusal is still reported and Settings reopened on it.
 		slowShown := false
-		cancelHotkeyWatch = watchHotkeys(changedHotkeys, 3*time.Second,
-			func() {
-				fyne.Do(func() {
-					if settingsWin != w {
-						return
-					}
-					r := reportHotkeys(changedHotkeys)
-					if len(r.pending) == 0 {
-						return // settled meanwhile; onSettled handles it
-					}
-					slowShown = true
-					saveBtn.SetText("Save")
-					saveBtn.Enable()
-					selectSettingsTab(hotkeySettingsTab(r.pending[0]))
-					saveNote.SetText(wrapText(hotkeySlowNote(r.pending), 60))
-					saveNote.Show()
-				})
+		startSavedHotkeyCheck(changedHotkeys, next, w, savedCheckUI{
+			onSlow: func(pending []string) {
+				slowShown = true
+				saveBtn.SetText("Save")
+				saveBtn.Enable()
+				selectSettingsTab(hotkeySettingsTab(pending[0]))
+				saveNote.SetText(wrapText(hotkeySlowNote(pending), 60))
+				saveNote.Show()
 			},
-			func() {
-				fyne.Do(func() {
-					if settingsWin != w {
-						return // closed meanwhile
-					}
-					saveBtn.SetText("Save")
-					saveBtn.Enable()
-					r := reportHotkeys(changedHotkeys)
-					if len(r.failed) == 0 {
+			onSettled: func(failed []string) {
+				saveBtn.SetText("Save")
+				saveBtn.Enable()
+				if len(failed) == 0 {
 						if !slowShown {
 							w.Close() // the usual case: everything works
 							return
 						}
 						// The user may be editing again after the "still
 						// checking" note; confirm instead of closing.
-						saveNote.SetText(wrapText("Saved. "+hotkeyWorksNote(changedHotkeys), 60))
-						saveNote.Show()
-						return
+					saveNote.SetText(wrapText("Saved. "+hotkeyWorksNote(changedHotkeys), 60))
+					saveNote.Show()
+					return
+				}
+				saveNote.Hide()
+				var problems, details []string
+				for _, a := range failed {
+					st := getHotkeyStatus(a)
+					problems = append(problems, hotkeyActionLabel(a)+": "+st.problem())
+					if d := st.detail(); d != "" {
+						details = append(details, "Details ("+hotkeyActionLabel(a)+"): "+d)
 					}
-					saveNote.Hide()
-					var problems []string
-					for _, a := range r.failed {
-						problems = append(problems, hotkeyActionLabel(a)+": "+getHotkeyStatus(a).problem())
-					}
-					selectSettingsTab(hotkeySettingsTab(r.failed[0]))
-					showError("Saved, but a hotkey isn't working",
-						wrapText("Your settings were saved. "+strings.Join(problems, " ")+
-							" Press Change next to it (marked in red) to pick a different one, then Save again.", 60))
-				})
-			})
+				}
+				selectSettingsTab(hotkeySettingsTab(failed[0]))
+				msg := "Your settings were saved. " + strings.Join(problems, " ") +
+					" Press Change next to it (marked in red) to pick a different one, then Save again."
+				if len(details) > 0 {
+					msg += "\n\n" + strings.Join(details, "\n")
+				}
+				showError("Saved, but a hotkey isn't working", wrapText(msg, 60))
+			},
+		})
 	}
 
 	saveBtn = widget.NewButton("Save", save)
 	saveBtn.Importance = widget.HighImportance
 	cancelBtn := widget.NewButton("Cancel", func() { w.Close() })
-	buttons := container.NewHBox(saveNote, layout.NewSpacer(), saveBtn, cancelBtn)
+	// The note can run to three lines; the buttons keep their own height
+	// beside it (an HBox would stretch them to the note's height).
+	buttons := container.NewBorder(nil, nil, nil,
+		container.NewCenter(container.NewHBox(saveBtn, cancelBtn)), saveNote)
 
 	w.SetContent(container.NewBorder(nil, buttons, nil, nil, tabs))
 
@@ -662,11 +657,6 @@ func buildSettingsWindow() fyne.Window {
 	// Every way the window goes away (Save, Cancel, Esc, the X) ends here:
 	// stop the level meter (release the mic) and allow a new window next time.
 	w.SetOnClosed(func() {
-		if cancelHotkeyWatch != nil {
-			// Fyne thread, but safe: the watch's callbacks only post to
-			// this thread (fyne.Do), they never wait for it.
-			go cancelHotkeyWatch()
-		}
 		for _, f := range []*hotkeyField{dictHK, cleanHK, rwHK} {
 			f.detach()
 		}

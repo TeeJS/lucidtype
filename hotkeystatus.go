@@ -72,15 +72,26 @@ func (s hotkeyStatus) forChord(mods []string, key string) bool {
 }
 
 // problem is the plain-language reason a failed hotkey doesn't work, or "".
+// It leads with what the user can understand; the OS's own wording is in
+// detail (and the log), never the whole message.
 func (s hotkeyStatus) problem() string {
 	chord := hotkeyLabel(s.Mods, s.Key)
 	switch s.State {
 	case hotkeyInUse:
 		return chord + " is already in use by another program, so it does nothing in LucidType."
 	case hotkeyInvalid:
-		return chord + " can't be used as a hotkey (" + s.Err + ")."
+		return chord + " can't be used as a hotkey."
 	case hotkeyFailed:
-		return osName + " wouldn't let LucidType use " + chord + " (" + s.Err + ")."
+		return osName + " wouldn't let LucidType use " + chord + "."
+	}
+	return ""
+}
+
+// detail is the raw error behind problem, for a "Details:" line; "" when
+// there is none, or when problem already says it all (in use).
+func (s hotkeyStatus) detail() string {
+	if s.State == hotkeyInvalid || s.State == hotkeyFailed {
+		return s.Err
 	}
 	return ""
 }
@@ -244,30 +255,53 @@ func hotkeyFixLabel(action string) string {
 	return fmt.Sprintf("Fix the %s hotkey (%s isn't working)…", hotkeyActionLabel(action), hotkeyLabel(s.Mods, s.Key))
 }
 
-// hotkeySlowNote says that Save is still waiting for the OS's answer.
-func hotkeySlowNote(pending []string) string {
-	var names []string
-	for _, a := range pending {
-		names = append(names, hotkeyActionLabel(a))
-	}
-	return "Saved. Still waiting for " + osName + " to confirm the " + strings.Join(names, " and ") +
-		" hotkey. This window will say whether it works as soon as it knows."
-}
-
-// hotkeyWorksNote confirms the changed hotkeys work.
-func hotkeyWorksNote(actions []string) string {
+// hotkeyNames is "the Cleanup hotkey" / "the Cleanup and Rewrite hotkeys" /
+// "the Dictation, Cleanup and Rewrite hotkeys", and whether that is plural.
+func hotkeyNames(actions []string) (string, bool) {
 	var names []string
 	for _, a := range actions {
 		names = append(names, hotkeyActionLabel(a))
 	}
-	return "The " + strings.Join(names, " and ") + " hotkey works."
+	switch len(names) {
+	case 0:
+		return "the hotkeys", true
+	case 1:
+		return "the " + names[0] + " hotkey", false
+	}
+	return "the " + strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1] + " hotkeys", true
+}
+
+// hotkeySlowNote says that Save is still waiting for the OS's answer.
+func hotkeySlowNote(pending []string) string {
+	names, plural := hotkeyNames(pending)
+	whether := "whether it works"
+	if plural {
+		whether = "whether they work"
+	}
+	return "Saved. Still waiting for " + osName + " to confirm " + names +
+		". This window will say " + whether + " as soon as it knows."
+}
+
+// hotkeyWorksNote confirms the changed hotkeys work.
+func hotkeyWorksNote(actions []string) string {
+	names, plural := hotkeyNames(actions)
+	if plural {
+		return "T" + names[1:] + " work."
+	}
+	return "T" + names[1:] + " works."
 }
 
 // hotkeyStartupNotice is the one notice shown when LucidType starts with
 // hotkeys that don't work; "" when all work. opening says what LucidType is
 // opening for the user right now (Settings on that hotkey, or the setup).
 func hotkeyStartupNotice(opening string) (title, text string) {
-	failed := failedHotkeys()
+	return hotkeyFailureNotice(failedHotkeys(), "", opening)
+}
+
+// hotkeyFailureNotice is the one notice for hotkeys that don't work: lead
+// (may be ""), each one's plain reason, and what LucidType is opening now.
+// The OS's raw error is left to the log and the red line in the window.
+func hotkeyFailureNotice(failed []string, lead, opening string) (title, text string) {
 	if len(failed) == 0 {
 		return "", ""
 	}
@@ -275,6 +309,7 @@ func hotkeyStartupNotice(opening string) (title, text string) {
 	if len(failed) > 1 {
 		title = "Some LucidType hotkeys aren't working"
 	}
+	text = lead
 	for _, a := range failed {
 		text += hotkeyActionLabel(a) + ": " + getHotkeyStatus(a).problem() + " "
 	}
