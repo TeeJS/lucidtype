@@ -6,6 +6,7 @@ package main
 
 import (
 	"log"
+	"os"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -17,7 +18,18 @@ import (
 // notifications under it.
 const linuxAppID = "io.github.TeeJS.LucidType"
 
-// raiseWindow asks the desktop to bring a window forward. Wayland decides;
+// LucidType's windows are X11 windows (through XWayland, which every KDE
+// session runs): only X11 lets the recording bar be placed, dragged and
+// kept from taking focus (pill_linux.go). Hotkeys, the clipboard and paste
+// don't go through X11, so they work in Wayland apps all the same.
+// FYNE_PLATFORM=wayland in the environment turns this off.
+func init() {
+	if os.Getenv("FYNE_PLATFORM") == "" && os.Getenv("DISPLAY") != "" {
+		os.Setenv("FYNE_PLATFORM", "x11")
+	}
+}
+
+// raiseWindow asks the desktop to bring a window forward. The desktop decides;
 // KDE usually allows it for a window the app has just opened.
 func raiseWindow(w fyne.Window) { w.RequestFocus() }
 

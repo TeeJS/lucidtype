@@ -9,6 +9,7 @@ require (
 	github.com/go-gl/glfw/v3.4/glfw v0.1.0-pre.2
 	github.com/go-ole/go-ole v1.3.0
 	github.com/godbus/dbus/v5 v5.2.4
+	github.com/jezek/xgb v1.3.1
 	github.com/moutend/go-wca v0.3.0
 	golang.design/x/clipboard v0.11.0
 	golang.design/x/hotkey v0.4.1

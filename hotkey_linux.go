@@ -260,6 +260,7 @@ type shortcutPortal struct {
 	seq      int
 	waiters  map[dbus.ObjectPath]chan *dbus.Signal
 	triggers map[string]string
+	held     map[string]bool // actions whose key is down right now
 }
 
 var shortcuts = &shortcutPortal{wanted: map[string]*platformHotkey{}, waiters: map[dbus.ObjectPath]chan *dbus.Signal{}}
@@ -287,6 +288,37 @@ func (p *shortcutPortal) unregister(hk *platformHotkey) {
 		p.scheduleLocked()
 	}
 	p.mu.Unlock()
+}
+
+func (p *shortcutPortal) setHeld(action string, held bool) {
+	p.mu.Lock()
+	if p.held == nil {
+		p.held = map[string]bool{}
+	}
+	if held {
+		p.held[action] = true
+	} else {
+		delete(p.held, action)
+	}
+	p.mu.Unlock()
+}
+
+// waitHotkeysReleased waits until no hotkey is being held (at most max),
+// then a moment more for the modifier keys to come up. LucidType's own
+// Ctrl+C / Ctrl+V would otherwise arrive as, say, Ctrl+Alt+Shift+C, which
+// copies nothing.
+func waitHotkeysReleased(max time.Duration) {
+	deadline := time.Now().Add(max)
+	for time.Now().Before(deadline) {
+		shortcuts.mu.Lock()
+		n := len(shortcuts.held)
+		shortcuts.mu.Unlock()
+		if n == 0 {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	time.Sleep(180 * time.Millisecond)
 }
 
 // boundKey returns the key the desktop bound to an action, as the desktop
@@ -391,6 +423,9 @@ func (p *shortcutPortal) route(ch <-chan *dbus.Signal) {
 			out := hk.down
 			if strings.HasSuffix(sig.Name, ".Deactivated") {
 				out = hk.up
+				p.setHeld(action, false)
+			} else {
+				p.setHeld(action, true)
 			}
 			select {
 			case out <- hotkeyEvent{}:

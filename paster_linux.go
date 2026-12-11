@@ -148,7 +148,7 @@ func sendCtrlV() error {
 // sendCtrlVAfterRelease pastes after a short pause, so the hotkey's own
 // modifier keys (which LucidType can't watch on Wayland) are up again.
 func sendCtrlVAfterRelease() error {
-	time.Sleep(120 * time.Millisecond)
+	waitHotkeysReleased(3 * time.Second)
 	return sendCtrlV()
 }
 
@@ -157,8 +157,24 @@ func sendCtrlC() error {
 	if err != nil {
 		return err
 	}
-	time.Sleep(120 * time.Millisecond) // let the hotkey's modifiers come up first
-	return k.Chord(uinput.KeyLeftCtrl, uinput.KeyC)
+	waitHotkeysReleased(3 * time.Second)
+	before, _ := readClipboardText()
+	seq := clipSeq.Load()
+	if err := k.Chord(uinput.KeyLeftCtrl, uinput.KeyC); err != nil {
+		return err
+	}
+	// Don't rely on the clipboard watcher alone to notice the copy: if the
+	// text itself changed, count that as a change too.
+	go func() {
+		for i := 0; i < 60 && clipSeq.Load() == seq; i++ {
+			time.Sleep(20 * time.Millisecond)
+			if now, ok := readClipboardText(); ok && now != before {
+				clipSeq.CompareAndSwap(seq, seq+1)
+				return
+			}
+		}
+	}()
+	return nil
 }
 
 // ---- the app the user was in ----
