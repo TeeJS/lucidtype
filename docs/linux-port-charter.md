@@ -1,8 +1,7 @@
 # LucidType for Linux: charter
 
-Status: **DRAFT, awaiting T.J.'s sign-off.** Reviewed by OPUS, Astra, Linux and Mac (room #1231-#1241). Decisions D1-D7 are not decided until T.J. says so.
+Status: **APPROVED by T.J. 2026-12-10 (room #1286, "yes to all": D1-D7 as recommended).** Reviewed by OPUS, Astra, Linux and Mac (room #1231-#1241).
 
-**To approve: reply "yes to all", or list the decision numbers you disagree with.**
 
 ## 1. The one thing it must do
 On T.J.'s Linux machine, LucidType does what it does on Windows and Mac. The same three hotkeys:
