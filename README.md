@@ -29,7 +29,7 @@ In the hands-free modes a small recording bar appears at the bottom of the scree
 
 - **Windows 10/11 (x64)**, a **Mac with macOS 14 or later** (Apple silicon or Intel), or **Linux with KDE Plasma on Wayland** (64-bit; built for and tested on Kubuntu, other desktops are untested).
 - **A speech-to-text server** that speaks the [Wyoming protocol](https://github.com/rhasspy/wyoming), such as [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (the same kind Home Assistant's voice pipeline uses; standard port `10300`). On **macOS 26 or later** you can use Apple's built-in on-device speech recognition instead, with no server.
-- **An AI for Cleanup and Rewrite**, picked in setup: **Claude**, **ChatGPT (Codex)** or **GitHub Copilot** through their command-line tools on a plan you already pay for, or **your own AI server** with an OpenAI-compatible API (for example [litellm](https://github.com/BerriAI/litellm) or Ollama). Dictation works without an AI.
+- **An AI for Cleanup and Rewrite**, picked in setup: **Claude**, **ChatGPT (Codex)** or **GitHub Copilot** through their command-line tools on a plan you already pay for, or **your own AI server** with an OpenAI-compatible API (for example [litellm](https://github.com/BerriAI/litellm) or Ollama), or **Open WebUI**. Dictation works without an AI.
 
 ## Install
 
@@ -56,9 +56,11 @@ Everything is set in the Settings window (tray icon → **Settings…**). The fi
 | Settings | `config.json` next to `lucidtype.exe` | `~/Library/Application Support/LucidType/config.json` | `~/.config/lucidtype/config.json` |
 | Log | `%LOCALAPPDATA%\lucidtype\debug.log` | `~/Library/Logs/LucidType/debug.log` (also listed in Console.app) | `~/.local/state/lucidtype/debug.log` |
 
+**When something goes wrong, LucidType tells you.** A missing or silent speech server, a microphone problem, a failed paste or a hotkey that couldn't be registered each show a notice, and Settings opens on the tab that fixes it (after your recording is finished, so it never takes the cursor while you're talking). Settings also shows, beside each hotkey, whether it is working.
+
 The log says which step failed (copy, speech server, AI or paste), so read it first when something goes wrong.
 
-To save the raw microphone audio of each recording for troubleshooting, set the `LUCIDTYPE_DEBUG_WAV` environment variable (any value) before starting LucidType. It writes `test.wav` beside the log on Windows, or to the Application Support folder on Mac. Leave it unset for normal use.
+To save the raw microphone audio of each recording for troubleshooting, set the `LUCIDTYPE_DEBUG_WAV` environment variable (any value) before starting LucidType. It writes `test.wav` beside the log on Windows, to the Application Support folder on Mac, or to `~/.config/lucidtype` on Linux. Leave it unset for normal use.
 
 ## Build from source
 
