@@ -125,7 +125,7 @@ func tellSpeechFailed() {
 // tellMicFailed: the microphone stopped or failed during a recording.
 func tellMicFailed(err error) {
 	tellFailure(failureMic, "LucidType lost the microphone",
-		fmt.Sprintf("The recording failed (%v), so some of what you said may be missing. Settings opens next, so you can check the microphone.", err), "Dictation")
+		fmt.Sprintf("The recording failed (%v), so some of what you said may be missing. Settings opens next, so you can check the microphone.", err), "Audio")
 }
 
 // tellPasteFailed: the text could not be pasted. onClipboard says whether it
