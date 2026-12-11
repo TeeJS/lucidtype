@@ -1,12 +1,12 @@
 # LucidType
 
-Dictation, cleanup and rewriting for Windows and Mac, using **your own** speech server and AI. Press a hotkey in any app, speak or select text, and the result lands at your cursor. No LucidType cloud, no subscription.
+Dictation, cleanup and rewriting for Windows, Mac and Linux, using **your own** speech server and AI. Press a hotkey in any app, speak or select text, and the result lands at your cursor. No LucidType cloud, no subscription.
 
 LucidType grew out of [FreeWhisper](https://github.com/TeeJS/freewhisper), which stays "just dictation".
 
 ## What it does
 
-Three hotkeys, the same on Windows and Mac. You can change them in Settings.
+Three hotkeys, the same on Windows, Mac and Linux. You can change them in Settings (on Linux, Settings has a button that opens KDE's shortcut window for LucidType, because KDE keeps the keys).
 
 | Hotkey | Mode | What happens |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ In the hands-free modes a small recording bar appears at the bottom of the scree
 
 ## What you need
 
-- **Windows 10/11 (x64)**, or a **Mac with macOS 14 or later** (Apple silicon or Intel).
+- **Windows 10/11 (x64)**, a **Mac with macOS 14 or later** (Apple silicon or Intel), or **Linux with KDE Plasma on Wayland** (64-bit; built for and tested on Kubuntu, other desktops are untested).
 - **A speech-to-text server** that speaks the [Wyoming protocol](https://github.com/rhasspy/wyoming), such as [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (the same kind Home Assistant's voice pipeline uses; standard port `10300`). On **macOS 26 or later** you can use Apple's built-in on-device speech recognition instead, with no server.
 - **An AI for Cleanup and Rewrite**, picked in setup: **Claude**, **ChatGPT (Codex)** or **GitHub Copilot** through their command-line tools on a plan you already pay for, or **your own AI server** with an OpenAI-compatible API (for example [litellm](https://github.com/BerriAI/litellm) or Ollama). Dictation works without an AI.
 
@@ -37,19 +37,22 @@ Download the latest release from [Releases](https://github.com/TeeJS/lucidtype/r
 
 - **Windows:** `lucidtype.exe` (code-signed). Put it in its own folder and run it. Your settings are saved next to it, so the folder is portable.
 - **Mac:** `LucidType-<version>-macOS.zip` (signed and notarized by Apple). Unzip it and move **LucidType** to Applications.
+- **Linux:** `lucidtype_<version>_amd64.deb`. Open it with your software installer, then start **LucidType** from the app menu. The package also sets up what LucidType needs to paste into other apps, so there are no terminal steps.
 
 On first run a **setup window** walks you through hotkeys, your speech server, your microphone (with a live level bar), your AI, and a test dictation. You can run setup again at any time from the tray menu (Mac: the menu-bar icon).
 
 **Mac permissions:** macOS asks for the microphone on first run. Pasting needs macOS's permission too, and setup walks you through it. If you'd rather not grant it, choose **clipboard only** in setup: LucidType copies the text and you press ⌘V.
 
+**Linux hotkeys:** the first time LucidType starts, KDE shows one **Global Shortcuts Requested** box. Press **OK** to accept the three keys. From then on KDE keeps them; the **Change in KDE's shortcut settings…** button in LucidType's Settings opens KDE's shortcut window for LucidType.
+
 ## Settings and logs
 
 Everything is set in the Settings window (tray icon → **Settings…**). The file behind it is `config.json`; [`config.example.json`](./config.example.json) lists every field.
 
-| | Windows | Mac |
-| --- | --- | --- |
-| Settings | `config.json` next to `lucidtype.exe` | `~/Library/Application Support/LucidType/config.json` |
-| Log | `%LOCALAPPDATA%\lucidtype\debug.log` | `~/Library/Logs/LucidType/debug.log` (also listed in Console.app) |
+| | Windows | Mac | Linux |
+| --- | --- | --- | --- |
+| Settings | `config.json` next to `lucidtype.exe` | `~/Library/Application Support/LucidType/config.json` | `~/.config/lucidtype/config.json` |
+| Log | `%LOCALAPPDATA%\lucidtype\debug.log` | `~/Library/Logs/LucidType/debug.log` (also listed in Console.app) | `~/.local/state/lucidtype/debug.log` |
 
 The log says which step failed (copy, speech server, AI or paste), so read it first when something goes wrong.
 
@@ -75,6 +78,15 @@ packaging/mac/build-app.sh --native   # this Mac's architecture only, faster
 ```
 
 This builds an ad-hoc-signed app that runs on the Mac that built it. Release builds are signed and notarized in CI (`.github/workflows/release-mac.yml`).
+
+**Linux** (Debian/Ubuntu; needs gcc and the development packages listed in `.github/workflows/ci-linux.yml`):
+
+```sh
+go build -ldflags="-s -w" -o build/lucidtype .
+VERSION=0.4.0 packaging/linux/build-deb.sh build/lucidtype   # build/lucidtype_0.4.0_amd64.deb
+```
+
+The `.deb` installs the app-menu entry and the access rule for the virtual keyboard LucidType pastes with. Run from the build folder without installing it, and KDE lists the hotkeys under the terminal's name and pasting may not be allowed.
 
 ## Contributing
 
