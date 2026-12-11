@@ -37,6 +37,13 @@ func registerPlatformHotkey(hk *platformHotkey) error {
 // osName is how messages name the operating system.
 const osName = "Windows"
 
+// pasteKeyName is the paste key as the user knows it. pasteFailuresToldByOS:
+// the Mac paste code shows its own notices (permissions), Windows has none.
+const (
+	pasteKeyName          = "Ctrl+V"
+	pasteFailuresToldByOS = false
+)
+
 // isHotkeyInUse reports whether a registration error means the chord is
 // already taken. RegisterHotKey fails with ERROR_HOTKEY_ALREADY_REGISTERED
 // (1409) when any program, LucidType included, already has the chord.

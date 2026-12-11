@@ -401,6 +401,8 @@ func LoadConfig() (Config, string, bool) {
 	var fromFile Config
 	if err := json.Unmarshal(data, &fromFile); err != nil {
 		log.Printf("config: parse %s failed (%v); using defaults", path, err)
+		// Keep the unreadable file: the next Save would write defaults over it.
+		keepBrokenConfig(path, data, err)
 		return cfg, path, true // file exists but unparseable; treat as existing
 	}
 	if fromFile.WhisperHost != "" {

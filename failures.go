@@ -1,0 +1,143 @@
+package main
+
+// failures.go: failures that used to be a log line only. Each one now tells
+// the user what happened and, where a setting is the fix, opens Settings on
+// that tab (T.J.'s rule: take the user to the setting, never send them
+// looking). A failure that repeats, like every chunk of one recording, is
+// told at most once a minute.
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"fyne.io/fyne/v2"
+)
+
+const (
+	failureSpeechDown   = "speech-down"
+	failureSpeechNotSet = "speech-not-set"
+	failureMic          = "mic"
+	failurePaste        = "paste"
+	failureConfig       = "config"
+)
+
+// failureQuiet is how long the same failure stays quiet after it was told.
+const failureQuiet = time.Minute
+
+var (
+	failureMu   sync.Mutex
+	failureLast = map[string]time.Time{}
+	// failureNow, failureNoticeFn and failureOpenTabFn are seams for the tests.
+	failureNow       = time.Now
+	failureNoticeFn  func(title, text string, isError bool)
+	failureOpenTabFn func(tab string)
+)
+
+func init() {
+	failureNoticeFn = showTrayNotice
+	failureOpenTabFn = openSettingsOnTab
+}
+
+// openSettingsOnTab opens Settings on the named tab. Safe from any goroutine.
+func openSettingsOnTab(tab string) {
+	OpenSettings()
+	fyne.Do(func() { selectSettingsTab(tab) })
+}
+
+// tellFailure shows one notice for a failure and, when tab isn't "", opens
+// Settings on that tab. It reports whether the user was told (false inside
+// the quiet minute). Safe from any goroutine.
+func tellFailure(key, title, text, tab string) bool {
+	failureMu.Lock()
+	now := failureNow()
+	if last, ok := failureLast[key]; ok && now.Sub(last) < failureQuiet {
+		failureMu.Unlock()
+		return false
+	}
+	failureLast[key] = now
+	failureMu.Unlock()
+
+	failureNoticeFn(title, text, true)
+	if tab != "" {
+		failureOpenTabFn(tab)
+	}
+	return true
+}
+
+// tellSpeechNotSetUp: the dictation hotkey was pressed with no speech server
+// entered, so nothing can be typed.
+func tellSpeechNotSetUp() {
+	tellFailure(failureSpeechNotSet, "LucidType can't hear you yet",
+		"No speech server is set up, so nothing was typed. Opening Settings so you can enter it.", "Dictation")
+}
+
+// tellSpeechFailed: the speech server (or Apple speech) didn't answer for a
+// piece of what was said.
+func tellSpeechFailed() {
+	tellFailure(failureSpeechDown, "LucidType couldn't transcribe that",
+		"The speech server didn't answer, so part of what you said wasn't typed. Opening Settings so you can check it.", "Dictation")
+}
+
+// tellMicFailed: the microphone stopped or failed during a recording.
+func tellMicFailed(err error) {
+	tellFailure(failureMic, "LucidType lost the microphone",
+		fmt.Sprintf("The recording failed (%v), so some of what you said may be missing. Opening Settings so you can check the microphone.", err), "Dictation")
+}
+
+// tellPasteFailed: the text could not be pasted. onClipboard says whether it
+// got as far as the clipboard, so the user can paste it by hand.
+func tellPasteFailed(onClipboard bool) {
+	if pasteFailuresToldByOS {
+		return
+	}
+	text := "LucidType couldn't put the text on the clipboard, so it wasn't pasted. Try again."
+	if onClipboard {
+		text = "LucidType couldn't press " + pasteKeyName + " for you. The text is on the clipboard: press " + pasteKeyName + " to paste it."
+	}
+	tellFailure(failurePaste, "LucidType couldn't paste", text, "")
+}
+
+// ---- a settings file that can't be read ----
+
+// configLoadProblem is set by LoadConfig when config.json exists but can't
+// be parsed. LucidType then runs on default settings; brokenConfigCopy is
+// where the unreadable file was copied, so a later Save can't destroy it.
+var (
+	configLoadProblem string
+	brokenConfigCopy  string
+)
+
+// keepBrokenConfig copies an unreadable config.json beside itself, named
+// with the time, and remembers the problem for tellConfigProblem.
+func keepBrokenConfig(path string, data []byte, parseErr error) {
+	configLoadProblem = parseErr.Error()
+	copyPath := path + ".unreadable-" + failureNow().Format("20060102-150405")
+	if err := os.WriteFile(copyPath, data, 0o600); err != nil {
+		log.Printf("config: couldn't keep a copy of the unreadable file: %v", err)
+		return
+	}
+	brokenConfigCopy = copyPath
+	log.Printf("config: kept the unreadable file as %s", copyPath)
+}
+
+// configProblemText is the notice for a settings file that couldn't be read.
+func configProblemText() string {
+	text := "LucidType couldn't read its settings file, so it started with the default settings. "
+	if brokenConfigCopy != "" {
+		// The file name only: a full path doesn't fit in a tray notice.
+		text += "Your old file was kept beside it as " + filepath.Base(brokenConfigCopy) + ". "
+	}
+	return text + "Opening Settings so you can set things up again."
+}
+
+// tellConfigProblem runs once the tray is up. No-op when the file was fine.
+func tellConfigProblem() {
+	if configLoadProblem == "" {
+		return
+	}
+	tellFailure(failureConfig, "LucidType's settings couldn't be read", configProblemText(), "Dictation")
+}
