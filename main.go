@@ -199,28 +199,10 @@ func registerHotkey(stop <-chan struct{}, done chan<- struct{}) {
 	// Snapshot the config once: this loop serves one chord. A changed chord
 	// is applied by stopping this loop and starting a new one (hotkeys.go).
 	cfg := currentConfig()
-	mods, err := ParseModifiers(cfg.HotkeyModifiers)
-	if err != nil {
-		log.Printf("hotkey register: %v", err)
+	hk := claimHotkey(hotkeyActionDictation, cfg.HotkeyModifiers, cfg.HotkeyKey)
+	if hk == nil {
 		return
 	}
-	if len(mods) == 0 {
-		log.Print("hotkey register: at least one modifier (Ctrl/Alt/Shift/Win) required; check config.json")
-		return
-	}
-	key, err := ParseKey(cfg.HotkeyKey)
-	if err != nil {
-		log.Printf("hotkey register: %v", err)
-		return
-	}
-	display := HotkeyDisplay(cfg.HotkeyModifiers, cfg.HotkeyKey)
-
-	hk := newPlatformHotkey(mods, key)
-	if err := registerPlatformHotkey(hk); err != nil {
-		log.Printf("hotkey register failed (%s): %v", display, err)
-		return
-	}
-	log.Printf("hotkey registered: %s", display)
 
 	for {
 		// Wait for the first DOWN that starts a press cycle. Which flow runs
@@ -427,28 +409,10 @@ func registerCleanupHotkey(stop <-chan struct{}, done chan<- struct{}) {
 	const debounceWindow = 80 * time.Millisecond
 
 	cfg := currentConfig()
-	mods, err := ParseModifiers(cfg.CleanupHotkeyModifiers)
-	if err != nil {
-		log.Printf("cleanup hotkey register: %v", err)
+	hk := claimHotkey(hotkeyActionCleanup, cfg.CleanupHotkeyModifiers, cfg.CleanupHotkeyKey)
+	if hk == nil {
 		return
 	}
-	if len(mods) == 0 {
-		log.Print("cleanup hotkey register: at least one modifier (Ctrl/Alt/Shift/Win) required; check config.json")
-		return
-	}
-	key, err := ParseKey(cfg.CleanupHotkeyKey)
-	if err != nil {
-		log.Printf("cleanup hotkey register: %v", err)
-		return
-	}
-	display := HotkeyDisplay(cfg.CleanupHotkeyModifiers, cfg.CleanupHotkeyKey)
-
-	hk := newPlatformHotkey(mods, key)
-	if err := registerPlatformHotkey(hk); err != nil {
-		log.Printf("cleanup hotkey register failed (%s): %v", display, err)
-		return
-	}
-	log.Printf("cleanup hotkey registered: %s", display)
 
 	for {
 		if !waitPressOrStop(hk, stop) {
@@ -485,28 +449,10 @@ func registerRewriteHotkey(stop <-chan struct{}, done chan<- struct{}) {
 	const debounceWindow = 80 * time.Millisecond
 
 	cfg := currentConfig()
-	mods, err := ParseModifiers(cfg.RewriteHotkeyModifiers)
-	if err != nil {
-		log.Printf("rewrite hotkey register: %v", err)
+	hk := claimHotkey(hotkeyActionRewrite, cfg.RewriteHotkeyModifiers, cfg.RewriteHotkeyKey)
+	if hk == nil {
 		return
 	}
-	if len(mods) == 0 {
-		log.Print("rewrite hotkey register: at least one modifier (Ctrl/Alt/Shift/Win) required; check config.json")
-		return
-	}
-	key, err := ParseKey(cfg.RewriteHotkeyKey)
-	if err != nil {
-		log.Printf("rewrite hotkey register: %v", err)
-		return
-	}
-	display := HotkeyDisplay(cfg.RewriteHotkeyModifiers, cfg.RewriteHotkeyKey)
-
-	hk := newPlatformHotkey(mods, key)
-	if err := registerPlatformHotkey(hk); err != nil {
-		log.Printf("rewrite hotkey register failed (%s): %v", display, err)
-		return
-	}
-	log.Printf("rewrite hotkey registered: %s", display)
 
 	for {
 		if !waitPressOrStop(hk, stop) {

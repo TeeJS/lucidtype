@@ -72,6 +72,15 @@ func unregisterPlatformHotkey(hk *platformHotkey) error {
 	return err
 }
 
+// osName is how messages name the operating system.
+const osName = "macOS"
+
+// isHotkeyInUse: macOS (Carbon's RegisterEventHotKey, internal/mac/hotkey)
+// refuses only a chord THIS process already holds; another app holding it
+// doesn't make registration fail (both apps then fire). So "in use by
+// another program" never applies here; any refusal shows as a plain failure.
+func isHotkeyInUse(error) bool { return false }
+
 // modifierLabel shows a stored modifier name the Mac way.
 func modifierLabel(name string) string {
 	switch name {

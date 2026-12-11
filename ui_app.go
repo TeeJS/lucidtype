@@ -19,6 +19,7 @@ import (
 	_ "embed"
 	"image/color"
 	"log"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -108,6 +109,9 @@ func runUI() {
 		}
 		trayMenu = fyne.NewMenu("LucidType", trayMenuItems...)
 		refreshTrayModeMenu()
+		// A hotkey that doesn't work gets a "Fix the … hotkey…" line at the
+		// top of this menu, for as long as it doesn't work.
+		onHotkeyStatus(func() { fyne.Do(refreshTrayModeMenu) })
 		desk.SetSystemTrayMenu(trayMenu)
 		desk.SetSystemTrayIcon(trayIconIdle)
 	}
@@ -118,6 +122,13 @@ func runUI() {
 		// Each hotkey runs its own event loop on its own goroutine, so they
 		// work concurrently with the tray and the windows.
 		startHotkeys()
+		// Once the three have been tried, say so if any doesn't work: one
+		// notice, pointing at the tray menu's "Fix the … hotkey…" line.
+		whenHotkeysSettled(hotkeyActions, 3*time.Second, func() {
+			if title, text := hotkeyStartupNotice(); title != "" {
+				showTrayNotice(title, text, true)
+			}
+		})
 
 		// First run (or a setup that was closed before finishing): open the
 		// setup window, which walks through server, AI and a test.
@@ -213,15 +224,29 @@ func refreshTrayModeMenu() {
 	if trayMenu != nil {
 		handsFree := mode == dictationModePill || mode == dictationModePillPolished
 		var top []*fyne.MenuItem
-		for _, it := range trayMenuItems {
+		for i, it := range trayMenuItems {
 			if it == trayResetBarItem && !handsFree {
 				continue
 			}
 			top = append(top, it)
+			if i == 0 { // right under the version line
+				top = append(top, hotkeyFixMenuItems()...)
+			}
 		}
 		trayMenu.Items = top
 		trayMenu.Refresh()
 	}
+}
+
+// hotkeyFixMenuItems are the tray lines for hotkeys that don't work, each
+// opening Settings on that hotkey's tab; none when all work.
+func hotkeyFixMenuItems() []*fyne.MenuItem {
+	var out []*fyne.MenuItem
+	for _, a := range failedHotkeys() {
+		a := a
+		out = append(out, fyne.NewMenuItem(hotkeyFixLabel(a), func() { OpenSettingsAtHotkey(a) }))
+	}
+	return out
 }
 
 // setDictationModeFromTray switches the dictation mode, saves it to

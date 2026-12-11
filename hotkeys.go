@@ -14,6 +14,55 @@ import (
 	"time"
 )
 
+// registerHotkeyFn claims a chord system-wide. A variable so tests can
+// stand in for the OS without registering anything.
+var registerHotkeyFn = registerPlatformHotkey
+
+// claimHotkey parses and registers one action's chord and records the real
+// result (hotkeystatus.go). It returns nil if the hotkey doesn't work; the
+// reason is logged and recorded.
+func claimHotkey(action string, modNames []string, keyName string) *platformHotkey {
+	prefix := action + " hotkey"
+	if action == hotkeyActionDictation {
+		prefix = "hotkey" // the log's wording from before the other hotkeys existed
+	}
+	st := hotkeyStatus{Mods: modNames, Key: keyName, State: hotkeyPending}
+	setHotkeyStatus(action, st)
+	fail := func(state string, err string) *platformHotkey {
+		st.State, st.Err = state, err
+		setHotkeyStatus(action, st)
+		return nil
+	}
+	mods, err := ParseModifiers(modNames)
+	if err != nil {
+		log.Printf("%s register: %v", prefix, err)
+		return fail(hotkeyInvalid, err.Error())
+	}
+	if len(mods) == 0 {
+		log.Printf("%s register: at least one modifier (Ctrl/Alt/Shift/Win) required; check config.json", prefix)
+		return fail(hotkeyInvalid, "it needs Ctrl, Alt, Shift or Win")
+	}
+	key, err := ParseKey(keyName)
+	if err != nil {
+		log.Printf("%s register: %v", prefix, err)
+		return fail(hotkeyInvalid, err.Error())
+	}
+	display := HotkeyDisplay(modNames, keyName)
+	hk := newPlatformHotkey(mods, key)
+	if err := registerHotkeyFn(hk); err != nil {
+		if isHotkeyInUse(err) {
+			log.Printf("%s register failed (%s): already in use: %v", prefix, display, err)
+			return fail(hotkeyInUse, err.Error())
+		}
+		log.Printf("%s register failed (%s): %v", prefix, display, err)
+		return fail(hotkeyFailed, err.Error())
+	}
+	log.Printf("%s registered: %s", prefix, display)
+	st.State = hotkeyOK
+	setHotkeyStatus(action, st)
+	return hk
+}
+
 type hotkeyLoop struct {
 	name string
 	run  func(stop <-chan struct{}, done chan<- struct{})
@@ -48,6 +97,12 @@ func startHotkeys() {
 // reregisterChangedHotkeys restarts the loops whose chord differs between
 // old and next. All changed loops are stopped before any is restarted.
 func reregisterChangedHotkeys(old, next Config) {
+	// Mark them "being registered" now, before the job runs (on the Mac it
+	// runs later, on a worker), so anyone waiting for the result (Settings'
+	// Save) waits for the NEW result rather than reading the old one.
+	for _, a := range changedHotkeyActions(old, next) {
+		markHotkeyPending(a)
+	}
 	hotkeyOp(func() { doReregisterChangedHotkeys(old, next) })
 }
 
@@ -98,6 +153,9 @@ func doReregisterChangedHotkeys(old, next Config) {
 }
 
 func (l *hotkeyLoop) start() {
+	// Pending from this moment, not from when the goroutine gets going, so
+	// a wait that starts right after (the startup notice) sees it.
+	markHotkeyPending(l.name)
 	l.stop, l.done = make(chan struct{}), make(chan struct{})
 	go l.run(l.stop, l.done)
 }

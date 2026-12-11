@@ -6,8 +6,10 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"strings"
+	"syscall"
 
 	"golang.design/x/hotkey"
 )
@@ -26,6 +28,14 @@ func newPlatformHotkey(mods []hotkeyMod, key hotkeyKey) *platformHotkey {
 
 // registerPlatformHotkey claims the chord system-wide.
 func registerPlatformHotkey(hk *platformHotkey) error { return hk.Register() }
+
+// osName is how messages name the operating system.
+const osName = "Windows"
+
+// isHotkeyInUse reports whether a registration error means the chord is
+// already taken. RegisterHotKey fails with ERROR_HOTKEY_ALREADY_REGISTERED
+// (1409) when any program, LucidType included, already has the chord.
+func isHotkeyInUse(err error) bool { return errors.Is(err, syscall.Errno(1409)) }
 
 // reregisterOffUIThread: Windows re-registers in place (see hotkeys.go).
 const reregisterOffUIThread = false
