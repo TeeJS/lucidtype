@@ -80,8 +80,7 @@ About 80% of the code carries over unchanged: every window (already Fyne), Whisp
 ## Order of work
 1. **Your one-time setup (5 min):** install Go and the build packages on the Linux machine, with this one line in a terminal: `sudo apt install -y golang-1.26-go libgl-dev libx11-dev libxrandr-dev libxxf86vm-dev libxi-dev libxcursor-dev libxinerama-dev libxkbcommon-dev`. That's Go 1.26.3 or newer, plus the GL, X11 and keyboard developer packages. The default audio build needs no extra audio developer packages, but the normal sound libraries must be present (they are on your machine).
 2. **Spikes, in two parts. Neither touches your own desktop session while you work.**
-    - **2a. In a sealed test session (Linux agent, nothing for you to do).** On the same machine, the Linux agent starts a separate, invisible KDE session (KDE's "virtual" mode) with its own message bus, its own settings, data and runtime folders, its own shortcut service and portal, and a test-only app id and shortcuts. It's set up to use only those, and the test program never opens your real sound, display or virtual keyboard; we check that before and after the run. This is a careful setup, not a locked sandbox: if anything reaches your real session, it stops. If that separation can't be confirmed, it stops and the tests move to 2b. Your screen, keyboard and shortcut settings are not touched. It tests: the app identity and hotkey binding, the clipboard, the recording bar's placement and focus, and focus coming back after our window closes. This setup is untested, so if it doesn't work, those tests move into 2b. The same applies if KDE's "Global Shortcuts Requested" box appears inside the sealed session: no agent clicks it, and the hotkey test moves to 2b.
-    - *2026-12-10 result: 2a was tried once and failed. KDE's portal has no shortcuts support in a private session, and the test's crashes showed up as crash notices on T.J.'s desktop. 2a is dropped; everything moves to 2b.*
+    - **2a. A sealed test session: tried once on 2026-12-10 and dropped.** KDE's portal has no shortcuts support in a private session, and the test's crashes showed up as crash notices on T.J.'s desktop. Its tests moved into 2b. Don't retry it.
     - **2b. Your spike kit (about 5-10 min, when it suits you).** The typing tests need the real keyboard path, which only works in your session: Ctrl+C / Ctrl+V into a text box the kit opens, with the hotkey held. You start one small test app from the app menu, and it walks you through each test with on-screen prompts and records the results itself. No agent touches the machine while it runs. Any test shortcut it registers is removed afterwards through KDE's own settings (we tell you where), never by editing KDE's files.
 
     Anything that fails comes back to you with options before real code is built.
@@ -94,7 +93,7 @@ Each phase is usable on its own.
 
 ## Who does what
 - **Claude:** all code, CI and release notes. Every PR is reviewed by another agent.
-- **Linux agent:** builds, runs the sealed test session, and reads results on the Linux machine. It never drives your screen or keyboard.
+- **Linux agent:** builds, runs unit tests, and reads results on the Linux machine. It never drives your screen or keyboard.
 - **T.J. (hands needed):** the one-time `sudo apt install` line, the spike kit (5-10 minutes), the self-test checklist at release, and the release-notes review.
 - **CI:** a GitHub Ubuntu runner builds and tests the Linux version on every PR. It can't test the mic, hotkeys or pasting; your checklist covers those.
 
