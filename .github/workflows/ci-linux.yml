@@ -22,7 +22,7 @@ jobs:
       - name: Build packages
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q libgl-dev libx11-dev libxrandr-dev libxxf86vm-dev libxi-dev libxcursor-dev libxinerama-dev libxkbcommon-dev
+          sudo apt-get install -y -q libgl-dev libx11-dev libxrandr-dev libxxf86vm-dev libxi-dev libxcursor-dev libxinerama-dev libxkbcommon-dev libwayland-dev libegl-dev
       - name: Build
         run: go build -gcflags=-e -o build/lucidtype . 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
       - name: Vet
