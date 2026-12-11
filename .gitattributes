@@ -1,0 +1,3 @@
+packaging/linux/*.sh text eol=lf
+packaging/linux/*.rules text eol=lf
+packaging/linux/*.desktop text eol=lf

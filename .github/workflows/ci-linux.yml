@@ -31,3 +31,15 @@ jobs:
       - name: Test
         if: success()
         run: go test ./...
+      - name: Package (.deb)
+        if: success()
+        run: |
+          go build -ldflags="-s -w -X main.version=0.4.0-dev" -o build/lucidtype .
+          VERSION=0.4.0~dev${{ github.run_number }} bash packaging/linux/build-deb.sh build/lucidtype
+          dpkg-deb --info build/*.deb && dpkg-deb --contents build/*.deb
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: lucidtype-linux-deb
+          path: build/*.deb
+          retention-days: 14

@@ -1,0 +1,4 @@
+# LucidType pastes by pressing Ctrl+V on a virtual keyboard (/dev/uinput).
+# "uaccess" gives that device to whoever is logged in at the desk, and to
+# nobody else: no group to join, nothing to edit by hand.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
