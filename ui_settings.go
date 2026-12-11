@@ -614,7 +614,7 @@ func buildSettingsWindow() fyne.Window {
 				}
 				selectSettingsTab(hotkeySettingsTab(failed[0]))
 				msg := "Your settings were saved. " + strings.Join(problems, " ") +
-					" Press Change next to it (marked in red) to pick a different one, then Save again."
+					" Change the affected hotkeys, then Save again."
 				if len(details) > 0 {
 					msg += "\n\n" + strings.Join(details, "\n")
 				}
