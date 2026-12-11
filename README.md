@@ -75,13 +75,13 @@ go build -ldflags="-H windowsgui -s -w" -o lucidtype.exe
 
 `-H windowsgui` hides the console window (it's a tray app), and `-s -w` makes the file smaller. `rsrc_windows_amd64.syso` embeds the icon; the manifest comes from the C toolchain (see [`CLAUDE.md`](./CLAUDE.md)).
 
-The installer is built from that exe with [Inno Setup 6](https://jrsoftware.org/isinfo.php):
+The installer is built from that exe with [NSIS 3](https://nsis.sourceforge.io):
 
 ```powershell
 packaging\windows\build-installer.ps1 -Version 0.4.1
 ```
 
-That writes an unsigned `build\lucidtype-setup.exe` for testing; the script's header explains `-SignCommand` for a release.
+That writes an unsigned `build\lucidtype-setup.exe` for testing; the script's header explains `-Sign` for a release.
 
 **Mac** (needs Xcode's command-line tools):
 

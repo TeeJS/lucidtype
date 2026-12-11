@@ -39,10 +39,10 @@ func acquireSingleInstance(cfgPath string) bool {
 
 // runningMutexName is a second mutex with a FIXED name, for the installer.
 // The installer can't replace lucidtype.exe while it is running, so it looks
-// for this name (AppMutex in packaging/windows/lucidtype.iss) and asks the
+// for this name (RUNNING_MUTEX in packaging/windows/lucidtype.nsi) and asks the
 // user to quit LucidType first. The single-instance mutex above can't serve:
 // its name depends on where config.json is. Keep the two names in step with
-// the .iss file.
+// the .nsi file.
 const runningMutexName = `Local\LucidType-Running`
 
 // runningMutex is held for the life of the process, like the one above.

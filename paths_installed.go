@@ -23,7 +23,7 @@ package main
 import "path/filepath"
 
 // installedMarker is the file the Windows installer writes next to
-// lucidtype.exe (packaging/windows/lucidtype.iss). Its content doesn't matter.
+// lucidtype.exe (packaging/windows/lucidtype.nsi). Its content doesn't matter.
 const installedMarker = "installed.marker"
 
 // installedConfigFolder is LucidType's folder under %APPDATA%.
