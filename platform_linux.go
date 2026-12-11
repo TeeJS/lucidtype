@@ -74,9 +74,10 @@ func registerPortalAppID(conn *dbus.Conn) {
 	}
 }
 
-// linuxNotify shows a desktop notification without Fyne (used before the
-// app object exists).
-func linuxNotify(title, text string) {
+// linuxNotify shows a desktop notification that closes by itself after
+// show. It talks to the desktop's notification service directly, because
+// Fyne's notifications can't set how long they stay.
+func linuxNotify(title, text string, show time.Duration) {
 	conn, err := sessionBus()
 	if err != nil {
 		log.Printf("notify: no session D-Bus: %v", err)
@@ -84,7 +85,8 @@ func linuxNotify(title, text string) {
 	}
 	call := conn.Object("org.freedesktop.Notifications", "/org/freedesktop/Notifications").
 		Call("org.freedesktop.Notifications.Notify", 0,
-			"LucidType", uint32(0), "", title, text, []string{}, map[string]dbus.Variant{}, int32(-1))
+			"LucidType", uint32(0), linuxAppID, title, text, []string{},
+			map[string]dbus.Variant{"desktop-entry": dbus.MakeVariant(linuxAppID)}, int32(show.Milliseconds()))
 	if call.Err != nil {
 		log.Printf("notify: %v", call.Err)
 	}
@@ -114,7 +116,7 @@ func openURL(u string) {
 func raiseSystemSettings() {
 	const script = `var ws = workspace.windowList();
 for (var i = 0; i < ws.length; i++) {
-    if (ws[i].resourceClass == "systemsettings") { workspace.activeWindow = ws[i]; }
+    if (ws[i].resourceClass == "systemsettings") { ws[i].minimized = false; workspace.activeWindow = ws[i]; }
 }
 `
 	dir := logDir()

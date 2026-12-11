@@ -11,6 +11,7 @@ package main
 import (
 	"log"
 	"os"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -41,5 +42,5 @@ func acquireSingleInstance(cfgPath string) bool {
 // notification service (linuxNotify, in portal_linux.go).
 func showAlreadyRunning() {
 	linuxNotify("LucidType is already running",
-		"Look for its icon in the system tray. Settings is on that icon's menu.")
+		"Look for its icon in the system tray. Settings is on that icon's menu.", 8*time.Second)
 }
