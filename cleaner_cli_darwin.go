@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 // cleaner_cli_darwin.go: finding and launching the AI command-line tools on
 // a Mac. Same rules as Windows (see cleaner_cli.go): the tool is started

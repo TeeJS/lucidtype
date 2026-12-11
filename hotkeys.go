@@ -73,6 +73,7 @@ func claimHotkey(action string, modNames []string, keyName string) *platformHotk
 	}
 	display := HotkeyDisplay(modNames, keyName)
 	hk := newPlatformHotkey(mods, key)
+	namePlatformHotkey(hk, action) // Linux registers hotkeys with the desktop by name; no-op elsewhere
 	if err := registerHotkeyFn(hk); err != nil {
 		if isHotkeyInUse(err) {
 			log.Printf("%s register failed (%s): already in use: %v", prefix, display, err)

@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 // Package audio is LucidType's microphone layer for macOS: the Mac twin of
 // recorder.go's WASAPI capture, audiodevices.go and audiolevel.go.
@@ -59,9 +59,9 @@ var (
 
 func audioContext() (*malgo.AllocatedContext, error) {
 	ctxOnce.Do(func() {
-		ctx, ctxErr = malgo.InitContext([]malgo.Backend{malgo.BackendCoreaudio}, malgo.ContextConfig{}, nil)
+		ctx, ctxErr = malgo.InitContext(backends, malgo.ContextConfig{}, nil)
 		if ctxErr != nil {
-			ctxErr = fmt.Errorf("audio: CoreAudio init: %w", ctxErr)
+			ctxErr = fmt.Errorf("audio: %s init: %w", backendName, ctxErr)
 		}
 	})
 	return ctx, ctxErr
