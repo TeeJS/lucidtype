@@ -79,9 +79,6 @@ func unregisterPlatformHotkey(hk *platformHotkey) error {
 }
 
 // osName is how messages name the operating system.
-// namePlatformHotkey: Mac hotkeys are just a key combination.
-func namePlatformHotkey(*platformHotkey, string) {}
-
 const osName = "macOS"
 
 // pasteKeyName is the paste key as the user knows it. pasteFailuresToldByOS:

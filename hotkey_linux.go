@@ -175,6 +175,54 @@ func modifierLabel(name string) string {
 	return name
 }
 
+// hotkeysOwnedByDesktop: on Linux the desktop keeps the key for each
+// hotkey; LucidType's own setting is only its first suggestion.
+const (
+	hotkeysOwnedByDesktop = true
+	desktopName           = "KDE"
+)
+
+// hotkeyUnbound returns why a registered hotkey does nothing ("" if it has
+// a key).
+func hotkeyUnbound(hk *platformHotkey) string {
+	if shortcuts.boundKey(hk.action) == "" {
+		return errNoKeyAssigned.Error()
+	}
+	return ""
+}
+
+// desktopHotkeyKey is the key the desktop has set for an action, in the
+// desktop's own words ("Ctrl+Space"), or "".
+func desktopHotkeyKey(action string) string { return shortcuts.boundKey(action) }
+
+// openDesktopHotkeySettings opens KDE's System Settings on the Shortcuts
+// page, where LucidType's three actions are listed.
+func openDesktopHotkeySettings() { openURL("systemsettings://kcm_keys") }
+
+// refreshDesktopHotkeyStatuses re-reads every registered hotkey after the
+// desktop changed the keys, so Settings and the "hotkey isn't working"
+// notices follow what the user just did in KDE.
+func refreshDesktopHotkeyStatuses() {
+	shortcuts.mu.Lock()
+	actions := make([]string, 0, len(shortcuts.wanted))
+	for a := range shortcuts.wanted {
+		actions = append(actions, a)
+	}
+	shortcuts.mu.Unlock()
+	for _, a := range actions {
+		st := getHotkeyStatus(a)
+		if st.State != hotkeyOK && st.State != hotkeyFailed {
+			continue
+		}
+		if shortcuts.boundKey(a) == "" {
+			st.State, st.Err = hotkeyFailed, errNoKeyAssigned.Error()
+		} else {
+			st.State, st.Err = hotkeyOK, ""
+		}
+		setHotkeyStatus(a, st)
+	}
+}
+
 // ---- the portal session ----
 
 const (
@@ -224,10 +272,7 @@ func (p *shortcutPortal) register(hk *platformHotkey) error {
 	if round.err != nil {
 		return round.err
 	}
-	if round.triggers[hk.action] == "" {
-		return errNoKeyAssigned
-	}
-	return nil
+	return nil // a hotkey the desktop gave no key is reported by hotkeyUnbound
 }
 
 func (p *shortcutPortal) unregister(hk *platformHotkey) {
@@ -355,6 +400,7 @@ func (p *shortcutPortal) route(ch <-chan *dbus.Signal) {
 			p.triggers = t
 			p.mu.Unlock()
 			log.Printf("hotkeys: the desktop changed the keys: %v", t)
+			go refreshDesktopHotkeyStatuses()
 		}
 	}
 }

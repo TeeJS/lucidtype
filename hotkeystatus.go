@@ -82,6 +82,9 @@ func (s hotkeyStatus) problem() string {
 	case hotkeyInvalid:
 		return chord + " can't be used as a hotkey."
 	case hotkeyFailed:
+		if hotkeysOwnedByDesktop {
+			return desktopName + " hasn't set a key for this hotkey yet, so it does nothing."
+		}
 		return osName + " wouldn't let LucidType use " + chord + "."
 	}
 	return ""

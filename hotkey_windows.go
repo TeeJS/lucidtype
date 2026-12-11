@@ -35,9 +35,6 @@ func registerPlatformHotkey(hk *platformHotkey) error {
 }
 
 // osName is how messages name the operating system.
-// namePlatformHotkey: Windows hotkeys are just a key combination.
-func namePlatformHotkey(*platformHotkey, string) {}
-
 const osName = "Windows"
 
 // pasteKeyName is the paste key as the user knows it. pasteFailuresToldByOS:
