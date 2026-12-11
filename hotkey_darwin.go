@@ -81,6 +81,13 @@ func unregisterPlatformHotkey(hk *platformHotkey) error {
 // osName is how messages name the operating system.
 const osName = "macOS"
 
+// pasteKeyName is the paste key as the user knows it. pasteFailuresToldByOS:
+// paster_darwin.go already tells the user why a paste was blocked.
+const (
+	pasteKeyName          = "⌘V"
+	pasteFailuresToldByOS = true
+)
+
 // isHotkeyInUse: macOS (Carbon's RegisterEventHotKey, internal/mac/hotkey)
 // refuses only a chord THIS process already holds; another app holding it
 // doesn't make registration fail (both apps then fire). So "in use by

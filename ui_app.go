@@ -240,6 +240,7 @@ func refreshTrayModeMenu() {
 // recoverFailedHotkeysAtStartup takes the user straight to the hotkey
 // that doesn't work. Fyne thread.
 func recoverFailedHotkeysAtStartup() {
+	tellConfigProblem() // an unreadable settings file: said once, here, when the tray can show it
 	recoverHotkeyFailures(failedHotkeys(), "", setupWin != nil || currentConfig().SetupPending)
 }
 

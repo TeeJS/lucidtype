@@ -254,6 +254,9 @@ func waitForRelease(hk *platformHotkey, debounceWindow time.Duration) {
 // on release. Unchanged behavior from before the dictation-window feature.
 func runPushToTalk(hk *platformHotkey, debounceWindow time.Duration) {
 	log.Print("hotkey DOWN — recording started")
+	// A notice that opens Settings (mic not found, too quiet, server down)
+	// waits until this recording is typed out, so Settings can't take the focus.
+	defer holdFailureSettings()()
 	startRecordingIndicator()
 	rec := StartChunkedRecording(currentConfig().SilenceDurationMs)
 	consumerDone := startStreamingConsumer(rec)
@@ -267,6 +270,7 @@ func runPushToTalk(hk *platformHotkey, debounceWindow time.Duration) {
 	stopRecordingIndicator()
 	if err != nil {
 		log.Printf("recording failed: %v", err)
+		tellMicFailed(err)
 	}
 	<-consumerDone
 	// test.wav is a capture-debugging aid (off by default; gated by the
@@ -294,6 +298,8 @@ func runContinuousDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		return
 	}
 	log.Print("hotkey DOWN — continuous dictation session started")
+	releaseSettings := holdFailureSettings() // until the recording is stopped and drained
+	defer releaseSettings()
 	startRecordingIndicator()
 	rec := StartChunkedRecording(currentConfig().SilenceDurationMs)
 	consumerDone := startDictConsumer(rec, sess)
@@ -315,6 +321,7 @@ func runContinuousDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	stopRecordingIndicator()
 	if err != nil {
 		log.Printf("recording failed: %v", err)
+		tellMicFailed(err)
 	}
 	<-consumerDone
 	if os.Getenv("LUCIDTYPE_DEBUG_WAV") != "" {
@@ -535,10 +542,12 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 		// Drain chunks but don't try to transcribe — log once and bail.
 		go func() {
 			defer close(done)
+			defer holdFailureSettings()() // Settings opens once the key is released
 			logged := false
 			for range rec.Chunks() {
 				if !logged {
-					log.Print("transcribe skipped: whisper_host/whisper_port not set (right-click tray → Settings)")
+					log.Print("transcribe skipped: no speech server is set up")
+					tellSpeechNotSetUp() // was log-only: the user talked and nothing happened
 					logged = true
 				}
 			}
@@ -548,6 +557,9 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 
 	go func() {
 		defer close(done)
+		// A failure's Settings window waits until the last piece is pasted,
+		// so it can't take the focus from the app being typed into.
+		defer holdFailureSettings()()
 		// Serial, in-order transcription. The recorder delivers chunks on its
 		// channel already in seq order; we transcribe and paste each one before
 		// moving to the next. This is deliberate:
@@ -564,7 +576,10 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 		clipOnly := clipboardOnly()
 		collected := ""
 		for chunk := range rec.Chunks() {
-			text, ok := transcribeChunk(cfg, chunk)
+			text, ok, err := transcribeChunkErr(cfg, chunk)
+			if err != nil {
+				tellSpeechFailed() // once a minute, not once per chunk
+			}
 			if !ok {
 				continue
 			}
@@ -576,6 +591,7 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 			if clipOnly {
 				if err := writeClipboardText(collected + text); err != nil {
 					log.Printf("chunk %d clipboard write failed: %v", chunk.Seq, err)
+					tellPasteFailed(false)
 					continue
 				}
 				collected += text
@@ -584,6 +600,9 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 			}
 			if err := Paste(text); err != nil {
 				log.Printf("chunk %d paste failed: %v", chunk.Seq, err)
+				// "set clipboard" failed before anything was copied; any other
+				// failure left the text on the clipboard for a manual paste.
+				tellPasteFailed(!strings.HasPrefix(err.Error(), "set clipboard"))
 				continue
 			}
 			pasted++
@@ -607,10 +626,12 @@ func startDictConsumer(rec *ChunkedRecorder, sess *dictSession) <-chan struct{} 
 	if !speechConfigured(cfg) {
 		go func() {
 			defer close(done)
+			defer holdFailureSettings()() // Settings opens once the key is released
 			logged := false
 			for range rec.Chunks() {
 				if !logged {
-					log.Print("transcribe skipped: whisper_host/whisper_port not set (right-click tray → Settings)")
+					log.Print("transcribe skipped: no speech server is set up")
+					tellSpeechNotSetUp() // was log-only: the user talked and nothing happened
 					logged = true
 				}
 			}
@@ -620,8 +641,13 @@ func startDictConsumer(rec *ChunkedRecorder, sess *dictSession) <-chan struct{} 
 
 	go func() {
 		defer close(done)
+		defer holdFailureSettings()()
 		for chunk := range rec.Chunks() {
-			if text, ok := transcribeChunk(cfg, chunk); ok {
+			text, ok, err := transcribeChunkErr(cfg, chunk)
+			if err != nil {
+				tellSpeechFailed()
+			}
+			if ok {
 				sess.append(text)
 			}
 		}

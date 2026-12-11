@@ -113,8 +113,8 @@ func hearingNotice(voicedFrames int, peakRMS, threshold float64, micName string)
 	}
 	if peakRMS < threshold/4 {
 		return "Not hearing anything",
-			"No sound is reaching LucidType from " + micName + ". Check it isn't muted, and that it's the mic chosen in Settings → Audio.", true
+			"No sound is reaching LucidType from " + micName + ". Check it isn't muted. Settings opens when you stop, so you can check it's the right mic.", true
 	}
 	return "Too quiet to hear speech",
-		"LucidType hears " + micName + ", but nothing loud enough to be speech. Move closer, or raise the level in Settings → Audio.", true
+		"LucidType hears " + micName + ", but nothing loud enough to be speech. Move closer. Settings opens when you stop, so you can raise the level.", true
 }

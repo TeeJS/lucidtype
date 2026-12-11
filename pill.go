@@ -486,7 +486,7 @@ func (s *pillSession) close() {
 const pillSpeechFailedText = "Speech server stopped responding; the rest wasn't transcribed."
 
 // pillNoServerText is shown when no speech server is set up at all.
-const pillNoServerText = "No speech server is set up. Add it in Settings → Dictation."
+const pillNoServerText = "No speech server is set up. Opening Settings for you."
 
 // pillCollector gathers the transcript while the user talks.
 type pillCollector struct {
@@ -554,6 +554,8 @@ func startPillConsumer(rec *ChunkedRecorder, sess *pillSession) *pillCollector {
 // so no second recording can start until it returns.
 func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	cfg := currentConfig()
+	// Settings opened by a notice waits until the bar has pasted and closed.
+	defer holdFailureSettings()()
 	waitForRelease(hk, debounceWindow) // consume the press that started it
 
 	sess := openPill(cfg)
@@ -579,6 +581,7 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 
 	if _, err := rec.Stop(); err != nil {
 		log.Printf("recording bar: recording failed: %v", err)
+		tellMicFailed(err)
 	}
 	stopRecordingIndicator()
 	<-col.done
@@ -600,6 +603,9 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		case col.notSetUp:
 			sess.showMessage(pillNoServerText)
 			waitOrCancel(sess, 4*time.Second)
+			// Take the user to the setting once the bar is done (not while
+			// it is recording: Settings would take the keyboard focus).
+			defer func() { failureOpenTabFn("Dictation") }()
 		case speechFailed:
 			sess.showMessage(pillSpeechFailedText)
 			waitOrCancel(sess, 3*time.Second)
