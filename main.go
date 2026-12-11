@@ -537,6 +537,7 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 		// Drain chunks but don't try to transcribe — log once and bail.
 		go func() {
 			defer close(done)
+			defer holdFailureSettings()() // Settings opens once the key is released
 			logged := false
 			for range rec.Chunks() {
 				if !logged {
@@ -551,6 +552,9 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 
 	go func() {
 		defer close(done)
+		// A failure's Settings window waits until the last piece is pasted,
+		// so it can't take the focus from the app being typed into.
+		defer holdFailureSettings()()
 		// Serial, in-order transcription. The recorder delivers chunks on its
 		// channel already in seq order; we transcribe and paste each one before
 		// moving to the next. This is deliberate:
@@ -617,6 +621,7 @@ func startDictConsumer(rec *ChunkedRecorder, sess *dictSession) <-chan struct{} 
 	if !speechConfigured(cfg) {
 		go func() {
 			defer close(done)
+			defer holdFailureSettings()() // Settings opens once the key is released
 			logged := false
 			for range rec.Chunks() {
 				if !logged {
@@ -631,6 +636,7 @@ func startDictConsumer(rec *ChunkedRecorder, sess *dictSession) <-chan struct{} 
 
 	go func() {
 		defer close(done)
+		defer holdFailureSettings()()
 		for chunk := range rec.Chunks() {
 			text, ok, err := transcribeChunkErr(cfg, chunk)
 			if err != nil {

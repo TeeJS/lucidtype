@@ -63,29 +63,69 @@ func tellFailure(key, title, text, tab string) bool {
 
 	failureNoticeFn(title, text, true)
 	if tab != "" {
+		failureMu.Lock()
+		if failureHolds > 0 {
+			// Text is still being pasted into the user's app: Settings would
+			// take the keyboard focus and the rest would land in it. Wait.
+			failureHeldTab = tab
+			failureMu.Unlock()
+			return true
+		}
+		failureMu.Unlock()
 		failureOpenTabFn(tab)
 	}
 	return true
+}
+
+// failureHolds counts recordings whose text is still being pasted;
+// failureHeldTab is the Settings tab waiting for them to finish.
+var (
+	failureHolds   int
+	failureHeldTab string
+)
+
+// holdFailureSettings keeps Settings from opening until the returned func
+// is called (when the recording's last piece has been pasted). The notice
+// itself is never held.
+func holdFailureSettings() (release func()) {
+	failureMu.Lock()
+	failureHolds++
+	failureMu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			failureMu.Lock()
+			failureHolds--
+			tab := ""
+			if failureHolds == 0 {
+				tab, failureHeldTab = failureHeldTab, ""
+			}
+			failureMu.Unlock()
+			if tab != "" {
+				failureOpenTabFn(tab)
+			}
+		})
+	}
 }
 
 // tellSpeechNotSetUp: the dictation hotkey was pressed with no speech server
 // entered, so nothing can be typed.
 func tellSpeechNotSetUp() {
 	tellFailure(failureSpeechNotSet, "LucidType can't hear you yet",
-		"No speech server is set up, so nothing was typed. Opening Settings so you can enter it.", "Dictation")
+		"No speech server is set up, so nothing was typed. Settings opens when you stop, so you can enter it.", "Dictation")
 }
 
 // tellSpeechFailed: the speech server (or Apple speech) didn't answer for a
 // piece of what was said.
 func tellSpeechFailed() {
 	tellFailure(failureSpeechDown, "LucidType couldn't transcribe that",
-		"The speech server didn't answer, so part of what you said wasn't typed. Opening Settings so you can check it.", "Dictation")
+		"The speech server didn't answer, so part of what you said wasn't typed. Settings opens when you stop, so you can check it.", "Dictation")
 }
 
 // tellMicFailed: the microphone stopped or failed during a recording.
 func tellMicFailed(err error) {
 	tellFailure(failureMic, "LucidType lost the microphone",
-		fmt.Sprintf("The recording failed (%v), so some of what you said may be missing. Opening Settings so you can check the microphone.", err), "Dictation")
+		fmt.Sprintf("The recording failed (%v), so some of what you said may be missing. Settings opens next, so you can check the microphone.", err), "Dictation")
 }
 
 // tellPasteFailed: the text could not be pasted. onClipboard says whether it

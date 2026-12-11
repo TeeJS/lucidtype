@@ -21,6 +21,7 @@ func failureSeams(t *testing.T) (notices *[]string, tabs *[]string, clock *time.
 	failureNow = func() time.Time { return now }
 	failureMu.Lock()
 	failureLast = map[string]time.Time{}
+	failureHolds, failureHeldTab = 0, ""
 	failureMu.Unlock()
 	t.Cleanup(func() {
 		failureNoticeFn, failureOpenTabFn, failureNow = oldNotice, oldTab, oldNow
@@ -36,7 +37,7 @@ func TestSpeechFailureIsToldOnceAMinuteAndOpensDictation(t *testing.T) {
 	if len(*notices) != 1 || len(*tabs) != 1 || (*tabs)[0] != "Dictation" {
 		t.Fatalf("want one notice and Settings on Dictation, got %v / %v", *notices, *tabs)
 	}
-	if !strings.Contains((*notices)[0], "didn't answer") || !strings.Contains((*notices)[0], "Opening Settings") {
+	if !strings.Contains((*notices)[0], "didn't answer") || !strings.Contains((*notices)[0], "Settings opens") {
 		t.Fatalf("notice should say what happened and what is opening: %q", (*notices)[0])
 	}
 	*clock = clock.Add(failureQuiet + time.Second)
@@ -94,5 +95,19 @@ func TestUnreadableConfigIsKeptAndTold(t *testing.T) {
 	tellConfigProblem()
 	if len(*notices) != 1 || !strings.Contains((*notices)[0], filepath.Base(brokenConfigCopy)) || len(*tabs) != 1 {
 		t.Fatalf("want one notice naming the kept file and Settings opened, got %v / %v", *notices, *tabs)
+	}
+}
+
+func TestSettingsWaitsUntilTheRecordingIsPasted(t *testing.T) {
+	notices, tabs, _ := failureSeams(t)
+	release := holdFailureSettings()
+	tellSpeechFailed()
+	if len(*notices) != 1 || len(*tabs) != 0 {
+		t.Fatalf("while text is being pasted: the notice shows, Settings waits; got %v / %v", *notices, *tabs)
+	}
+	release()
+	release() // a second call must not open it twice
+	if len(*tabs) != 1 || (*tabs)[0] != "Dictation" {
+		t.Fatalf("Settings opens once when the recording is done, got %v", *tabs)
 	}
 }
