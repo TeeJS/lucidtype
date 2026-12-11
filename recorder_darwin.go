@@ -35,8 +35,8 @@ func (r *ChunkedRecorder) captureLoop() ([]byte, error) {
 	}
 	log.Printf("mic: recording from %q (matched by %s)", mic.Name, mic.MatchedBy)
 	if mic.Missing {
-		go showTrayNotice("Microphone not found",
-			fmt.Sprintf("Couldn't find %q, so LucidType is listening on %q instead. Pick your mic in Settings → Audio.", mic.Wanted, mic.Name), false)
+		go noticeThenSettings("Microphone not found",
+			fmt.Sprintf("Couldn't find %q, so LucidType is listening on %q instead. Settings opens when you stop, so you can pick your mic.", mic.Wanted, mic.Name), false, "Audio")
 	}
 
 	// If the user opted to manage the input level, set it before capturing.

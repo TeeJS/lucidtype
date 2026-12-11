@@ -401,7 +401,10 @@ func newTrySetupStep(cfg Config) setupStep {
 			pasteNote,
 			hint("Nothing appears? Press Back to the speech step and press Check to test the connection."),
 			widget.NewSeparator(),
-			hint("More options are in Settings: rewrite styles, prompts, the microphone level, sounds and more. To open it, "+trayMenuWhere+" and choose Settings…"),
+			hint("More options are in Settings: rewrite styles, prompts, the microphone level, sounds and more."),
+			// A button, not directions: nobody should have to go looking for it.
+			container.NewHBox(widget.NewButton("Open Settings", OpenSettings),
+				hint("(Later: "+trayMenuWhere+" and choose Settings…)")),
 		),
 		onShow: func() {
 			setShown(pasteNote, tryItPasteNote() != "")

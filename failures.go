@@ -181,3 +181,18 @@ func tellConfigProblem() {
 	}
 	tellFailure(failureConfig, "LucidType's settings couldn't be read", configProblemText(), "Dictation")
 }
+
+// noticeThenSettings shows a notice and opens Settings on tab, waiting for
+// any recording in progress to finish first (see holdFailureSettings).
+// For notices that used to say "in Settings → Audio" and leave it there.
+func noticeThenSettings(title, text string, isError bool, tab string) {
+	failureNoticeFn(title, text, isError)
+	failureMu.Lock()
+	if failureHolds > 0 {
+		failureHeldTab = tab
+		failureMu.Unlock()
+		return
+	}
+	failureMu.Unlock()
+	failureOpenTabFn(tab)
+}

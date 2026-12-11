@@ -267,7 +267,7 @@ func (c *chunker) processFrame(frame []byte) {
 	if !c.hearingChecked && c.totalFrames >= hearingCheckFrames {
 		c.hearingChecked = true
 		if title, text, warn := hearingNotice(c.totalVoiced, c.peakRMS, c.vad.Threshold(), c.micName); warn {
-			go showTrayNotice(title, text, false)
+			go noticeThenSettings(title, text, false, "Audio")
 		}
 	}
 

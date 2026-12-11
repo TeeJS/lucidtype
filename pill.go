@@ -554,6 +554,8 @@ func startPillConsumer(rec *ChunkedRecorder, sess *pillSession) *pillCollector {
 // so no second recording can start until it returns.
 func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	cfg := currentConfig()
+	// Settings opened by a notice waits until the bar has pasted and closed.
+	defer holdFailureSettings()()
 	waitForRelease(hk, debounceWindow) // consume the press that started it
 
 	sess := openPill(cfg)

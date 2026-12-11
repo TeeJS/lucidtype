@@ -254,6 +254,9 @@ func waitForRelease(hk *platformHotkey, debounceWindow time.Duration) {
 // on release. Unchanged behavior from before the dictation-window feature.
 func runPushToTalk(hk *platformHotkey, debounceWindow time.Duration) {
 	log.Print("hotkey DOWN — recording started")
+	// A notice that opens Settings (mic not found, too quiet, server down)
+	// waits until this recording is typed out, so Settings can't take the focus.
+	defer holdFailureSettings()()
 	startRecordingIndicator()
 	rec := StartChunkedRecording(currentConfig().SilenceDurationMs)
 	consumerDone := startStreamingConsumer(rec)
@@ -295,6 +298,8 @@ func runContinuousDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		return
 	}
 	log.Print("hotkey DOWN — continuous dictation session started")
+	releaseSettings := holdFailureSettings() // until the recording is stopped and drained
+	defer releaseSettings()
 	startRecordingIndicator()
 	rec := StartChunkedRecording(currentConfig().SilenceDurationMs)
 	consumerDone := startDictConsumer(rec, sess)

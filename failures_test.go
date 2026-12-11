@@ -111,3 +111,20 @@ func TestSettingsWaitsUntilTheRecordingIsPasted(t *testing.T) {
 		t.Fatalf("Settings opens once when the recording is done, got %v", *tabs)
 	}
 }
+
+func TestMicNoticeOpensAudioAfterTheRecording(t *testing.T) {
+	notices, tabs, _ := failureSeams(t)
+	release := holdFailureSettings()
+	noticeThenSettings("Microphone not found", "listening on another mic", false, "Audio")
+	if len(*notices) != 1 || len(*tabs) != 0 {
+		t.Fatalf("the notice shows at once and Settings waits, got %v / %v", *notices, *tabs)
+	}
+	release()
+	if len(*tabs) != 1 || (*tabs)[0] != "Audio" {
+		t.Fatalf("want Settings on Audio after the recording, got %v", *tabs)
+	}
+	noticeThenSettings("Too quiet to hear speech", "x", false, "Audio")
+	if len(*tabs) != 2 {
+		t.Fatalf("with no recording running it opens straight away, got %v", *tabs)
+	}
+}
