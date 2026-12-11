@@ -38,6 +38,9 @@ func MicAuthorization() AuthStatus { return Authorized }
 // ErrMicNotAuthorized is never returned on Linux; it exists for stream.go.
 var ErrMicNotAuthorized = errors.New("audio: Microphone permission not granted")
 
+// ErrDeviceNotFound: the stored mic ID isn't plugged in right now.
+var ErrDeviceNotFound = errors.New("audio: microphone not found")
+
 // freeDeviceIDPointer frees the C copy malgo's DeviceID.Pointer() made.
 func freeDeviceIDPointer(p unsafe.Pointer) {
 	if p != nil {
