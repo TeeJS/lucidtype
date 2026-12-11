@@ -86,7 +86,11 @@ About 80% of the code carries over unchanged: every window (already Fyne), Whisp
     - **Typing:** Ctrl+C and Ctrl+V through the virtual keyboard into a text box the kit opens, with the hotkey held, and checks that the access is there.
     - **Recording bar:** shows a test bar at the bottom centre; the kit records whether the text box kept focus, then you drag the bar.
     - **Focus return:** the kit opens and closes a window, then records which window has focus.
-    - **No leftovers:** the kit registers the real LucidType identity and hotkeys, the ones LucidType keeps using, so there's no test entry in KDE to remove afterwards. The kit puts LucidType's `.desktop` file in your user folder for the test (the identity needs it) and removes it at the end; the `.deb` installs the permanent one later. It never edits KDE's files. At the end the kit lists what it left in place (the identity and the three hotkeys) and anything else it finds. Anything unexpected is reported to you as a blocker; it is never cleaned up by editing KDE's files.
+    - **What the kit leaves behind: PROPOSED, needs T.J.** Registering hotkeys leaves an entry in KDE's shortcut settings, and nothing in this plan has proven a supported way to remove one. Two options, for T.J. to decide before the kit is built:
+        - *A test identity* (e.g. `io.github.TeeJS.LucidType.Test`), removed afterwards by KDE's own shortcut service call for removing an app's inactive shortcuts. That call is unproven here, so the kit would test it and report. If removal fails, a test entry stays in KDE's shortcut list until someone removes it.
+        - *The real LucidType identity and hotkeys*, kept afterwards. No cleanup is needed, but the kit decides LucidType's permanent KDE entry before the app exists, and dictation's Ctrl+\` meets the Bedrock clash (D7) at once.
+
+        Either way the kit lists, at the end, every piece of state it created (KDE entry, keys bound, its `.desktop` file), never edits KDE's files, and leaves any existing binding (Bedrock's included) untouched.
 
     A sealed test session (agents testing in a hidden KDE session) was tried once on 2026-12-10 and dropped: KDE's portal has no shortcuts support there, and the test's crashes showed up as crash notices on your desktop. Don't retry it.
 
