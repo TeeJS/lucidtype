@@ -170,10 +170,11 @@ func applyConfigChange(next Config) {
 // global hotkey and reports debounced press/release events to the log.
 //
 // Modifier/key values come from appConfig (see config.go) and get parsed
-// via the lookup tables in hotkeymap.go. Default chord is Ctrl+`
-// (Ctrl+backtick): one-handed reachable, top-left of the keyboard, no
-// collision with Excel's Ctrl+Space (column-select), VS Code's Ctrl+Space
-// (autocomplete), or Alt+Space (window system menu).
+// via the lookup tables in hotkeymap.go. Default chord is Ctrl+Space
+// (DefaultConfig). It was Ctrl+` until 0.3.1; that is the terminal key in
+// Claude and VS Code. Ctrl+Space has its own cost: while LucidType runs,
+// Excel's column-select and VS Code's autocomplete on that chord don't fire.
+// T.J. chose it knowing that (2026-12-11); the hotkey is one click to change.
 //
 // Why a debounce window: under the hood, golang.design/x/hotkey calls Win32's
 // RegisterHotKey, which causes WM_HOTKEY messages to be re-posted at the

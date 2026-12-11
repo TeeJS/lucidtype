@@ -10,9 +10,9 @@ Three hotkeys, the same on Windows and Mac. You can change them in Settings.
 
 | Hotkey | Mode | What happens |
 | --- | --- | --- |
-| **Ctrl+`** | **Dictate** | Speak; the text is pasted at your cursor. |
-| **Ctrl+Shift+`** | **Cleanup** | Select text first. Grammar, spelling, punctuation and filler words are fixed. |
-| **Ctrl+Alt+`** (Mac: Ctrl+Option+`) | **Rewrite** | Select text first. It's rewritten as Professional, Concise, Confident or your own Custom style. |
+| **Ctrl+Space** | **Dictate** | Speak; the text is pasted at your cursor. |
+| **Ctrl+Shift+Space** | **Cleanup** | Select text first. Grammar, spelling, punctuation and filler words are fixed. |
+| **Alt+Shift+Space** (Mac: Option+Shift+Space) | **Rewrite** | Select text first. It's rewritten as Professional, Concise, Confident or your own Custom style. |
 
 **Cleanup and Rewrite open a review window first.** It shows your original, with the changed words in red, and the proposed text, which you can edit. You can switch styles or press **Refine** there. Nothing replaces your selection until you press **Apply**.
 

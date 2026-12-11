@@ -327,7 +327,7 @@ func DefaultConfig() Config {
 		MicVolumeManage:   false, // don't touch the system mic level by default
 		MicVolume:         75,    // sensible starting level if the user enables it
 		HotkeyModifiers:   []string{"Ctrl"},
-		HotkeyKey:         "Backtick",
+		HotkeyKey:         "Space", // Ctrl+Space. Ctrl+` clashed with the terminal key in Claude and VS Code (T.J., 2026-12-11)
 		NotifyColorChange: false,
 		NotifyBeep:        false,
 		RestoreClipboard:  false, // reliable default: leave transcript on clipboard
@@ -339,7 +339,7 @@ func DefaultConfig() Config {
 
 		// Cleanup mode defaults.
 		CleanupHotkeyModifiers: []string{"Ctrl", "Shift"},
-		CleanupHotkeyKey:       "Backtick",
+		CleanupHotkeyKey:       "Space",
 		CleanerEndpoint:        "", // blank: each user picks their own AI in setup (T.J., 2026-12-09)
 		CleanerModel:           "",
 		APIKey:                 "", // must be set in the local config.json
@@ -349,8 +349,8 @@ func DefaultConfig() Config {
 
 		// Rewrite mode defaults. Blank like cleanup; setup gives both the
 		// same AI, and Settings can point rewrite at a bigger model.
-		RewriteHotkeyModifiers:    []string{"Ctrl", "Alt"},
-		RewriteHotkeyKey:          "Backtick",
+		RewriteHotkeyModifiers:    []string{"Alt", "Shift"}, // not Ctrl+Alt+Space: other programs often hold that one
+		RewriteHotkeyKey:          "Space",
 		RewriteEndpoint:           "",
 		RewriteModel:              "",
 		RewriteAPIKey:             "", // blank → falls back to the cleanup APIKey
