@@ -14,6 +14,7 @@
 - **KDE keeps the hotkeys.** The first time LucidType starts, KDE shows one **Global Shortcuts Requested** box. Press **OK** to accept the three keys. After that the keys belong to KDE: LucidType's Settings shows the key KDE has set for each hotkey, with a **Change in KDE's shortcut settings…** button that opens KDE's shortcut window for LucidType.
 - **A hotkey KDE left without a key** is shown as not working in Settings, with the same button to set one.
 - **Speech goes to your Whisper server**, as on Windows. There is no built-in speech engine on Linux.
+- **Terminals aren't supported.** Konsole and other terminals paste with Ctrl+Shift+V, not Ctrl+V, and LucidType can't tell a terminal from any other app. Use it in editors, browsers, mail and chat.
 - **Notices close by themselves:** after 8 seconds, or 15 for an error.
 - **No terminal steps after install.** LucidType pastes by pressing Ctrl+V on a virtual keyboard. The package sets up access to it for whoever is logged in at the desk; there's no group to join and nothing to edit.
 

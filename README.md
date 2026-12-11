@@ -45,6 +45,8 @@ On first run a **setup window** walks you through hotkeys, your speech server, y
 
 **Linux hotkeys:** the first time LucidType starts, KDE shows one **Global Shortcuts Requested** box. Press **OK** to accept the three keys. From then on KDE keeps them; the **Change in KDE's shortcut settings…** button in LucidType's Settings opens KDE's shortcut window for LucidType.
 
+**Linux terminals aren't supported.** Konsole and other terminals paste with Ctrl+Shift+V, not Ctrl+V, and LucidType can't tell a terminal from any other app. Use it in editors, browsers, mail and chat.
+
 ## Settings and logs
 
 Everything is set in the Settings window (tray icon → **Settings…**). The file behind it is `config.json`; [`config.example.json`](./config.example.json) lists every field.
