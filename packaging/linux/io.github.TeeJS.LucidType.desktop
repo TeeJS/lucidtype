@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=LucidType
+GenericName=Dictation
+Comment=Hold a hotkey, speak, and your words are typed where you are working
+Exec=/usr/bin/lucidtype
+Icon=io.github.TeeJS.LucidType
+Terminal=false
+Categories=Utility;Accessibility;
+StartupNotify=false
+X-KDE-StartupNotify=false

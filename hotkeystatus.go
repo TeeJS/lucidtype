@@ -82,14 +82,26 @@ func (s hotkeyStatus) problem() string {
 	case hotkeyInvalid:
 		return chord + " can't be used as a hotkey."
 	case hotkeyFailed:
+		if s.unboundByDesktop() {
+			return desktopName + " hasn't set a key for this hotkey yet, so it does nothing."
+		}
 		return osName + " wouldn't let LucidType use " + chord + "."
 	}
 	return ""
 }
 
+// unboundByDesktop: Linux only. The hotkey is registered, but the desktop
+// has no key set for it.
+func (s hotkeyStatus) unboundByDesktop() bool {
+	return hotkeysOwnedByDesktop && s.State == hotkeyFailed && s.Err == desktopNoKeyText
+}
+
 // detail is the raw error behind problem, for a "Details:" line; "" when
 // there is none, or when problem already says it all (in use).
 func (s hotkeyStatus) detail() string {
+	if s.unboundByDesktop() {
+		return ""
+	}
 	if s.State == hotkeyInvalid || s.State == hotkeyFailed {
 		return s.Err
 	}

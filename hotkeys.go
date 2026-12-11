@@ -73,6 +73,7 @@ func claimHotkey(action string, modNames []string, keyName string) *platformHotk
 	}
 	display := HotkeyDisplay(modNames, keyName)
 	hk := newPlatformHotkey(mods, key)
+	namePlatformHotkey(hk, action) // Linux registers hotkeys with the desktop by name; no-op elsewhere
 	if err := registerHotkeyFn(hk); err != nil {
 		if isHotkeyInUse(err) {
 			log.Printf("%s register failed (%s): already in use: %v", prefix, display, err)
@@ -83,6 +84,12 @@ func claimHotkey(action string, modNames []string, keyName string) *platformHotk
 	}
 	log.Printf("%s registered: %s", prefix, display)
 	st.State = hotkeyOK
+	// Linux: the desktop may register the action without giving it a key.
+	// The hotkey stays registered (it works the moment the user sets a key
+	// in the desktop's settings), but it is reported as not working.
+	if why := hotkeyUnbound(hk); why != "" {
+		st.State, st.Err = hotkeyFailed, why
+	}
 	setHotkeyStatus(action, st)
 	return hk
 }

@@ -1,0 +1,45 @@
+# Builds and tests the Linux version on a GitHub Ubuntu runner (docs/linux-port-charter.md).
+# It cannot test the microphone, hotkeys or pasting: T.J.'s checklist covers those.
+name: ci-linux
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'linux/**']
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libgl-dev libx11-dev libxrandr-dev libxxf86vm-dev libxi-dev libxcursor-dev libxinerama-dev libxkbcommon-dev libwayland-dev libegl-dev
+      - name: Build
+        run: go build -gcflags=-e -o build/lucidtype . 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+      - name: Vet
+        if: success()
+        run: go vet .
+      - name: Test
+        if: success()
+        run: go test ./...
+      - name: Package (.deb)
+        if: success()
+        run: |
+          go build -ldflags="-s -w -X main.version=0.4.0-dev" -o build/lucidtype .
+          VERSION=0.4.0~dev${{ github.run_number }} bash packaging/linux/build-deb.sh build/lucidtype
+          dpkg-deb --info build/*.deb && dpkg-deb --contents build/*.deb
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: lucidtype-linux-deb
+          path: build/*.deb
+          retention-days: 14

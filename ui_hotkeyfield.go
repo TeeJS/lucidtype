@@ -38,6 +38,7 @@ type hotkeyField struct {
 	choose  *widget.Button
 	message *widget.Label // this field's own messages, else hidden
 	status  *widget.Label // "… is already in use by another program", else hidden
+	desktop *widget.Button // Linux: opens the desktop's own shortcut settings
 	box     *fyne.Container
 	catcher *keyCatcher
 	win     func() fyne.Window
@@ -73,6 +74,14 @@ func newHotkeyField(action string, mods []string, key string, win func() fyne.Wi
 	// from one line to the next.
 	slot := container.New(layout.NewGridWrapLayout(fyne.NewSize(230, f.label.MinSize().Height)), f.label)
 	f.box = container.NewVBox(container.NewHBox(slot, f.button, f.choose, f.catcher), f.message, f.status)
+	if hotkeysOwnedByDesktop {
+		// The desktop keeps the keys (hotkey_linux.go): show the key it has
+		// set, and send the user to its settings to change it.
+		f.desktop = widget.NewButton("Change in "+desktopName+"'s shortcut settings…", openDesktopHotkeySettings)
+		f.button.Hide()
+		f.choose.Hide()
+		f.box = container.NewVBox(container.NewHBox(slot, f.desktop), f.message, f.status)
+	}
 	f.showChord()
 	f.refreshStatus()
 	f.removeListener = onHotkeyStatus(func() { postToUI(f.refreshStatus) })
@@ -96,7 +105,17 @@ func (f *hotkeyField) detach() {
 func (f *hotkeyField) Modifiers() []string { return f.mods }
 func (f *hotkeyField) Key() string         { return f.key }
 
-func (f *hotkeyField) showChord() { f.label.SetText(hotkeyLabel(f.mods, f.key)) }
+func (f *hotkeyField) showChord() {
+	if hotkeysOwnedByDesktop {
+		key := desktopHotkeyKey(f.action)
+		if key == "" {
+			key = "(no key set)"
+		}
+		f.label.SetText(key)
+		return
+	}
+	f.label.SetText(hotkeyLabel(f.mods, f.key))
+}
 
 // statusText is the line under the field for its registration result, or ""
 // when there's nothing wrong (or the field shows a chord that isn't saved
@@ -107,6 +126,9 @@ func (f *hotkeyField) statusText() string {
 		return ""
 	}
 	t := st.problem() + " Press Change to pick a different one."
+	if st.unboundByDesktop() {
+		t = st.problem() + " Press the button above and set a key for LucidType there."
+	}
 	if d := st.detail(); d != "" {
 		t += "\nDetails: " + d
 	}
@@ -115,6 +137,9 @@ func (f *hotkeyField) statusText() string {
 
 // refreshStatus shows or hides the registration line. Fyne thread.
 func (f *hotkeyField) refreshStatus() {
+	if hotkeysOwnedByDesktop {
+		f.showChord() // the desktop may have changed the key
+	}
 	t := f.statusText()
 	if f.catcher.listening {
 		t = ""
