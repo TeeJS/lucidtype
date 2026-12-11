@@ -200,9 +200,34 @@ func hotkeyUnbound(hk *platformHotkey) string {
 // desktop's own words ("Ctrl+Space"), or "".
 func desktopHotkeyKey(action string) string { return shortcuts.boundKey(action) }
 
-// openDesktopHotkeySettings opens KDE's System Settings on the Shortcuts
-// page, where LucidType's three actions are listed.
-func openDesktopHotkeySettings() { openURL("systemsettings://kcm_keys") }
+// openDesktopHotkeySettings opens KDE's shortcut settings for LucidType.
+//
+// It asks the desktop's shortcut service to show LucidType's own shortcuts
+// (ConfigureShortcuts, which also brings the window forward). If the
+// desktop can't, it opens System Settings on the Shortcuts page instead.
+// A notice says where to look, in case the window opens behind this one.
+func openDesktopHotkeySettings() {
+	go func() {
+		shortcuts.mu.Lock()
+		conn, session := shortcuts.conn, shortcuts.session
+		shortcuts.mu.Unlock()
+		opened := false
+		if conn != nil && session != "" {
+			call := conn.Object(portalBus, portalPath).Call(portalShortcuts+".ConfigureShortcuts", 0,
+				session, "", map[string]dbus.Variant{})
+			if call.Err == nil {
+				opened = true
+			} else {
+				log.Printf("hotkeys: ConfigureShortcuts: %v; opening System Settings instead", call.Err)
+			}
+		}
+		if !opened {
+			openURL("systemsettings://kcm_keys")
+		}
+		showTrayNotice("KDE's shortcut settings are open",
+			"Find LucidType in the list, click the action, and set its key. If you don't see the window, look for System Settings in your task bar.", false)
+	}()
+}
 
 // refreshDesktopHotkeyStatuses re-reads every registered hotkey after the
 // desktop changed the keys, so Settings and the "hotkey isn't working"
