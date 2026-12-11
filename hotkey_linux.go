@@ -132,7 +132,7 @@ func portalDescription(action string) string {
 
 // errNoKeyAssigned: the desktop registered the action but bound no key to
 // it (the user cancelled KDE's box, or another app already has the key).
-var errNoKeyAssigned = errors.New("the desktop gave this hotkey no key")
+var errNoKeyAssigned = errors.New(desktopNoKeyText)
 
 func registerPlatformHotkey(hk *platformHotkey) error {
 	if nativeHotkeysBlocked() {
@@ -180,6 +180,7 @@ func modifierLabel(name string) string {
 const (
 	hotkeysOwnedByDesktop = true
 	desktopName           = "KDE"
+	desktopNoKeyText      = "the desktop gave this hotkey no key"
 )
 
 // hotkeyUnbound returns why a registered hotkey does nothing ("" if it has

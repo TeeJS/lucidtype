@@ -126,7 +126,7 @@ func (f *hotkeyField) statusText() string {
 		return ""
 	}
 	t := st.problem() + " Press Change to pick a different one."
-	if hotkeysOwnedByDesktop {
+	if st.unboundByDesktop() {
 		t = st.problem() + " Press the button above and set a key for LucidType there."
 	}
 	if d := st.detail(); d != "" {

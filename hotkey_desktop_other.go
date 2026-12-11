@@ -9,6 +9,7 @@ package main
 const (
 	hotkeysOwnedByDesktop = false
 	desktopName           = ""
+	desktopNoKeyText      = ""
 )
 
 func namePlatformHotkey(*platformHotkey, string) {}
