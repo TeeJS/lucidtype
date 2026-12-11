@@ -79,9 +79,16 @@ About 80% of the code carries over unchanged: every window (already Fyne), Whisp
 
 ## Order of work
 1. **Your one-time setup (5 min):** install Go and the build packages on the Linux machine, with this one line in a terminal: `sudo apt install -y golang-1.26-go libgl-dev libx11-dev libxrandr-dev libxxf86vm-dev libxi-dev libxcursor-dev libxinerama-dev libxkbcommon-dev`. That's Go 1.26.3 or newer, plus the GL, X11 and keyboard developer packages. The default audio build needs no extra audio developer packages, but the normal sound libraries must be present (they are on your machine).
-2. **Spikes, in two parts. Neither touches your own desktop session while you work.**
-    - **2a. A sealed test session: tried once on 2026-12-10 and dropped.** KDE's portal has no shortcuts support in a private session, and the test's crashes showed up as crash notices on T.J.'s desktop. Its tests moved into 2b. Don't retry it.
-    - **2b. Your spike kit (about 5-10 min, when it suits you).** The typing tests need the real keyboard path, which only works in your session: Ctrl+C / Ctrl+V into a text box the kit opens, with the hotkey held. You start one small test app from the app menu, and it walks you through each test with on-screen prompts and records the results itself. No agent touches the machine while it runs. Any test shortcut it registers is removed afterwards through KDE's own settings (we tell you where), never by editing KDE's files.
+2. **Spikes: one test kit you run yourself (about 10-15 min, when it suits you).** It runs in your own session, only while you run it; no agent touches the machine during the run. You start it from the app menu. It walks you through each check with on-screen prompts and records the results itself, so you never copy anything back. It covers every check the agents can't do safely:
+    - **Hotkeys and app identity:** registers LucidType's identity (`Registry.Register`) and its three hotkeys with KDE. You click OK once in KDE's "Global Shortcuts Requested" box; the kit expects it and says so first. The kit shows which keys KDE actually bound (because of D7, dictation's Ctrl+\` may come back with no key while Bedrock has it). Then you press each hotkey that has a key, and the kit records the press and the release.
+    - **Opening KDE's shortcut editor:** the kit tries to open it at LucidType's entry, and you confirm what opened.
+    - **Clipboard:** write and read text, and read the "selected text" buffer.
+    - **Typing:** Ctrl+C and Ctrl+V through the virtual keyboard into a text box the kit opens, with the hotkey held, and checks that the access is there.
+    - **Recording bar:** shows a test bar at the bottom centre; the kit records whether the text box kept focus, then you drag the bar.
+    - **Focus return:** the kit opens and closes a window, then records which window has focus.
+    - **No leftovers:** the kit registers the real LucidType identity and hotkeys, the ones LucidType keeps using, so there's no test entry in KDE to remove afterwards. The kit puts LucidType's `.desktop` file in your user folder for the test (the identity needs it) and removes it at the end; the `.deb` installs the permanent one later. It never edits KDE's files. At the end the kit lists what it left in place (the identity and the three hotkeys) and anything else it finds. Anything unexpected is reported to you as a blocker; it is never cleaned up by editing KDE's files.
+
+    A sealed test session (agents testing in a hidden KDE session) was tried once on 2026-12-10 and dropped: KDE's portal has no shortcuts support there, and the test's crashes showed up as crash notices on your desktop. Don't retry it.
 
     Anything that fails comes back to you with options before real code is built.
 3. **Phase 1, dictation:** hotkeys, typing, mic, tray, notices, settings paths, the `.deb`, and a Linux CI build.
@@ -94,7 +101,7 @@ Each phase is usable on its own.
 ## Who does what
 - **Claude:** all code, CI and release notes. Every PR is reviewed by another agent.
 - **Linux agent:** builds, runs unit tests, and reads results on the Linux machine. It never drives your screen or keyboard.
-- **T.J. (hands needed):** the one-time `sudo apt install` line, the spike kit (5-10 minutes), the self-test checklist at release, and the release-notes review.
+- **T.J. (hands needed):** the one-time `sudo apt install` line, the test kit (10-15 minutes), the self-test checklist at release, and the release-notes review.
 - **CI:** a GitHub Ubuntu runner builds and tests the Linux version on every PR. It can't test the mic, hotkeys or pasting; your checklist covers those.
 
 Housekeeping: CLAUDE.md's "Cross-platform (Windows only)" non-goal is removed when this charter is approved.
