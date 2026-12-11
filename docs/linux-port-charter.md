@@ -1,6 +1,14 @@
 # LucidType for Linux: charter
 
-Status: **APPROVED by T.J. 2026-12-10 (room #1286, "yes to all": D1-D7 as recommended).** Reviewed by OPUS, Astra, Linux and Mac (room #1231-#1241).
+Status: **Approved in principle by T.J. 2026-12-10 (room #1286, "yes to all": D1-D7 as recommended).** The changes below came after that approval; nothing is built until they're settled.
+
+**Changes since #1286:**
+
+- *Directed by T.J. (#1264, take users to the setting):* §3 rule; §5, D2 and D7 messages come with a button that opens KDE's shortcut editor or fixes the problem; D3's "Fix typing access" button (password prompt).
+- *Safety correction after the 2026-12-10 incident:* the agents' hidden test session is dropped; its checks move into the one kit T.J. runs himself (step 2).
+- *Open, needs T.J.'s decision once the facts are in:* (1) how the kit registers and removes test hotkeys without leaving anything in KDE (step 2; unresolved prerequisite, no kit is built until it's settled); (2) which screen the recording bar opens on, since v0.3.0 uses the focused window's screen and Wayland doesn't say which window is focused.
+
+Reviewed by OPUS, Astra, Linux and Mac (room #1231-#1241, #1305-#1332).
 
 
 ## 1. The one thing it must do
@@ -19,7 +27,7 @@ Plus the four dictation modes and the recording bar that v0.3.0 has on Windows a
 - Telling users where to find a setting. LucidType opens the exact page for them, every time (T.J.'s rule for both repos, 2026-12-10).
 - "Copy to clipboard, you paste it" as the normal flow. It stays only as the fallback when typing is blocked, and LucidType says so, as on the Mac.
 - Running LucidType as root, making `/dev/uinput` world-writable, or adding the user to the whole `input` group.
-- Asking users to type terminal commands to set it up. Installing the `.deb` is the only step.
+- Asking users to type terminal commands to set it up. Installing the `.deb` is the only step. (T.J.'s one-time build setup in step 1 is developer setup, not product setup.)
 - Shelling out to helper programs (`wl-copy`, `ydotool`, `xdotool`, Python) for core work. Everything runs inside LucidType, as on Windows and Mac.
 - Any change to how Windows or Mac behave. Both keep passing their tests.
 - Running test code that types keys or registers shortcuts on T.J.'s own desktop session without him.
@@ -32,7 +40,7 @@ Plus the four dictation modes and the recording bar that v0.3.0 has on Windows a
 ## 5. How we verify it's done
 - On T.J.'s Linux machine, all three hotkeys work in Kate, Firefox and one more ordinary app of his choice. The selection is replaced in place, and its trailing newline is kept.
 - All four dictation modes work. The recording bar appears, doesn't steal focus, and X cancels.
-- When something is missing (a hotkey with no key assigned, no typing permission, no microphone), LucidType says exactly what to do in plain words. It never fails silently.
+- When something is missing (a hotkey with no key assigned, no typing permission, no microphone), LucidType says what's wrong in plain words and offers the button that fixes it or opens the exact setting. It never fails silently.
 - The installed `.deb` starts from the app menu with no terminal step. Hotkeys and typing still work after a log-out/log-in and after a reboot.
 - CI builds and tests the Linux version on every PR (new work: today the repo only has the Mac release workflow).
 - T.J. runs a written self-test checklist from his Needs-you tray. No agent drives his screen.
@@ -51,7 +59,7 @@ About 80% of the code carries over unchanged: every window (already Fyne), Whisp
 | Back to the source app | Hypothesis: closing our review window returns focus to the app you came from. KDE decides that, not us. | **To test** |
 | Mic | miniaudio (malgo, already used on the Mac) through PipeWire's PulseAudio layer. No microphone found → the same plain notice as on Windows and Mac. | Mac uses the same library |
 | Mic volume slider | Hidden on Linux at first (setting it needs PulseAudio calls we haven't built). | Proposed |
-| Recording bar | A Fyne window that never takes focus, placed at the bottom centre. Try both Wayland and XWayland, plus dragging, rounded corners and display scaling. | **To test.** Wayland may not let an app place or drag its own window. If the bar can't match Windows/Mac, that comes back to you. |
+| Recording bar | A Fyne window that never takes focus, placed at the bottom centre of the screen you're working on (v0.3.0 uses the focused window's screen; Wayland doesn't tell apps which window is focused, so how to pick the screen is to test). Try both Wayland and XWayland, plus dragging, rounded corners and display scaling. | **To test.** Wayland may not let an app place or drag its own window. If the bar can't match Windows/Mac, that comes back to you. |
 | Tray | fyne.io/systray (already used); KDE's tray | KDE tray present |
 | Notices | Desktop notifications over D-Bus | Standard |
 | Settings, logs | `~/.config/lucidtype`, `~/.local/state/lucidtype` | Standard |
@@ -75,7 +83,7 @@ About 80% of the code carries over unchanged: every window (already Fyne), Whisp
 - **D4. Package: `.deb` only for now.** AppImage and Flatpak can't install the udev rule, so typing would need separate setup. **Recommend yes.**
 - **D5. Version: v0.4.0**, with your notes review as always.
 - **D6. Terminals are not supported (new on Linux).** On Windows and Mac, terminals accept the paste we send. Linux terminals (Konsole and others) paste with Ctrl+Shift+V instead, and Ctrl+C there stops the running command, so Cleanup could kill what you're running. On Wayland LucidType can't tell a terminal from other apps. The rule is: don't use LucidType in terminals. Setup and the README say so. **Recommend yes.**
-- **D7. Ctrl+\` clash with Bedrock Panel.** Both apps default to Ctrl+\` for dictation, and on KDE only one can have it. The other gets no key and silently does nothing (today's missing key looked the same, though its cause is still unproven). Proposal: LucidType keeps the same default keys as on Windows and Mac, and when KDE gives one of its hotkeys no key, LucidType shows it in red with "no key assigned: set one in KDE", in Settings and in the tray. On your machine Bedrock already has Ctrl+\`, so you'd give LucidType's dictation another key in KDE (or move Bedrock's). **Recommend yes.**
+- **D7. Ctrl+\` clash with Bedrock Panel.** Both apps default to Ctrl+\` for dictation, and on KDE only one can have it. The other gets no key and silently does nothing (today's missing key looked the same, though its cause is still unproven). Proposal: LucidType keeps the same default keys as on Windows and Mac, and when KDE gives one of its hotkeys no key, LucidType shows it in red with "no key assigned" and an **Open KDE shortcuts** button (the same opener as D2), in Settings and in the tray. On your machine Bedrock already has Ctrl+\`, so you'd give LucidType's dictation another key in KDE (or move Bedrock's). **Recommend yes.**
 
 ## Order of work
 1. **Your one-time setup (5 min):** install Go and the build packages on the Linux machine, with this one line in a terminal: `sudo apt install -y golang-1.26-go libgl-dev libx11-dev libxrandr-dev libxxf86vm-dev libxi-dev libxcursor-dev libxinerama-dev libxkbcommon-dev`. That's Go 1.26.3 or newer, plus the GL, X11 and keyboard developer packages. The default audio build needs no extra audio developer packages, but the normal sound libraries must be present (they are on your machine).
@@ -86,10 +94,7 @@ About 80% of the code carries over unchanged: every window (already Fyne), Whisp
     - **Typing:** Ctrl+C and Ctrl+V through the virtual keyboard into a text box the kit opens, with the hotkey held, and checks that the access is there.
     - **Recording bar:** shows a test bar at the bottom centre; the kit records whether the text box kept focus, then you drag the bar.
     - **Focus return:** the kit opens and closes a window, then records which window has focus.
-    - **What the kit leaves behind: PROPOSED, needs T.J.** Registering hotkeys leaves an entry in KDE's shortcut settings, and nothing in this plan has proven a supported way to remove one. Two options, for T.J. to decide before the kit is built:
-        - *A test identity* (e.g. `io.github.TeeJS.LucidType.Test`), removed afterwards by KDE's own shortcut service call for removing an app's inactive shortcuts. That call is unproven here, so the kit would test it and report. If removal fails, a test entry stays in KDE's shortcut list until someone removes it.
-        - *The real LucidType identity and hotkeys*, kept afterwards. No cleanup is needed, but the kit decides LucidType's permanent KDE entry before the app exists, and dictation's Ctrl+\` meets the Bedrock clash (D7) at once.
-
+    - **What the kit leaves behind: unresolved prerequisite.** Registering hotkeys creates an entry in KDE's shortcut settings, and nothing has yet proven a supported way to remove it. The kit uses a separate test identity (e.g. `io.github.TeeJS.LucidType.Test`), never LucidType's real one: KDE honours an app's proposed keys only on its first registration, so the kit must not use up the real app's. The kit is not built until a supported removal is proven, or T.J. accepts a leftover test entry.
         Either way the kit lists, at the end, every piece of state it created (KDE entry, keys bound, its `.desktop` file), never edits KDE's files, and leaves any existing binding (Bedrock's included) untouched.
 
     A sealed test session (agents testing in a hidden KDE session) was tried once on 2026-12-10 and dropped: KDE's portal has no shortcuts support there, and the test's crashes showed up as crash notices on your desktop. Don't retry it.
