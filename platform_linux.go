@@ -5,8 +5,10 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -101,4 +103,52 @@ func openURL(u string) {
 	if call.Err != nil {
 		log.Printf("openURL(%s): %v", u, call.Err)
 	}
+}
+
+// raiseSystemSettings brings KDE's System Settings window to the front.
+// When that window is already open, KDE reuses it without raising it (a
+// program may not push another program's window forward on Wayland), so a
+// button that opens it looks dead. KDE's window manager itself is allowed
+// to, so LucidType hands it a three-line script over D-Bus. It runs twice:
+// soon, and again in case the window was still opening.
+func raiseSystemSettings() {
+	const script = `var ws = workspace.windowList();
+for (var i = 0; i < ws.length; i++) {
+    if (ws[i].resourceClass == "systemsettings") { workspace.activeWindow = ws[i]; }
+}
+`
+	dir := logDir()
+	if dir == "" {
+		return
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return
+	}
+	path := filepath.Join(dir, "raise-system-settings.js")
+	if err := os.WriteFile(path, []byte(script), 0o600); err != nil {
+		log.Printf("raise System Settings: %v", err)
+		return
+	}
+	conn, err := sessionBus()
+	if err != nil {
+		return
+	}
+	const plugin = "lucidtype-raise-system-settings"
+	scripting := conn.Object("org.kde.KWin", "/Scripting")
+	for _, wait := range []time.Duration{700 * time.Millisecond, 1500 * time.Millisecond} {
+		time.Sleep(wait)
+		scripting.Call("org.kde.kwin.Scripting.unloadScript", 0, plugin)
+		var id int32
+		if err := scripting.Call("org.kde.kwin.Scripting.loadScript", 0, path, plugin).Store(&id); err != nil {
+			log.Printf("raise System Settings: loading the script: %v", err)
+			return
+		}
+		run := conn.Object("org.kde.KWin", dbus.ObjectPath(fmt.Sprintf("/Scripting/Script%d", id))).
+			Call("org.kde.kwin.Script.run", 0)
+		if run.Err != nil {
+			log.Printf("raise System Settings: running the script: %v", run.Err)
+		}
+	}
+	time.Sleep(300 * time.Millisecond)
+	scripting.Call("org.kde.kwin.Scripting.unloadScript", 0, plugin)
 }

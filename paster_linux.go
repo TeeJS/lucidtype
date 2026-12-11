@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -152,7 +153,36 @@ func sendCtrlVAfterRelease() error {
 	return sendCtrlV()
 }
 
+// readSelectedText returns the text that is selected right now. On Linux
+// an app publishes its selection as soon as text is highlighted (the
+// "primary selection", the one the middle mouse button pastes), so it can
+// be read without pressing any key.
+func readSelectedText() (string, bool) {
+	if clipboardReady() != nil {
+		return "", false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
+	defer cancel()
+	b, err := clipboard.Read(ctx, clipboard.FmtText, clipboard.FromPrimary())
+	if err != nil || strings.TrimSpace(string(b)) == "" {
+		return "", false
+	}
+	return string(b), true
+}
+
+// sendCtrlC gets the selected text onto the clipboard.
+//
+// First choice: read the selection directly and put it on the clipboard,
+// with no keystroke. A pressed Ctrl+C goes wrong while the user's fingers
+// are still on the hotkey: the app sees Ctrl+Shift+C, which copies nothing
+// (and opens the inspector in a browser). Only if the app publishes no
+// selection does LucidType press Ctrl+C, after the hotkey is released.
 func sendCtrlC() error {
+	if text, ok := readSelectedText(); ok {
+		log.Printf("copy: took the selected text directly (%d chars)", len(text))
+		return writeClipboardText(text)
+	}
+	log.Print("copy: the app published no selection; pressing Ctrl+C instead")
 	k, err := keyboard()
 	if err != nil {
 		return err

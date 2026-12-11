@@ -224,6 +224,7 @@ func openDesktopHotkeySettings() {
 		if !opened {
 			openURL("systemsettings://kcm_keys")
 		}
+		raiseSystemSettings()
 		showTrayNotice("KDE's shortcut settings are open",
 			"Find LucidType in the list, click the action, and set its key. If you don't see the window, look for System Settings in your task bar.", false)
 	}()
