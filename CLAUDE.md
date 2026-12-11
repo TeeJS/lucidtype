@@ -123,6 +123,16 @@ Go 1.27.5 lives **entirely on D:** — `D:\Go` (GOROOT, auto-detected) + `D:\GoD
 
 Dictation, cleanup, rewrite, and the **review/editing window** all ship on `main` (LucidType PRs #1–#11; FreeWhisper #8). The review window (live style selector + Refine; original vs. editable proposed; changed words bold-red in the original pane) gates every cleanup/rewrite before it's applied, and the Apply paste preserves the selection's edge whitespace. **No open feature task** — the only pre-scoped follow-up is "Option B" (green additions in the Proposed pane), deferred until T.J. asks. `HANDOFF.md` is archived (origin story only).
 
+## Windows installer (v0.4.1; T.J. asked for it 2026-12-11)
+
+Windows ships two files: the portable `lucidtype.exe` and `lucidtype-setup.exe` (Inno Setup 6, `packaging/windows/lucidtype.iss`, built by `packaging/windows/build-installer.ps1` from the already-signed exe).
+- **Installed vs portable is decided by a marker file.** The installer drops `installed.marker` next to the exe; with it, `config.json` lives in `%APPDATA%\LucidType` (Program Files is read-only), without it next to the exe as always. Logic: `windowsConfigDir` in `paths_installed.go` (pure, tested on every OS).
+- **Program Files, never AppData, for the program** (endpoint security blocks executables in AppData). Only data goes to `%APPDATA%`.
+- **Setup runs as an administrator who may be a different account** from the user. So: "start with Windows" is a shortcut in the all-users Startup folder, not an HKCU Run key, and the "Start LucidType now" box uses `runasoriginaluser`.
+- **The installer finds a running LucidType by a fixed-name mutex** (`Local\LucidType-Running`, `markRunningForInstaller` in `instance_windows.go` = `AppMutex` in the .iss). Keep the two names in step.
+- **Never change `AppId` in the .iss**: a new id installs a second copy instead of upgrading.
+- A release passes `-SignCommand` so Setup signs the uninstaller too. No auto-update; a portable copy's settings are not imported (first run shows setup).
+
 ## Releasing: the Mac build (T.J.'s rule, 2026-12-11)
 
 Pushing a `v*` tag runs `.github/workflows/release-mac.yml`, which builds, signs and notarizes the Mac zip

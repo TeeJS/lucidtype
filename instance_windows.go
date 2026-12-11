@@ -20,6 +20,7 @@ var singleInstanceMutex windows.Handle
 // no socket, no hook. The name includes a hash of the config path, so a
 // separate copy (another folder, its own config) can still run alongside.
 func acquireSingleInstance(cfgPath string) bool {
+	markRunningForInstaller()
 	sum := sha1.Sum([]byte(strings.ToLower(cfgPath)))
 	name, err := windows.UTF16PtrFromString(`Local\LucidType-` + hex.EncodeToString(sum[:8]))
 	if err != nil {
@@ -34,6 +35,33 @@ func acquireSingleInstance(cfgPath string) bool {
 	}
 	singleInstanceMutex = h
 	return true
+}
+
+// runningMutexName is a second mutex with a FIXED name, for the installer.
+// The installer can't replace lucidtype.exe while it is running, so it looks
+// for this name (AppMutex in packaging/windows/lucidtype.iss) and asks the
+// user to quit LucidType first. The single-instance mutex above can't serve:
+// its name depends on where config.json is. Keep the two names in step with
+// the .iss file.
+const runningMutexName = `Local\LucidType-Running`
+
+// runningMutex is held for the life of the process, like the one above.
+var runningMutex windows.Handle
+
+// markRunningForInstaller creates (or joins) the fixed-name mutex. Any number
+// of LucidType copies may hold it at once; it only says "one is running".
+// A failure is ignored: the worst case is the installer not noticing.
+func markRunningForInstaller() {
+	name, err := windows.UTF16PtrFromString(runningMutexName)
+	if err != nil {
+		return
+	}
+	// When the mutex already exists, CreateMutex still returns a usable
+	// handle together with ERROR_ALREADY_EXISTS, so keep it either way.
+	h, err := windows.CreateMutex(nil, false, name)
+	if h != 0 && (err == nil || err == windows.ERROR_ALREADY_EXISTS) {
+		runningMutex = h
+	}
 }
 
 // showAlreadyRunning tells the user why nothing new appeared.
