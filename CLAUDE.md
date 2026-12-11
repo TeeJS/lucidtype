@@ -112,3 +112,12 @@ Go 1.27.5 lives **entirely on D:** — `D:\Go` (GOROOT, auto-detected) + `D:\GoD
 **v0.3.0 (2026-12-10) adds hands-free dictation:** Settings → Dictation → Dictation mode now offers **Live at pauses / LucidType window / Hands-free – raw / Hands-free – polished**, also switchable from the tray menu. The hands-free modes show the **recording bar**: press the hotkey to start and again to stop, then one paste (Raw, or Cleanup / a Style in polished; a click on the bar applies to that recording only). Its X cancels at any time (Esc was dropped, T.J. 2026-12-10). It can be dragged by its ⋮ grip, and the tray's "Reset recording bar position" (hands-free modes only) puts it back. Charter: `docs/recording-bar-charter.md`; notes: `docs/release-notes-v0.3.0.md`.
 
 Dictation, cleanup, rewrite, and the **review/editing window** all ship on `main` (LucidType PRs #1–#11; FreeWhisper #8). The review window (live style selector + Refine; original vs. editable proposed; changed words bold-red in the original pane) gates every cleanup/rewrite before it's applied, and the Apply paste preserves the selection's edge whitespace. **No open feature task** — the only pre-scoped follow-up is "Option B" (green additions in the Proposed pane), deferred until T.J. asks. `HANDOFF.md` is archived (origin story only).
+
+## Releasing: the Mac build (T.J.'s rule, 2026-12-11)
+
+Pushing a `v*` tag runs `.github/workflows/release-mac.yml`, which builds, signs and notarizes the Mac zip
+onto a draft release. GitHub is short of Apple-silicon runners, so that job is sometimes cancelled at
+15 minutes without running a step. Rerun it at once (`gh run rerun <run-id> --failed`). **If there is still
+no Mac build one hour after the tag was pushed, stop waiting: build, sign and notarize on T.J.'s Mac
+(`packaging/mac/build-app.sh`, then `packaging/mac/release.sh sign | notarize | zip`) and upload the zip to
+the draft release. Do not ask first.** The Windows exe is built and signed locally either way.
