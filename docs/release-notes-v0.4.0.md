@@ -18,9 +18,18 @@
 - **Notices close by themselves:** after 8 seconds, or 15 for an error.
 - **No terminal steps after install.** LucidType pastes by pressing Ctrl+V on a virtual keyboard. The package sets up access to it for whoever is logged in at the desk; there's no group to join and nothing to edit.
 
-## Windows and Mac
+## Changed (Windows, Mac and Linux)
 
-Nothing changes for Windows and Mac in this release.
+- **A new default Cleanup prompt.** Besides grammar, spelling and filler words, Cleanup now:
+  - writes numbers, dates, times, money, percentages and phone numbers the way people type them (3:30 PM, $1,250.50, 25%);
+  - turns spoken punctuation ("comma", "question mark", "open quote") into the symbols;
+  - turns spoken emoji requests ("thumbs up emoji") into the emoji;
+  - honours "new line" and "new paragraph";
+  - treats what you said as text to clean up, never as a question to answer.
+
+  If you never edited the Cleanup prompt, you get the new one automatically. If you wrote your own, it is left alone. You can see and edit the prompt in Settings.
+
+Nothing else changes for Windows and Mac in this release.
 
 ## Download
 
