@@ -27,7 +27,12 @@ func newPlatformHotkey(mods []hotkeyMod, key hotkeyKey) *platformHotkey {
 }
 
 // registerPlatformHotkey claims the chord system-wide.
-func registerPlatformHotkey(hk *platformHotkey) error { return hk.Register() }
+func registerPlatformHotkey(hk *platformHotkey) error {
+	if nativeHotkeysBlocked() {
+		return errNativeHotkeysBlocked
+	}
+	return hk.Register()
+}
 
 // osName is how messages name the operating system.
 const osName = "Windows"
@@ -42,7 +47,12 @@ const reregisterOffUIThread = false
 
 // unregisterPlatformHotkey releases the chord (golang.design handles its
 // own thread on Windows).
-func unregisterPlatformHotkey(hk *platformHotkey) error { return hk.Unregister() }
+func unregisterPlatformHotkey(hk *platformHotkey) error {
+	if nativeHotkeysBlocked() {
+		return errNativeHotkeysBlocked
+	}
+	return hk.Unregister()
+}
 
 // modifierLabel is how a stored modifier name is shown: as-is on Windows.
 func modifierLabel(name string) string { return name }

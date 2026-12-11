@@ -54,6 +54,9 @@ func newPlatformHotkey(mods []hotkeyMod, key hotkeyKey) *platformHotkey {
 // (The callers are background goroutines, never Fyne's thread, so waiting
 // can't deadlock.)
 func registerPlatformHotkey(hk *platformHotkey) error {
+	if nativeHotkeysBlocked() {
+		return errNativeHotkeysBlocked
+	}
 	var err error
 	fyne.DoAndWait(func() { err = hk.Register() })
 	return err
@@ -67,6 +70,9 @@ const reregisterOffUIThread = true
 // same as registering (Carbon event hotkeys belong to the main run loop).
 // Called from a hotkey goroutine, never from Fyne's thread.
 func unregisterPlatformHotkey(hk *platformHotkey) error {
+	if nativeHotkeysBlocked() {
+		return errNativeHotkeysBlocked
+	}
 	var err error
 	fyne.DoAndWait(func() { err = hk.Unregister() })
 	return err

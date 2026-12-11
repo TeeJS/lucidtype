@@ -9,14 +9,38 @@
 package main
 
 import (
+	"errors"
 	"log"
 	"sync"
+	"sync/atomic"
+	"testing"
 	"time"
 )
 
-// registerHotkeyFn claims a chord system-wide. A variable so tests can
-// stand in for the OS without registering anything.
-var registerHotkeyFn = registerPlatformHotkey
+// registerHotkeyFn / unregisterHotkeyFn claim and release a chord
+// system-wide. Variables so tests can stand in for the OS.
+var (
+	registerHotkeyFn   = registerPlatformHotkey
+	unregisterHotkeyFn = unregisterPlatformHotkey
+)
+
+// A second, independent guard: inside a test binary the real OS calls refuse
+// to run at all (and count the attempt), so no test can ever claim a real
+// system-wide hotkey, even if a stub is missing or restored too early.
+var (
+	nativeHotkeyAttempts    atomic.Int64
+	errNativeHotkeysBlocked = errors.New("real hotkey registration is blocked in tests")
+)
+
+// nativeHotkeysBlocked is checked first thing by the platform's register and
+// unregister functions.
+func nativeHotkeysBlocked() bool {
+	if testing.Testing() {
+		nativeHotkeyAttempts.Add(1)
+		return true
+	}
+	return false
+}
 
 // claimHotkey parses and registers one action's chord and records the real
 // result (hotkeystatus.go). It returns nil if the hotkey doesn't work; the
@@ -178,7 +202,7 @@ func waitPressOrStop(hk *platformHotkey, stop <-chan struct{}) bool {
 	case <-hk.Keydown():
 		return true
 	case <-stop:
-		if err := unregisterPlatformHotkey(hk); err != nil {
+		if err := unregisterHotkeyFn(hk); err != nil {
 			log.Printf("hotkey unregister: %v", err)
 		}
 		return false

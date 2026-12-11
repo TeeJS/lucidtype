@@ -16,6 +16,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 )
@@ -150,38 +151,79 @@ func onHotkeyStatus(fn func()) (remove func()) {
 	}
 }
 
-// whenHotkeysSettled calls done once none of the given actions is still
-// being registered, or after timeout, whichever comes first. done runs on
-// a background goroutine.
-func whenHotkeysSettled(actions []string, timeout time.Duration, done func()) {
-	settled := func() bool {
+// watchHotkeys waits for the given actions' registration results.
+// onSettled runs once, when none of them is still being registered, however
+// long that takes: a late result is a result, never a guessed success.
+// onSlow (optional) runs once if they are still pending after slowAfter.
+// Both run on a background goroutine. cancel stops the watch; after it
+// returns, neither runs.
+func watchHotkeys(actions []string, slowAfter time.Duration, onSlow, onSettled func()) (cancel func()) {
+	pendingNow := func() bool {
 		for _, a := range actions {
 			if getHotkeyStatus(a).State == hotkeyPending {
-				return false
+				return true
 			}
 		}
-		return true
+		return false
 	}
+	changed := make(chan struct{}, 1)
+	stop := make(chan struct{})
+	finished := make(chan struct{})
+	remove := onHotkeyStatus(func() {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	})
 	go func() {
-		ch := make(chan struct{}, 1)
-		remove := onHotkeyStatus(func() {
-			select {
-			case ch <- struct{}{}:
-			default:
-			}
-		})
+		defer close(finished)
 		defer remove()
-		deadline := time.After(timeout)
-		for !settled() {
+		var slow <-chan time.Time
+		if onSlow != nil {
+			t := time.NewTimer(slowAfter)
+			defer t.Stop()
+			slow = t.C
+		}
+		for pendingNow() {
 			select {
-			case <-ch:
-			case <-deadline:
-				done()
+			case <-changed:
+			case <-slow:
+				slow = nil
+				onSlow()
+			case <-stop:
 				return
 			}
 		}
-		done()
+		select {
+		case <-stop:
+		default:
+			onSettled()
+		}
 	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() { close(stop) })
+		<-finished
+	}
+}
+
+// hotkeyReport sorts actions by their current result.
+type hotkeyReport struct {
+	failed  []string // known not to work
+	pending []string // result not known yet
+}
+
+func reportHotkeys(actions []string) hotkeyReport {
+	var r hotkeyReport
+	for _, a := range actions {
+		switch st := getHotkeyStatus(a); {
+		case st.failed():
+			r.failed = append(r.failed, a)
+		case st.State == hotkeyPending:
+			r.pending = append(r.pending, a)
+		}
+	}
+	return r
 }
 
 // changedHotkeyActions lists the actions whose chord differs between two
@@ -202,9 +244,29 @@ func hotkeyFixLabel(action string) string {
 	return fmt.Sprintf("Fix the %s hotkey (%s isn't working)…", hotkeyActionLabel(action), hotkeyLabel(s.Mods, s.Key))
 }
 
+// hotkeySlowNote says that Save is still waiting for the OS's answer.
+func hotkeySlowNote(pending []string) string {
+	var names []string
+	for _, a := range pending {
+		names = append(names, hotkeyActionLabel(a))
+	}
+	return "Saved. Still waiting for " + osName + " to confirm the " + strings.Join(names, " and ") +
+		" hotkey. This window will say whether it works as soon as it knows."
+}
+
+// hotkeyWorksNote confirms the changed hotkeys work.
+func hotkeyWorksNote(actions []string) string {
+	var names []string
+	for _, a := range actions {
+		names = append(names, hotkeyActionLabel(a))
+	}
+	return "The " + strings.Join(names, " and ") + " hotkey works."
+}
+
 // hotkeyStartupNotice is the one notice shown when LucidType starts with
-// hotkeys that don't work; "" when all work.
-func hotkeyStartupNotice() (title, text string) {
+// hotkeys that don't work; "" when all work. opening says what LucidType is
+// opening for the user right now (Settings on that hotkey, or the setup).
+func hotkeyStartupNotice(opening string) (title, text string) {
 	failed := failedHotkeys()
 	if len(failed) == 0 {
 		return "", ""
@@ -216,6 +278,6 @@ func hotkeyStartupNotice() (title, text string) {
 	for _, a := range failed {
 		text += hotkeyActionLabel(a) + ": " + getHotkeyStatus(a).problem() + " "
 	}
-	text += "To change it, " + trayMenuWhere + " and choose \"Fix the … hotkey…\"."
+	text += "Opening " + opening + " so you can pick a different one."
 	return title, text
 }

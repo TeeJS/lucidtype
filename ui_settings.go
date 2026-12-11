@@ -439,6 +439,11 @@ func buildSettingsWindow() fyne.Window {
 	}
 
 	var saveBtn *widget.Button
+	// saveNote reports a hotkey check that is still running after Save, or
+	// its late result. cancelHotkeyWatch stops that check.
+	saveNote := widget.NewLabel("")
+	saveNote.Hide()
+	var cancelHotkeyWatch func()
 	save := func() {
 		// Gather form values into a candidate Config.
 		next := current
@@ -567,41 +572,69 @@ func buildSettingsWindow() fyne.Window {
 		// A changed hotkey is re-registered now. Wait for the real result
 		// before closing: if the OS refused it, stay open on its tab so the
 		// problem is seen, rather than closing on a hotkey that does nothing.
+		// A result that is slow to come is not a success: the window stays
+		// open and says so, and reacts to the result when it arrives.
 		saveBtn.Disable()
 		saveBtn.SetText("Checking the hotkeys…")
-		whenHotkeysSettled(changedHotkeys, 3*time.Second, func() {
-			fyne.Do(func() {
-				if settingsWin != w {
-					return // closed meanwhile
-				}
-				saveBtn.SetText("Save")
-				saveBtn.Enable()
-				var problems []string
-				first := ""
-				for _, a := range changedHotkeys {
-					if st := getHotkeyStatus(a); st.failed() {
-						if first == "" {
-							first = a
-						}
-						problems = append(problems, hotkeyActionLabel(a)+": "+st.problem())
+		saveNote.Hide()
+		if cancelHotkeyWatch != nil {
+			cancelHotkeyWatch()
+		}
+		slowShown := false
+		cancelHotkeyWatch = watchHotkeys(changedHotkeys, 3*time.Second,
+			func() {
+				fyne.Do(func() {
+					if settingsWin != w {
+						return
 					}
-				}
-				if first == "" {
-					w.Close()
-					return
-				}
-				selectSettingsTab(hotkeySettingsTab(first))
-				showError("Saved, but a hotkey isn't working",
-					wrapText("Your settings were saved. "+strings.Join(problems, " ")+
-						" Press Change next to it (marked in red) to pick a different one, then Save again.", 60))
+					r := reportHotkeys(changedHotkeys)
+					if len(r.pending) == 0 {
+						return // settled meanwhile; onSettled handles it
+					}
+					slowShown = true
+					saveBtn.SetText("Save")
+					saveBtn.Enable()
+					selectSettingsTab(hotkeySettingsTab(r.pending[0]))
+					saveNote.SetText(wrapText(hotkeySlowNote(r.pending), 60))
+					saveNote.Show()
+				})
+			},
+			func() {
+				fyne.Do(func() {
+					if settingsWin != w {
+						return // closed meanwhile
+					}
+					saveBtn.SetText("Save")
+					saveBtn.Enable()
+					r := reportHotkeys(changedHotkeys)
+					if len(r.failed) == 0 {
+						if !slowShown {
+							w.Close() // the usual case: everything works
+							return
+						}
+						// The user may be editing again after the "still
+						// checking" note; confirm instead of closing.
+						saveNote.SetText(wrapText("Saved. "+hotkeyWorksNote(changedHotkeys), 60))
+						saveNote.Show()
+						return
+					}
+					saveNote.Hide()
+					var problems []string
+					for _, a := range r.failed {
+						problems = append(problems, hotkeyActionLabel(a)+": "+getHotkeyStatus(a).problem())
+					}
+					selectSettingsTab(hotkeySettingsTab(r.failed[0]))
+					showError("Saved, but a hotkey isn't working",
+						wrapText("Your settings were saved. "+strings.Join(problems, " ")+
+							" Press Change next to it (marked in red) to pick a different one, then Save again.", 60))
+				})
 			})
-		})
 	}
 
 	saveBtn = widget.NewButton("Save", save)
 	saveBtn.Importance = widget.HighImportance
 	cancelBtn := widget.NewButton("Cancel", func() { w.Close() })
-	buttons := container.NewHBox(layout.NewSpacer(), saveBtn, cancelBtn)
+	buttons := container.NewHBox(saveNote, layout.NewSpacer(), saveBtn, cancelBtn)
 
 	w.SetContent(container.NewBorder(nil, buttons, nil, nil, tabs))
 
@@ -629,6 +662,11 @@ func buildSettingsWindow() fyne.Window {
 	// Every way the window goes away (Save, Cancel, Esc, the X) ends here:
 	// stop the level meter (release the mic) and allow a new window next time.
 	w.SetOnClosed(func() {
+		if cancelHotkeyWatch != nil {
+			// Fyne thread, but safe: the watch's callbacks only post to
+			// this thread (fyne.Do), they never wait for it.
+			go cancelHotkeyWatch()
+		}
 		for _, f := range []*hotkeyField{dictHK, cleanHK, rwHK} {
 			f.detach()
 		}

@@ -71,9 +71,14 @@ func newHotkeyField(action string, mods []string, key string, win func() fyne.Wi
 	f.box = container.NewVBox(container.NewHBox(slot, f.button, f.choose, f.catcher), f.message, f.status)
 	f.showChord()
 	f.refreshStatus()
-	f.removeListener = onHotkeyStatus(func() { fyne.Do(f.refreshStatus) })
+	f.removeListener = onHotkeyStatus(func() { postToUI(f.refreshStatus) })
 	return f
 }
+
+// postToUI runs fn on Fyne's thread (fyne.Do). A variable because Fyne's
+// test driver runs fyne.Do on whichever goroutine calls it; the tests swap in
+// a queue that they run on the test goroutine, as the real UI thread would.
+var postToUI = fyne.Do
 
 // detach stops the field following registration changes (its window closed).
 func (f *hotkeyField) detach() {

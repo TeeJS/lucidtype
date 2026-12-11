@@ -19,7 +19,6 @@ import (
 	_ "embed"
 	"image/color"
 	"log"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -122,12 +121,12 @@ func runUI() {
 		// Each hotkey runs its own event loop on its own goroutine, so they
 		// work concurrently with the tray and the windows.
 		startHotkeys()
-		// Once the three have been tried, say so if any doesn't work: one
-		// notice, pointing at the tray menu's "Fix the … hotkey…" line.
-		whenHotkeysSettled(hotkeyActions, 3*time.Second, func() {
-			if title, text := hotkeyStartupNotice(); title != "" {
-				showTrayNotice(title, text, true)
-			}
+		// Once the three have been tried (however long that takes), a
+		// hotkey that doesn't work gets one notice, and LucidType opens the
+		// place to fix it: Settings on that hotkey's tab, or the setup if
+		// it is still to be finished (its hotkey step shows the problem).
+		watchHotkeys(hotkeyActions, 0, nil, func() {
+			fyne.Do(recoverFailedHotkeysAtStartup)
 		})
 
 		// First run (or a setup that was closed before finishing): open the
@@ -236,6 +235,24 @@ func refreshTrayModeMenu() {
 		trayMenu.Items = top
 		trayMenu.Refresh()
 	}
+}
+
+// recoverFailedHotkeysAtStartup takes the user straight to the hotkey
+// that doesn't work. Fyne thread.
+func recoverFailedHotkeysAtStartup() {
+	failed := failedHotkeys()
+	if len(failed) == 0 {
+		return
+	}
+	if setupWin != nil || currentConfig().SetupPending {
+		title, text := hotkeyStartupNotice("the setup")
+		showTrayNotice(title, text, true)
+		OpenSetup()
+		return
+	}
+	title, text := hotkeyStartupNotice("Settings")
+	showTrayNotice(title, text, true)
+	OpenSettingsAtHotkey(failed[0])
 }
 
 // hotkeyFixMenuItems are the tray lines for hotkeys that don't work, each
