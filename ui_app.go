@@ -131,8 +131,17 @@ func runUI() {
 
 		// First run (or a setup that was closed before finishing): open the
 		// setup window, which walks through server, AI and a test.
-		if currentConfig().SetupPending {
-			OpenSetup()
+		// An older portable copy (Windows) is first asked, once, where its
+		// settings should live; the setup, if due, follows that answer.
+		openSetupIfPending := func() {
+			if currentConfig().SetupPending {
+				OpenSetup()
+			}
+		}
+		if settingsLocationPending() {
+			fyne.Do(func() { askSettingsLocation(openSetupIfPending) })
+		} else {
+			openSetupIfPending()
 		}
 	})
 

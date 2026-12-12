@@ -403,6 +403,8 @@ func buildSettingsWindow() fyne.Window {
 	// Paste method: "paste for me" or "clipboard only" (macOS only; on
 	// Windows this adds nothing, see paster_windows.go).
 	pasteMethod := newPasteMethodUI(current)
+	// Where config.json is kept (Windows portable copies only; nil elsewhere).
+	settingsLoc := newSettingsLocationUI()
 
 	generalTab := container.NewVBox(
 		group("Claude sign-in (optional)",
@@ -417,6 +419,10 @@ func buildSettingsWindow() fyne.Window {
 			hint("(Leave OFF for reliable pasting. When ON, restoring your old clipboard can race the paste on some PCs and cause the wrong text to land.)"),
 		)...),
 	)
+	if settingsLoc != nil {
+		generalTab.Add(widget.NewSeparator())
+		generalTab.Add(group("Keep settings", settingsLoc.objects()...))
+	}
 
 	// Each tab scrolls by itself, so a small window never clips a setting.
 	tab := func(title string, content fyne.CanvasObject) *container.TabItem {
@@ -543,6 +549,12 @@ func buildSettingsWindow() fyne.Window {
 
 		// Persist + apply, holding configWriteMu so a tray click, drag or
 		// bar click can't save in between and be overwritten.
+		// A changed "Keep settings" choice is recorded first, so the save
+		// below writes to the newly chosen place.
+		if err := settingsLoc.apply(); err != nil {
+			showError("Can't keep settings there", err.Error())
+			return
+		}
 		configWriteMu.Lock()
 		live := currentConfig()
 		if !modeTouched {

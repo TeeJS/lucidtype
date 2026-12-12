@@ -36,7 +36,7 @@ In the hands-free modes a small recording bar appears at the bottom of the scree
 Download the latest release from [Releases](https://github.com/TeeJS/lucidtype/releases/latest):
 
 - **Windows, installer:** `lucidtype-setup.exe` (code-signed). It installs LucidType to Program Files (it asks for an administrator once), adds a Start menu shortcut and, if you tick the box, starts LucidType with Windows. Uninstall it from Windows' Apps list; your settings are kept.
-- **Windows, portable:** `lucidtype.exe` (code-signed). Put it in its own folder and run it. Your settings are saved next to it, so the folder is portable. Nothing is installed.
+- **Windows, portable:** `lucidtype.exe` (code-signed). Put it in its own folder and run it. Nothing is installed. Your settings are saved in your user profile, or next to the exe if you want a truly portable folder: you choose in the first-run setup, and later in **Settings → General → Keep settings**.
 - **Mac:** `LucidType-<version>-macOS.zip` (signed and notarized by Apple). Unzip it and move **LucidType** to Applications.
 - **Linux:** `lucidtype_<version>_amd64.deb`. Open it with your software installer, then start **LucidType** from the app menu. The package also sets up what LucidType needs to paste into other apps, so there are no terminal steps.
 
@@ -54,7 +54,7 @@ Everything is set in the Settings window (tray icon → **Settings…**). The fi
 
 | | Windows | Mac | Linux |
 | --- | --- | --- | --- |
-| Settings | Portable: `config.json` next to `lucidtype.exe`. Installed: `%APPDATA%\LucidType\config.json` | `~/Library/Application Support/LucidType/config.json` | `~/.config/lucidtype/config.json` |
+| Settings | `%APPDATA%\LucidType\config.json`. A portable copy can keep `config.json` next to `lucidtype.exe` instead (**Settings → General → Keep settings**) | `~/Library/Application Support/LucidType/config.json` | `~/.config/lucidtype/config.json` |
 | Log | `%LOCALAPPDATA%\lucidtype\debug.log` | `~/Library/Logs/LucidType/debug.log` (also listed in Console.app) | `~/.local/state/lucidtype/debug.log` |
 
 **When something goes wrong, LucidType tells you.** A missing or silent speech server, a microphone problem, a failed paste or a hotkey that couldn't be registered each show a notice, and Settings opens on the tab that fixes it (after your recording is finished, so it never takes the cursor while you're talking). Settings also shows, beside each hotkey, whether it is working.

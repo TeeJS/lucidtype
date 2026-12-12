@@ -236,21 +236,35 @@ func newWelcomeSetupStep(cfg Config) setupStep {
 			}
 		}
 	}
+	body := container.NewVBox(
+		hint("LucidType types what you say into any app, and fixes or restyles text you've selected. "+
+			"Each starts from a hotkey. Keep these, or press Change and type the keys you want:"),
+		form(
+			row("Dictate:", dict.box),
+			row("Clean up:", clean.box),
+			row("Rewrite:", rw.box),
+		),
+		hint("Dictate: hold it, speak, let go. Clean up and Rewrite: select text first, then press it."),
+		hint("This setup takes about two minutes. You can change everything later in Settings "+
+			"("+trayMenuWhere+"), or run this setup again from the same menu."),
+	)
+	// Windows portable copies only: where to keep the settings.
+	settingsLoc := newSettingsLocationUI()
+	if settingsLoc != nil {
+		body.Add(widget.NewSeparator())
+		body.Add(group("Keep LucidType's settings", settingsLoc.objects()...))
+	}
 	return setupStep{
 		title: "Welcome to LucidType: your hotkeys",
-		body: container.NewVBox(
-			hint("LucidType types what you say into any app, and fixes or restyles text you've selected. "+
-				"Each starts from a hotkey. Keep these, or press Change and type the keys you want:"),
-			form(
-				row("Dictate:", dict.box),
-				row("Clean up:", clean.box),
-				row("Rewrite:", rw.box),
-			),
-			hint("Dictate: hold it, speak, let go. Clean up and Rewrite: select text first, then press it."),
-			hint("This setup takes about two minutes. You can change everything later in Settings "+
-				"("+trayMenuWhere+"), or run this setup again from the same menu."),
-		),
+		body:  body,
 		onLeave: func(d *Config) error {
+			// Record the choice and move the settings saved so far, so
+			// every later save in this setup lands in the chosen place.
+			if settingsLoc != nil && (settingsLoc.selected() != settingsLocation() || settingsLocationPending()) {
+				if err := chooseSettingsLocation(settingsLoc.selected()); err != nil {
+					return err
+				}
+			}
 			d.HotkeyModifiers, d.HotkeyKey = dict.Modifiers(), dict.Key()
 			d.CleanupHotkeyModifiers, d.CleanupHotkeyKey = clean.Modifiers(), clean.Key()
 			d.RewriteHotkeyModifiers, d.RewriteHotkeyKey = rw.Modifiers(), rw.Key()
