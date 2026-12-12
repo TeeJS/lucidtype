@@ -22,6 +22,7 @@ const (
 	failureSpeechNotSet = "speech-not-set"
 	failureMic          = "mic"
 	failurePaste        = "paste"
+	failureTyping       = "typing"
 	failureConfig       = "config"
 )
 
@@ -132,6 +133,11 @@ func tellMicFailed(err error) {
 // got as far as the clipboard, so the user can paste it by hand.
 func tellPasteFailed(onClipboard bool) {
 	if pasteFailuresToldByOS {
+		return
+	}
+	// Linux: when the cause is missing access to the virtual keyboard, say
+	// so and open the Settings tab that has the Fix typing access button.
+	if tellTypingBlocked(onClipboard) {
 		return
 	}
 	text := "LucidType couldn't put the text on the clipboard, so it wasn't pasted. Try again."

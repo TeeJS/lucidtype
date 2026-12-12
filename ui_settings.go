@@ -419,6 +419,10 @@ func buildSettingsWindow() fyne.Window {
 			hint("(Leave OFF for reliable pasting. When ON, restoring your old clipboard can race the paste on some PCs and cause the wrong text to land.)"),
 		)...),
 	)
+	if typing := newTypingAccessGroup(); typing != nil {
+		generalTab.Add(widget.NewSeparator())
+		generalTab.Add(typing)
+	}
 	if settingsLoc != nil {
 		generalTab.Add(widget.NewSeparator())
 		generalTab.Add(group("Keep settings", settingsLoc.objects()...))

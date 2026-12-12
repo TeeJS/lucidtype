@@ -18,6 +18,9 @@ install -Dm755 "$BIN"                              "$PKG/usr/bin/lucidtype"
 install -Dm644 "$HERE/$ID.desktop"                 "$PKG/usr/share/applications/$ID.desktop"
 install -Dm644 "$ROOT/icon.png"                    "$PKG/usr/share/icons/hicolor/256x256/apps/$ID.png"
 install -Dm644 "$HERE/70-lucidtype-uinput.rules"   "$PKG/usr/lib/udev/rules.d/70-lucidtype-uinput.rules"
+# The "Fix typing access" button: a root helper that only pkexec may start.
+install -Dm755 "$HERE/grant-uinput.sh"             "$PKG/usr/libexec/lucidtype/grant-uinput"
+install -Dm644 "$HERE/$ID.grant-uinput.policy"     "$PKG/usr/share/polkit-1/actions/$ID.grant-uinput.policy"
 install -Dm644 "$ROOT/LICENSE"                     "$PKG/usr/share/doc/lucidtype/copyright"
 install -d "$PKG/usr/lib/modules-load.d"
 echo uinput > "$PKG/usr/lib/modules-load.d/lucidtype.conf"
@@ -31,6 +34,7 @@ Architecture: amd64
 Maintainer: T.J. Schmitz <noreply@github.com>
 Installed-Size: $SIZE
 Depends: libc6, libgl1, libegl1, libwayland-client0, libxkbcommon0, libpulse0, xdg-desktop-portal, xdg-desktop-portal-kde | xdg-desktop-portal-gnome | xdg-desktop-portal-gtk
+Recommends: pkexec | policykit-1
 Section: utils
 Priority: optional
 Homepage: https://github.com/TeeJS/lucidtype
@@ -49,7 +53,9 @@ if [ "$1" = configure ]; then
     modprobe uinput 2>/dev/null || true
     if command -v udevadm >/dev/null 2>&1; then
         udevadm control --reload 2>/dev/null || true
-        udevadm trigger --action=change --sysname-match=uinput 2>/dev/null || true
+        # --action=add, not "change": logind applies the uaccess permission
+        # when a device is ADDED to a seat, and /dev/uinput is a static node.
+        udevadm trigger --action=add --subsystem-match=misc --sysname-match=uinput 2>/dev/null || true
     fi
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database -q /usr/share/applications 2>/dev/null || true
