@@ -13,7 +13,8 @@
 # APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID. Missing any → the job fails
 # with a message naming them (release.sh check).
 #
-# Separate from the Windows release on purpose; they get merged later.
+# Windows and Linux are built by release-windows-linux.yml on the same tag
+# and attach to the same draft.
 name: release-mac
 
 on:
@@ -87,12 +88,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           ZIP: build/LucidType-${{ steps.ver.outputs.version }}-macOS.zip
-        run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ZIP" --clobber
-          else
-            gh release create "$TAG" "$ZIP" --draft --title "LucidType $TAG" --notes "Draft. macOS build attached; add release notes before publishing."
-          fi
+        # Shared with the Windows and Linux jobs, which attach to the same draft.
+        run: packaging/attach-to-draft.sh "$TAG" "$ZIP"
 
       - name: Remove the signing keychain
         if: always()

@@ -1,0 +1,221 @@
+# Windows and Linux release: on a v* tag, build LucidType for Windows
+# (lucidtype.exe and lucidtype-setup.exe, both signed with Azure Artifact
+# Signing) and for Linux (the .deb), and attach them to the same DRAFT GitHub
+# release that release-mac.yml attaches the Mac zip to. Publishing the draft
+# stays a human step, after the release notes are reviewed.
+#
+# Dry run: "Run workflow" (workflow_dispatch), or a push to a ci/release-**
+# branch. It builds and signs everything and keeps the files as run
+# artifacts; no release is touched.
+#
+# Windows signing uses no stored secret. GitHub signs in to Azure with its own
+# identity token (OIDC), which Azure trusts only for this repo's "release"
+# environment (federated credential "lucidtype-release" on the app
+# registration github-actions-code-signing). The three AZURE_* values are
+# IDs, kept as variables of that environment.
+#
+# If Azure signing is down: build and sign on the build PC as before
+# (packaging\windows\build-installer.ps1 with -Sign) and upload by hand.
+name: release-windows-linux
+
+on:
+  push:
+    tags: ['v*']
+    branches: ['ci/release-**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-windows-linux-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      id-token: write   # the Azure sign-in
+      contents: write   # upload to the draft release
+    env:
+      SIGNING_ENDPOINT: https://eus.codesigning.azure.net/
+      SIGNING_ACCOUNT: openquakesigning
+      SIGNING_PROFILE: openquake-public
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable   # latest stable Go, deliberately not pinned
+          cache-dependency-path: go.sum
+
+      # The signing library runs on .NET 8.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME -replace '^v', '' }
+          else { $v = (git describe --tags --abbrev=0 2>$null) -replace '^v', ''; if (-not $v) { $v = '0.0.0' } }
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Version '$v' must look like 0.4.2 (the installer needs three numbers)." }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "LucidType $v"
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build lucidtype.exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build\release | Out-Null
+          go build -ldflags="-H windowsgui -s -w -X main.version=${{ steps.ver.outputs.version }}" -o build\release\lucidtype.exe .
+          if ($LASTEXITCODE -ne 0) { throw 'go build failed' }
+
+      - name: Azure login (OIDC, no stored secret)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Signing library and metadata (verified download)
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\signing-client.zip"
+          Invoke-WebRequest 'https://api.nuget.org/v3-flatcontainer/microsoft.trusted.signing.client/1.0.95/microsoft.trusted.signing.client.1.0.95.nupkg' -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne '3bfcf1e0a3cb42af1692f0a8ed45c15de070c2de86f28a59b2795d904d8a920f') { throw "signing client package hash mismatch: $hash" }
+          Expand-Archive $zip "$env:RUNNER_TEMP\signing-client"
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\signing\dlib-x64" | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\signing-client\bin\x64\*" "$env:RUNNER_TEMP\signing\dlib-x64\" -Recurse
+          # Only the Azure CLI login made just above; every other credential
+          # type is excluded so nothing else is tried.
+          $meta = [ordered]@{
+            Endpoint = $env:SIGNING_ENDPOINT
+            CodeSigningAccountName = $env:SIGNING_ACCOUNT
+            CertificateProfileName = $env:SIGNING_PROFILE
+            ExcludeCredentials = @('EnvironmentCredential', 'WorkloadIdentityCredential', 'ManagedIdentityCredential',
+              'SharedTokenCacheCredential', 'VisualStudioCredential', 'VisualStudioCodeCredential',
+              'AzurePowerShellCredential', 'AzureDeveloperCliCredential', 'InteractiveBrowserCredential')
+          }
+          [IO.File]::WriteAllText("$env:RUNNER_TEMP\signing\metadata.json", ($meta | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+
+      # The installer is built with NSIS, which GitHub's Windows runners don't
+      # carry. Chocolatey (already on the runner) installs it and checks the
+      # download against the package's recorded checksum.
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'installing NSIS failed' }
+          }
+          & $makensis /VERSION
+
+      - name: Sign lucidtype.exe, build and sign the installer
+        shell: pwsh
+        run: |
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          if (-not $signtool) { throw 'signtool.exe was not found on this runner.' }
+          $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) { throw 'NSIS (makensis.exe) is not on this runner; add an install step.' }
+          $dlib = "$env:RUNNER_TEMP\signing\dlib-x64\Azure.CodeSigning.Dlib.dll"
+          $meta = "$env:RUNNER_TEMP\signing\metadata.json"
+          $st = $signtool.FullName
+          $signOne = {
+            param($file)
+            & $st sign /fd SHA256 /tr http://timestamp.acs.microsoft.com /td SHA256 /dlib $dlib /dmdf $meta $file
+          }.GetNewClosure()
+          & $signOne (Resolve-Path build\release\lucidtype.exe).Path
+          if ($LASTEXITCODE -ne 0) { throw 'signing lucidtype.exe failed' }
+          & packaging\windows\build-installer.ps1 -Version '${{ steps.ver.outputs.version }}' -SourceExe build\release\lucidtype.exe -Sign $signOne -MakeNsis $makensis
+          Copy-Item build\lucidtype-setup.exe build\release\lucidtype-setup.exe
+
+      # Proof on the files themselves, not the log: the two downloads, and the
+      # app and uninstaller packed inside the setup.
+      - name: Verify every exe is signed
+        shell: pwsh
+        run: |
+          7z x build\release\lucidtype-setup.exe "-o$env:RUNNER_TEMP\setup-contents" -y | Out-Null
+          $files = @(Get-ChildItem build\release -Filter *.exe) + @(Get-ChildItem "$env:RUNNER_TEMP\setup-contents" -Recurse -Filter *.exe)
+          if ($files.Count -lt 4) { throw "expected 4 exe files to check, found $($files.Count)" }
+          foreach ($f in $files) {
+            $s = Get-AuthenticodeSignature $f.FullName
+            if ($s.Status -ne 'Valid') { throw "$($f.Name) is not validly signed: $($s.Status) $($s.StatusMessage)" }
+            "signed  $($f.Name)  $($f.Length) bytes  ($($s.SignerCertificate.Subject))"
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LucidType-${{ steps.ver.outputs.version }}-windows
+          path: |
+            build/release/lucidtype.exe
+            build/release/lucidtype-setup.exe
+          if-no-files-found: error
+
+      - name: Attach to the draft GitHub release (tags only)
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: packaging/attach-to-draft.sh "$TAG" build/release/lucidtype.exe build/release/lucidtype-setup.exe
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write   # upload to the draft release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: go.sum
+
+      - name: Version
+        id: ver
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v=${GITHUB_REF_NAME#v}; else v=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//'); v=${v:-0.0.0}; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "LucidType $v"
+
+      - name: Build packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libgl-dev libx11-dev libxrandr-dev libxxf86vm-dev libxi-dev libxcursor-dev libxinerama-dev libxkbcommon-dev libwayland-dev libegl-dev
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build and package (.deb)
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          go build -ldflags="-s -w -X main.version=$VERSION" -o build/lucidtype .
+          bash packaging/linux/build-deb.sh build/lucidtype
+          dpkg-deb --info build/*.deb && dpkg-deb --contents build/*.deb
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LucidType-${{ steps.ver.outputs.version }}-linux
+          path: build/*.deb
+          if-no-files-found: error
+
+      - name: Attach to the draft GitHub release (tags only)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: packaging/attach-to-draft.sh "$TAG" build/*.deb

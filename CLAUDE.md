@@ -141,4 +141,16 @@ onto a draft release. GitHub is short of Apple-silicon runners, so that job is s
 15 minutes without running a step. Rerun it at once (`gh run rerun <run-id> --failed`). **If there is still
 no Mac build one hour after the tag was pushed, stop waiting: build, sign and notarize on T.J.'s Mac
 (`packaging/mac/build-app.sh`, then `packaging/mac/release.sh sign | notarize | zip`) and upload the zip to
-the draft release. Do not ask first.** The Windows exe is built and signed locally either way.
+the draft release. Do not ask first.**
+
+## Releasing: Windows and Linux are built on GitHub too (T.J., 2026-12-11)
+
+The same `v*` tag runs `.github/workflows/release-windows-linux.yml`: it builds `lucidtype.exe` and
+`lucidtype-setup.exe`, signs both (and the uninstaller) with Azure Artifact Signing, builds the `.deb`,
+and attaches all three to the same draft (`packaging/attach-to-draft.sh`, shared with the Mac job). So a
+release is: push the tag, wait for the draft to hold five files, have T.J. review the notes, publish.
+No stored secret: GitHub signs in to Azure by OIDC through the repo's `release` environment (federated
+credential `lucidtype-release`; this repo presents the name-only subject
+`repo:TeeJS/lucidtype:environment:release`). Dry run without a release: push a `ci/release-**` branch or
+use Run workflow. The job fails unless all four exe files verify as signed. Fallback if Azure signing is
+down: build and sign on the build PC with `packaging/windows/build-installer.ps1 -Sign` and upload by hand.
