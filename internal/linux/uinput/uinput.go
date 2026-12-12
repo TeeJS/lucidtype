@@ -26,6 +26,7 @@ import (
 const (
 	KeyLeftCtrl  = 29
 	KeyLeftShift = 42
+	KeyS         = 31
 	KeyC         = 46
 	KeyV         = 47
 	KeyInsert    = 110
@@ -82,7 +83,7 @@ func Open(name string) (*Keyboard, error) {
 	if err := unix.IoctlSetInt(fd, uiSetEvBit, evKey); err != nil {
 		return fail("enabling keys", err)
 	}
-	for _, k := range []int{KeyLeftCtrl, KeyLeftShift, KeyC, KeyV, KeyInsert} {
+	for _, k := range []int{KeyLeftCtrl, KeyLeftShift, KeyS, KeyC, KeyV, KeyInsert} {
 		if err := unix.IoctlSetInt(fd, uiSetKeyBit, k); err != nil {
 			return fail("enabling a key", err)
 		}
