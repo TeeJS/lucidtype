@@ -49,7 +49,7 @@ VERSION=${VERSION:-0.0.0}
 # build shows that number. A test build off a tag shows the NEXT release
 # plus "-dev", the same as Windows test builds. Bump NEXT_VERSION after
 # each release.
-NEXT_VERSION=0.4.1
+NEXT_VERSION=0.4.2
 GOVERSION=$VERSION
 if [ -z "${VERSION_FROM_ENV:-}" ] && ! git -C "$REPO" describe --tags --exact-match >/dev/null 2>&1; then
     GOVERSION="$NEXT_VERSION-dev"
