@@ -143,6 +143,11 @@ func sendCtrlV() error {
 	if err != nil {
 		return err
 	}
+	// A terminal pastes with Ctrl+Shift+V; there Ctrl+V means something else.
+	if class := frontWindowClass(); isTerminalClass(class) {
+		log.Printf("paste: the front window is a terminal (%s); pressing Ctrl+Shift+V", class)
+		return k.Chord(uinput.KeyLeftCtrl, uinput.KeyLeftShift, uinput.KeyV)
+	}
 	return k.Chord(uinput.KeyLeftCtrl, uinput.KeyV)
 }
 
@@ -181,6 +186,10 @@ func sendCtrlC() error {
 	if text, ok := readSelectedText(); ok {
 		log.Printf("copy: took the selected text directly (%d chars)", len(text))
 		return writeClipboardText(text)
+	}
+	// In a terminal Ctrl+C stops the running command: never press it there.
+	if frontWindowIsTerminal() {
+		return errors.New("nothing is selected in the terminal")
 	}
 	log.Print("copy: the app published no selection; pressing Ctrl+C instead")
 	k, err := keyboard()

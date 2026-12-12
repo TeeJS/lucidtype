@@ -102,6 +102,7 @@ func main() {
 	// nothing on Windows, where speech always goes to the Whisper server).
 	startSpeechEngine(cfg)
 	runUI()
+	stopWatchingActiveWindow()
 	stopSpeechEngine()
 }
 
