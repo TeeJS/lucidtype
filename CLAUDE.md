@@ -23,7 +23,6 @@ LucidType is a fork/superset of **FreeWhisper** (`github.com/TeeJS/freewhisper`)
 - Live/inline grammar checking as you type.
 - Cloud services (local only).
 - Bundling/hosting an LLM (uses the user's existing litellm endpoint).
-- Cross-platform (Windows only).
 
 ## Architecture (cleanup mode)
 ```
