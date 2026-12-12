@@ -1,14 +1,13 @@
-package main
-
-// terminals.go: which windows are terminals. On Linux a terminal pastes
+// Package termclass says which windows are terminals. On Linux a terminal pastes
 // with Ctrl+Shift+V (Ctrl+V means something else there), so LucidType asks
 // the desktop which window is in front and picks the key by this list.
 // Only terminals that paste with Ctrl+Shift+V belong here.
+package termclass
 
 import "strings"
 
-// terminalWindowClasses are window classes (app ids), lower case.
-var terminalWindowClasses = map[string]bool{
+// classes are window classes (app ids), lower case.
+var classes = map[string]bool{
 	"org.kde.konsole":          true,
 	"konsole":                  true,
 	"org.kde.yakuake":          true,
@@ -39,7 +38,7 @@ var terminalWindowClasses = map[string]bool{
 	"deepin-terminal":          true,
 }
 
-// isTerminalClass reports whether a window class names a terminal.
-func isTerminalClass(class string) bool {
-	return terminalWindowClasses[strings.ToLower(strings.TrimSpace(class))]
+// Is reports whether a window class names a terminal.
+func Is(class string) bool {
+	return classes[strings.ToLower(strings.TrimSpace(class))]
 }

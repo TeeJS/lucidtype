@@ -1,8 +1,8 @@
-package main
+package termclass
 
 import "testing"
 
-func TestIsTerminalClass(t *testing.T) {
+func TestIs(t *testing.T) {
 	for class, want := range map[string]bool{
 		"org.kde.konsole":  true,
 		"Alacritty":        true,
@@ -12,8 +12,8 @@ func TestIsTerminalClass(t *testing.T) {
 		"":                 false,
 		"org.kde.konsole2": false,
 	} {
-		if got := isTerminalClass(class); got != want {
-			t.Errorf("isTerminalClass(%q) = %v, want %v", class, got, want)
+		if got := Is(class); got != want {
+			t.Errorf("Is(%q) = %v, want %v", class, got, want)
 		}
 	}
 }

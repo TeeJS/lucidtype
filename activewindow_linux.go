@@ -4,7 +4,7 @@ package main
 
 // activewindow_linux.go: which window is in front, on KDE (internal/linux/
 // kwin does the asking). The only use is choosing the paste key
-// (terminals.go). On a desktop without KWin no class is ever known, and
+// (internal/termclass). On a desktop without KWin no class is ever known, and
 // LucidType pastes with Ctrl+V as before.
 
 import (
@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/TeeJS/lucidtype/internal/linux/kwin"
+	"github.com/TeeJS/lucidtype/internal/termclass"
 )
 
 var (
@@ -29,7 +30,7 @@ func frontWindowClass() string {
 }
 
 // frontWindowIsTerminal reports whether the window in front is a terminal.
-func frontWindowIsTerminal() bool { return isTerminalClass(frontWindowClass()) }
+func frontWindowIsTerminal() bool { return termclass.Is(frontWindowClass()) }
 
 func init() {
 	if testing.Testing() {

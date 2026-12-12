@@ -29,6 +29,7 @@ import (
 	"golang.design/x/clipboard"
 
 	"github.com/TeeJS/lucidtype/internal/linux/uinput"
+	"github.com/TeeJS/lucidtype/internal/termclass"
 )
 
 // ---- clipboard ----
@@ -147,7 +148,7 @@ func sendCtrlV() error {
 	// The class is logged for every paste (never the title), so a terminal
 	// that isn't on the list yet can be found in the log.
 	class := frontWindowClass()
-	if isTerminalClass(class) {
+	if termclass.Is(class) {
 		log.Printf("paste: front window %q is a terminal; pressing Ctrl+Shift+V", class)
 		return k.Chord(uinput.KeyLeftCtrl, uinput.KeyLeftShift, uinput.KeyV)
 	}
