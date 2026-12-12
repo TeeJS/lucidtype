@@ -153,4 +153,4 @@ No stored secret: GitHub signs in to Azure by OIDC through the repo's `release` 
 credential `lucidtype-release`; this repo presents the name-only subject
 `repo:TeeJS/lucidtype:environment:release`). Dry run without a release: push a `ci/release-**` branch or
 use Run workflow. The job fails unless all four exe files verify as signed. Fallback if Azure signing is
-down: build and sign on the build PC with `packaging\windowsuild-installer.ps1 -Sign` and upload by hand.
+down: build and sign on the build PC with `packaging/windows/build-installer.ps1 -Sign` and upload by hand.
