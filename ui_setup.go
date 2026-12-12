@@ -260,7 +260,7 @@ func newWelcomeSetupStep(cfg Config) setupStep {
 		onLeave: func(d *Config) error {
 			// Record the choice and move the settings saved so far, so
 			// every later save in this setup lands in the chosen place.
-			if settingsLoc != nil && (settingsLoc.selected() != settingsLocation() || settingsLocationPending()) {
+			if settingsLoc.changed() {
 				if err := chooseSettingsLocation(settingsLoc.selected()); err != nil {
 					return err
 				}

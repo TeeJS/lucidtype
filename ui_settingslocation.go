@@ -59,7 +59,9 @@ func newSettingsLocationUI() *settingsLocationUI {
 		u.where.SetText(wrapText(note, hintWidth))
 	})
 	u.radio.Required = true
-	if settingsLocation() == settingsInExeFolder && !settingsLocationPending() {
+	// Shows where the settings ARE, also while the one-time question is
+	// unanswered, so saving something unrelated never moves them.
+	if settingsLocation() == settingsInExeFolder {
 		u.radio.SetSelected(settingsLocExeLabel)
 	} else {
 		u.radio.SetSelected(settingsLocProfileLabel)
@@ -81,18 +83,28 @@ func (u *settingsLocationUI) selected() string {
 	return settingsInProfile
 }
 
-// apply records the choice if it differs from what is in use (or was never
-// made). It does not save the settings: the caller's own save, right after,
-// lands in the new place.
-func (u *settingsLocationUI) apply() error {
-	if u == nil {
-		return nil
+// changed reports whether the user picked the other place.
+func (u *settingsLocationUI) changed() bool {
+	return u != nil && u.selected() != settingsLocation()
+}
+
+// apply records a changed choice. It does not save the settings: the
+// caller's own save, right after, lands in the new place. undo puts the
+// earlier place back if that save fails (a no-op when nothing changed).
+func (u *settingsLocationUI) apply() (undo func(), err error) {
+	undo = func() {}
+	if !u.changed() {
+		return undo, nil
 	}
-	loc := u.selected()
-	if loc == settingsLocation() && !settingsLocationPending() {
-		return nil
+	old := settingsLocation()
+	if err := setSettingsLocation(u.selected()); err != nil {
+		return undo, err
 	}
-	return setSettingsLocation(loc)
+	return func() {
+		if rerr := setSettingsLocation(old); rerr != nil {
+			log.Printf("settings: couldn't go back to %q: %v", old, rerr)
+		}
+	}, nil
 }
 
 // askSettingsLocation puts the one-time question to the user of an older

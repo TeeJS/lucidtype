@@ -549,12 +549,6 @@ func buildSettingsWindow() fyne.Window {
 
 		// Persist + apply, holding configWriteMu so a tray click, drag or
 		// bar click can't save in between and be overwritten.
-		// A changed "Keep settings" choice is recorded first, so the save
-		// below writes to the newly chosen place.
-		if err := settingsLoc.apply(); err != nil {
-			showError("Can't keep settings there", err.Error())
-			return
-		}
 		configWriteMu.Lock()
 		live := currentConfig()
 		if !modeTouched {
@@ -568,9 +562,20 @@ func buildSettingsWindow() fyne.Window {
 			return
 		}
 		changedHotkeys := changedHotkeyActions(live, next)
+		// A changed "Keep settings" choice is recorded directly before the
+		// save, so the save writes to the newly chosen place; if either
+		// fails, the earlier place is put back.
+		undoLoc, locErr := settingsLoc.apply()
+		if locErr != nil {
+			configWriteMu.Unlock()
+			showError("Can't keep settings there", locErr.Error())
+			return
+		}
 		err = next.Save()
 		if err == nil {
 			applyConfigChange(next)
+		} else {
+			undoLoc()
 		}
 		configWriteMu.Unlock()
 		if err != nil {
