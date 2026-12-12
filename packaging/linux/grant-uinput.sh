@@ -55,8 +55,9 @@ done
 # The driver may simply not be loaded (best effort: it can also be built in).
 "$MODPROBE" uinput >/dev/null 2>&1 || true
 "$UDEVADM" control --reload-rules >/dev/null 2>&1 || true
-# --action=add, not "change": logind applies the uaccess permission when a
-# device is ADDED to a seat, and /dev/uinput is a static node.
+# Both forms, as the package's install step does: "change", then "add" (when
+# logind applies the uaccess permission to a device new to a seat).
+"$UDEVADM" trigger --action=change --sysname-match=uinput >/dev/null 2>&1 || true
 "$UDEVADM" trigger --action=add --subsystem-match=misc --sysname-match=uinput || exit 13
 "$UDEVADM" settle --timeout=5 || exit 13
 exit 0

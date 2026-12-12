@@ -53,8 +53,10 @@ if [ "$1" = configure ]; then
     modprobe uinput 2>/dev/null || true
     if command -v udevadm >/dev/null 2>&1; then
         udevadm control --reload 2>/dev/null || true
-        # --action=add, not "change": logind applies the uaccess permission
-        # when a device is ADDED to a seat, and /dev/uinput is a static node.
+        # Both forms: "change" is what 0.4.0 and 0.4.1 ran; "add" is when
+        # logind applies the uaccess permission to a device new to a seat.
+        # Which one a fresh machine needs is not proven, so run both.
+        udevadm trigger --action=change --sysname-match=uinput 2>/dev/null || true
         udevadm trigger --action=add --subsystem-match=misc --sysname-match=uinput 2>/dev/null || true
     fi
     if command -v update-desktop-database >/dev/null 2>&1; then
