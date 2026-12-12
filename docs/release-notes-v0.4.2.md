@@ -13,7 +13,7 @@
 - **In a terminal, Cleanup and Rewrite put the new text at the cursor.** A terminal can't replace highlighted text, so use them in editors, browsers, mail and chat.
 - **A terminal inside another app** (the built-in terminal of VS Code, for example) looks like that app to KDE, so it is still pasted into with Ctrl+V and still doesn't work.
 - **Terminals are recognised on KDE (Kubuntu).** On another desktop LucidType behaves as in 0.4.1.
-- If LucidType types `^V` into a terminal it doesn't know yet, tell us which terminal: it is a one-line addition.
+- If LucidType types `^V` into a terminal it doesn't know yet, [open an issue](https://github.com/TeeJS/lucidtype/issues) and name the terminal: adding it is a one-line change. LucidType's log has a line starting `paste: front window` that shows the name KDE gives it.
 
 ## Download
 

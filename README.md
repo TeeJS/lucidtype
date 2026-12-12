@@ -46,7 +46,7 @@ On first run a **setup window** walks you through hotkeys, your speech server, y
 
 **Linux hotkeys:** the first time LucidType starts, KDE shows one **Global Shortcuts Requested** box. Press **OK** to accept the three keys. From then on KDE keeps them; the **Change in KDE's shortcut settings…** button in LucidType's Settings opens KDE's shortcut window for LucidType.
 
-**Linux terminals work for dictation (on KDE).** LucidType asks KDE which window is in front and pastes with the terminal's own key (Ctrl+Shift+V) there. Cleanup and Rewrite put their text at the cursor in a terminal, because a terminal can't replace highlighted text. A terminal inside another app (VS Code's, for example) isn't recognised. If pasting ever stops working, LucidType opens **Settings → General**, where **Fix typing access** repairs it.
+**Linux terminals work for dictation (on KDE).** LucidType asks KDE which window is in front and pastes with the terminal's own key (Ctrl+Shift+V) there. Cleanup and Rewrite put their text at the cursor in a terminal, because a terminal can't replace highlighted text. A terminal inside another app (VS Code's, for example) isn't recognised. If Linux takes away LucidType's typing access, LucidType opens **Settings → General**, where **Fix typing access** repairs it.
 
 ## Settings and logs
 
