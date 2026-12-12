@@ -1,3 +1,5 @@
 packaging/linux/*.sh text eol=lf
 packaging/linux/*.rules text eol=lf
 packaging/linux/*.desktop text eol=lf
+packaging/windows/*.nsi text eol=crlf
+packaging/windows/*.ps1 text eol=crlf

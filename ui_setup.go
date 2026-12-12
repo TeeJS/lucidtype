@@ -101,7 +101,9 @@ func buildSetupWindow() fyne.Window {
 	w := fyneApp.NewWindow("LucidType Setup")
 	draft := currentConfig()
 
-	steps := []setupStep{newWelcomeSetupStep(draft), setupSpeechStep(draft)}
+	steps := []setupStep{newWelcomeSetupStep(draft)}
+	steps = append(steps, settingsLocationSetupSteps()...) // Windows portable copies only
+	steps = append(steps, setupSpeechStep(draft))
 	steps = append(steps, setupMicSteps(draft)...)
 	steps = append(steps, setupPermissionSteps(draft)...)
 	steps = append(steps, newAISetupStep(draft), newTrySetupStep(draft))
@@ -236,21 +238,23 @@ func newWelcomeSetupStep(cfg Config) setupStep {
 			}
 		}
 	}
+	body := container.NewVBox(
+		hint("LucidType types what you say into any app, and fixes or restyles text you've selected. "+
+			"Each starts from a hotkey. Keep these, or press Change and type the keys you want:"),
+		form(
+			row("Dictate:", dict.box),
+			row("Clean up:", clean.box),
+			row("Rewrite:", rw.box),
+		),
+		hint("Dictate: hold it, speak, let go. Clean up and Rewrite: select text first, then press it."),
+		hint("This setup takes about two minutes. You can change everything later in Settings "+
+			"("+trayMenuWhere+"), or run this setup again from the same menu."),
+	)
 	return setupStep{
 		title: "Welcome to LucidType: your hotkeys",
-		body: container.NewVBox(
-			hint("LucidType types what you say into any app, and fixes or restyles text you've selected. "+
-				"Each starts from a hotkey. Keep these, or press Change and type the keys you want:"),
-			form(
-				row("Dictate:", dict.box),
-				row("Clean up:", clean.box),
-				row("Rewrite:", rw.box),
-			),
-			hint("Dictate: hold it, speak, let go. Clean up and Rewrite: select text first, then press it."),
-			hint("This setup takes about two minutes. You can change everything later in Settings "+
-				"("+trayMenuWhere+"), or run this setup again from the same menu."),
-		),
+		body:  body,
 		onLeave: func(d *Config) error {
+
 			d.HotkeyModifiers, d.HotkeyKey = dict.Modifiers(), dict.Key()
 			d.CleanupHotkeyModifiers, d.CleanupHotkeyKey = clean.Modifiers(), clean.Key()
 			d.RewriteHotkeyModifiers, d.RewriteHotkeyKey = rw.Modifiers(), rw.Key()
