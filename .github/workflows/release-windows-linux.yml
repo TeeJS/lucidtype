@@ -107,6 +107,19 @@ jobs:
           }
           [IO.File]::WriteAllText("$env:RUNNER_TEMP\signing\metadata.json", ($meta | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
 
+      # The installer is built with NSIS, which GitHub's Windows runners don't
+      # carry. Chocolatey (already on the runner) installs it and checks the
+      # download against the package's recorded checksum.
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'installing NSIS failed' }
+          }
+          & $makensis /VERSION
+
       - name: Sign lucidtype.exe, build and sign the installer
         shell: pwsh
         run: |
