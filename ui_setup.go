@@ -101,7 +101,9 @@ func buildSetupWindow() fyne.Window {
 	w := fyneApp.NewWindow("LucidType Setup")
 	draft := currentConfig()
 
-	steps := []setupStep{newWelcomeSetupStep(draft), setupSpeechStep(draft)}
+	steps := []setupStep{newWelcomeSetupStep(draft)}
+	steps = append(steps, settingsLocationSetupSteps()...) // Windows portable copies only
+	steps = append(steps, setupSpeechStep(draft))
 	steps = append(steps, setupMicSteps(draft)...)
 	steps = append(steps, setupPermissionSteps(draft)...)
 	steps = append(steps, newAISetupStep(draft), newTrySetupStep(draft))
@@ -248,23 +250,11 @@ func newWelcomeSetupStep(cfg Config) setupStep {
 		hint("This setup takes about two minutes. You can change everything later in Settings "+
 			"("+trayMenuWhere+"), or run this setup again from the same menu."),
 	)
-	// Windows portable copies only: where to keep the settings.
-	settingsLoc := newSettingsLocationUI()
-	if settingsLoc != nil {
-		body.Add(widget.NewSeparator())
-		body.Add(group("Keep LucidType's settings", settingsLoc.objects()...))
-	}
 	return setupStep{
 		title: "Welcome to LucidType: your hotkeys",
 		body:  body,
 		onLeave: func(d *Config) error {
-			// Record the choice and move the settings saved so far, so
-			// every later save in this setup lands in the chosen place.
-			if settingsLoc.changed() {
-				if err := chooseSettingsLocation(settingsLoc.selected()); err != nil {
-					return err
-				}
-			}
+
 			d.HotkeyModifiers, d.HotkeyKey = dict.Modifiers(), dict.Key()
 			d.CleanupHotkeyModifiers, d.CleanupHotkeyKey = clean.Modifiers(), clean.Key()
 			d.RewriteHotkeyModifiers, d.RewriteHotkeyKey = rw.Modifiers(), rw.Key()

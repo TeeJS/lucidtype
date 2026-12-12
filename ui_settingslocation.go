@@ -151,3 +151,29 @@ func askSettingsLocation(then func()) {
 	w.Show()
 	raiseWindow(w)
 }
+
+// settingsLocationSetupSteps is the setup's own page for the choice: one
+// step for a Windows portable copy, none anywhere else.
+func settingsLocationSetupSteps() []setupStep {
+	u := newSettingsLocationUI()
+	if u == nil {
+		return nil
+	}
+	return []setupStep{{
+		title: "Where to keep your settings",
+		body: container.NewVBox(
+			hint("LucidType saves your hotkeys and other settings in one small file. Choose where it goes:"),
+			u.radio,
+			u.where,
+			hint("Not sure? Choose the first one. You can change this later in Settings, on the General tab, under Keep settings."),
+		),
+		onLeave: func(*Config) error {
+			// Record the choice and bring along what is saved so far, so
+			// every later save in this setup lands in the chosen place.
+			if u.changed() {
+				return chooseSettingsLocation(u.selected())
+			}
+			return nil
+		},
+	}}
+}
