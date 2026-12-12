@@ -10,6 +10,9 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
+// downloadPageURL is where the .deb is.
+const downloadPageURL = "https://github.com/TeeJS/lucidtype/releases/latest"
+
 // newTypingAccessGroup returns nil where typing access isn't a thing.
 func newTypingAccessGroup() fyne.CanvasObject {
 	if !typingAccessSupported() {
@@ -19,6 +22,7 @@ func newTypingAccessGroup() fyne.CanvasObject {
 	fixBtn := widget.NewButton("Fix typing access", nil)
 	fixBtn.Importance = widget.HighImportance
 	checkBtn := widget.NewButton("Check again", nil)
+	downloadBtn := widget.NewButton("Open the download page", func() { openURL(downloadPageURL) })
 
 	render := func(note string) {
 		switch {
@@ -26,6 +30,7 @@ func newTypingAccessGroup() fyne.CanvasObject {
 			status.SetText(wrapText("Working: LucidType can type and paste into other apps.", hintWidth))
 			fixBtn.Hide()
 			checkBtn.Hide()
+			downloadBtn.Hide()
 		case typingFixAvailable():
 			text := "Blocked: Linux hasn't given LucidType access to its virtual keyboard, so nothing is pasted. " +
 				"Press Fix typing access and enter your password when Linux asks."
@@ -35,11 +40,13 @@ func newTypingAccessGroup() fyne.CanvasObject {
 			status.SetText(wrapText(text, hintWidth))
 			fixBtn.Show()
 			checkBtn.Show()
+			downloadBtn.Hide()
 		default:
 			status.SetText(wrapText("Blocked: Linux hasn't given LucidType access to its virtual keyboard, so nothing is pasted. "+
-				"This copy wasn't installed from the .deb, so it has no repair: install the .deb from the LucidType download page.", hintWidth))
+				"This copy of LucidType wasn't installed from the .deb package, which is what sets that up. Open the download page, install the .deb, and start LucidType again.", hintWidth))
 			fixBtn.Hide()
 			checkBtn.Show()
+			downloadBtn.Show()
 		}
 	}
 	fixBtn.OnTapped = func() {
@@ -52,7 +59,7 @@ func newTypingAccessGroup() fyne.CanvasObject {
 				fixBtn.Enable()
 				checkBtn.Enable()
 				if err != nil {
-					render("Not fixed: " + err.Error() + ".")
+					render("Not fixed. " + err.Error())
 					return
 				}
 				render("")
@@ -64,5 +71,5 @@ func newTypingAccessGroup() fyne.CanvasObject {
 		render("")
 	}
 	render("")
-	return group("Typing into other apps", status, container.NewHBox(fixBtn, checkBtn))
+	return group("Typing into other apps", status, container.NewHBox(fixBtn, checkBtn, downloadBtn))
 }

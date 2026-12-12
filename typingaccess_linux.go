@@ -56,16 +56,17 @@ func isFile(path string) bool {
 }
 
 // errFixCancelled: the password dialog was closed or the password refused.
-var errFixCancelled = errors.New("the password dialog was closed, so nothing was changed")
+var errFixCancelled = errors.New("The password dialog was closed, so nothing was changed.")
 
 // fixTypingAccess runs the repair and reports whether typing works after it.
 // It blocks until the password dialog is answered; call it off the UI thread.
+// Its errors are whole sentences, shown to the user as they are.
 func fixTypingAccess() error {
 	if typingReady() {
 		return nil
 	}
 	if !typingFixAvailable() {
-		return errors.New("this copy of LucidType wasn't installed from the .deb, so it has no repair. Install the .deb from the LucidType download page")
+		return errors.New("This copy of LucidType wasn't installed from the .deb package, so it has no repair.")
 	}
 	err := exec.Command(pkexecPath, "--disable-internal-agent", grantHelperPath).Run()
 	if err != nil {
@@ -76,12 +77,12 @@ func fixTypingAccess() error {
 			case 126, 127: // pkexec: dismissed, or not authorised
 				return errFixCancelled
 			case 13:
-				return errors.New("Linux refused to apply the access rule. Restarting the computer usually sets it right")
+				return errors.New("Linux refused to apply the access rule. Restarting the computer usually sets it right.")
 			default:
-				return fmt.Errorf("the repair stopped with code %d", exit.ExitCode())
+				return fmt.Errorf("The repair stopped with code %d.", exit.ExitCode())
 			}
 		}
-		return fmt.Errorf("the repair couldn't be started: %w", err)
+		return fmt.Errorf("The repair couldn't be started: %w.", err)
 	}
 	// The permission arrives a moment after the helper returns.
 	for i := 0; i < 10; i++ {
@@ -91,7 +92,7 @@ func fixTypingAccess() error {
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
-	return errors.New("the repair ran, but LucidType still can't type. Log out and back in, then try again")
+	return errors.New("The repair ran, but LucidType still can't type. Log out and back in, then try again.")
 }
 
 // tellTypingBlocked tells the user that typing is blocked and opens Settings

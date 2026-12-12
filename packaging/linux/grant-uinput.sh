@@ -13,21 +13,20 @@
 # group is changed, nothing persists for the account.
 #
 # Takes no arguments. Reads nothing from the caller but PKEXEC_UID, and only to
-# confirm that a real, non-root user asked. The lines tagged @sub are the only
-# ones the tests rewrite (fake paths, no root).
+# confirm that a real, non-root user asked.
 #
 # Exit codes: 0 done; 10 this file or a parent directory is not root-owned and
 #             root-only writable; 11 PKEXEC_UID missing or not a real non-root
 #             user; 12 an argument was given; 13 the trigger or settle failed.
 set -u
-PATH=/usr/sbin:/usr/bin:/sbin:/bin                  # @sub
-SELF_EXPECTED=/usr/libexec/lucidtype/grant-uinput   # @sub
-ROOT_UID=0                                          # @sub
-STAT=/usr/bin/stat                                  # @sub
-GETENT=/usr/bin/getent                              # @sub
-READLINK=/usr/bin/readlink                          # @sub
-UDEVADM=/usr/bin/udevadm                            # @sub
-MODPROBE=modprobe                                   # @sub
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+SELF_EXPECTED=/usr/libexec/lucidtype/grant-uinput
+ROOT_UID=0
+STAT=/usr/bin/stat
+GETENT=/usr/bin/getent
+READLINK=/usr/bin/readlink
+UDEVADM=/usr/bin/udevadm
+MODPROBE=modprobe
 
 [ "$#" -eq 0 ] || exit 12
 
