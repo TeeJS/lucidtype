@@ -144,10 +144,14 @@ func sendCtrlV() error {
 		return err
 	}
 	// A terminal pastes with Ctrl+Shift+V; there Ctrl+V means something else.
-	if class := frontWindowClass(); isTerminalClass(class) {
-		log.Printf("paste: the front window is a terminal (%s); pressing Ctrl+Shift+V", class)
+	// The class is logged for every paste (never the title), so a terminal
+	// that isn't on the list yet can be found in the log.
+	class := frontWindowClass()
+	if isTerminalClass(class) {
+		log.Printf("paste: front window %q is a terminal; pressing Ctrl+Shift+V", class)
 		return k.Chord(uinput.KeyLeftCtrl, uinput.KeyLeftShift, uinput.KeyV)
 	}
+	log.Printf("paste: front window %q; pressing Ctrl+V", class)
 	return k.Chord(uinput.KeyLeftCtrl, uinput.KeyV)
 }
 

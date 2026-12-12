@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -85,8 +86,9 @@ if (workspace.windowActivated) {
 `, busName, activeWindowPath, activeWindowIface)
 }
 
-// watchActiveWindow loads the KWin script. An older copy of the script (a
-// LucidType that didn't exit cleanly) is unloaded first.
+// watchActiveWindow loads the KWin script and keeps it loaded: when KWin
+// restarts (Plasma can restart it and keep the apps), the script is gone,
+// so the class is forgotten at once and the script is loaded again.
 func watchActiveWindow() error {
 	conn, err := sessionBus()
 	if err != nil {
@@ -95,6 +97,41 @@ func watchActiveWindow() error {
 	if err := conn.Export(activeWindowReceiver{}, activeWindowPath, activeWindowIface); err != nil {
 		return err
 	}
+	if err := conn.AddMatchSignal(
+		dbus.WithMatchInterface("org.freedesktop.DBus"),
+		dbus.WithMatchMember("NameOwnerChanged"),
+		dbus.WithMatchArg(0, "org.kde.KWin"),
+	); err != nil {
+		return err
+	}
+	changes := make(chan *dbus.Signal, 8)
+	conn.Signal(changes)
+	go func() {
+		for sig := range changes {
+			if sig.Name != "org.freedesktop.DBus.NameOwnerChanged" || len(sig.Body) < 3 {
+				continue
+			}
+			if name, _ := sig.Body[0].(string); name != "org.kde.KWin" {
+				continue
+			}
+			// Whatever KWin said before no longer holds.
+			activeWindowReceiver{}.Active("")
+			if owner, _ := sig.Body[2].(string); owner == "" {
+				log.Print("active window: KWin went away; pasting with Ctrl+V until it is back")
+				continue
+			}
+			time.Sleep(2 * time.Second) // let KWin finish starting
+			if err := loadActiveWindowScript(conn); err != nil {
+				log.Printf("active window: KWin is back but the script didn't load (%v)", err)
+			}
+		}
+	}()
+	return loadActiveWindowScript(conn)
+}
+
+// loadActiveWindowScript writes and loads the script. An older copy (a
+// LucidType that didn't exit cleanly) is unloaded first.
+func loadActiveWindowScript(conn *dbus.Conn) error {
 	names := conn.Names()
 	if len(names) == 0 {
 		return fmt.Errorf("the session bus gave no name")
