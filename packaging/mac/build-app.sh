@@ -15,8 +15,11 @@
 #
 # Environment:
 #   GO_PKG   Go package to build (default ., the LucidType app itself)
-#   VERSION  e.g. 0.2.0  (default: latest git tag without the "v")
-#   BUILD    e.g. 57     (default: number of commits on HEAD)
+#   VERSION  e.g. 0.2.0  (default: latest git tag without the "v"); plain
+#            numbers only, because it goes into Info.plist
+#   APP_VERSION  what the app's menu shows, when it differs from VERSION
+#            (a beta: VERSION=0.4.2 APP_VERSION=0.4.2-beta.1)
+#   BUILD   e.g. 57     (default: number of commits on HEAD)
 #
 # Why the moving parts:
 #   - cgo + two architectures: each arch is a separate `go build` with
@@ -50,7 +53,7 @@ VERSION=${VERSION:-0.0.0}
 # plus "-dev", the same as Windows test builds. Bump NEXT_VERSION after
 # each release.
 NEXT_VERSION=0.4.2
-GOVERSION=$VERSION
+GOVERSION=${APP_VERSION:-$VERSION}
 if [ -z "${VERSION_FROM_ENV:-}" ] && ! git -C "$REPO" describe --tags --exact-match >/dev/null 2>&1; then
     GOVERSION="$NEXT_VERSION-dev"
 fi
