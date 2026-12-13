@@ -561,7 +561,7 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	sess := openPill(cfg)
 	log.Print("recording bar: recording started")
 	startRecordingIndicator()
-	rec := StartChunkedRecordingWithLevel(cfg.SilenceDurationMs, sess.setLevel)
+	rec := StartHandsFreeRecording(cfg.SilenceDurationMs, sess.setLevel)
 	col := startPillConsumer(rec, sess)
 
 	cancelled := false

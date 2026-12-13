@@ -25,6 +25,8 @@ Three hotkeys, the same on Windows, Mac and Linux. You can change them in Settin
 
 In the hands-free modes a small recording bar appears at the bottom of the screen. It has a level meter, **Raw | Cleanup | Style▾** to change the result for this recording, and **X** to throw the recording away. The bar never takes the cursor away from the app you're typing in. You can drag it by its **⋮** handle, and **Reset recording bar position** in the tray menu puts it back.
 
+**Stray sounds aren't typed.** Speech servers sometimes turn a breath, click or cough into a stock phrase ("Thanks for watching!", "Mm-hmm", a lone "Yeah" or "Yes"). LucidType drops a piece that is nothing but one of those. A sentence that contains one ("Yes, send it.") is kept. A lone "yes" you really meant, said by itself between pauses, is dropped too, so type that one.
+
 ## What you need
 
 - **Windows 10/11 (x64)**, a **Mac with macOS 14 or later** (Apple silicon or Intel), or **Linux with KDE Plasma on Wayland** (64-bit; built for and tested on Kubuntu, other desktops are untested).

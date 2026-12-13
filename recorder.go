@@ -49,6 +49,11 @@ type Chunk struct {
 type ChunkedRecorder struct {
 	silenceFrames int // number of consecutive silence frames that = a boundary
 
+	// Hands-free only; 0 = off (see StartHandsFreeRecording). Once a piece
+	// is longPieceFrames long, a shorter pause (shortSilenceFrames) is
+	// enough to end it; at maxPieceFrames it is cut even mid-speech.
+	longPieceFrames, shortSilenceFrames, maxPieceFrames int
+
 	chunks chan Chunk    // VAD-detected chunk boundaries land here
 	stopCh chan struct{} // closed by Stop() to signal the worker
 	doneCh chan struct{} // closed by run() after final chunk + cleanup
@@ -73,16 +78,41 @@ type ChunkedRecorder struct {
 // silenceDurationMs controls how long a pause must last (in milliseconds)
 // before the recorder cuts a chunk boundary. Comes from config.
 func StartChunkedRecording(silenceDurationMs int) *ChunkedRecorder {
-	return startChunkedRecording(silenceDurationMs, nil)
+	r := newChunkedRecorder(silenceDurationMs, nil)
+	go r.run()
+	return r
 }
 
-// StartChunkedRecordingWithLevel is StartChunkedRecording plus a loudness
-// callback for every captured frame (see ChunkedRecorder.onLevel).
-func StartChunkedRecordingWithLevel(silenceDurationMs int, onLevel func(rms float64)) *ChunkedRecorder {
-	return startChunkedRecording(silenceDurationMs, onLevel)
+// Hands-free piece sizes. Hands-free pastes once at the end, so unlike
+// Live at pauses it gains nothing from cutting at every short pause — and
+// the speech model does better on whole sentences than on 1–2 s scraps
+// (the logs had pieces that were a single word: "Using", "And"). So it
+// waits for a longer pause. But the speech server can't take long pieces:
+// Parakeet via onnx-asr handles about 20–30 s per request, so a piece is
+// never allowed past handsFreeMaxPieceMs.
+const (
+	handsFreePauseMs     = 1000  // the pause that normally ends a piece
+	handsFreeLongPieceMs = 15000 // past this, the user's usual (shorter) pause is enough
+	handsFreeMaxPieceMs  = 20000 // hard cut, even mid-speech
+)
+
+// StartHandsFreeRecording is StartChunkedRecording for the hands-free
+// modes: bigger pieces (above), plus a loudness callback for every
+// captured frame so the recording bar can draw its level meter (see
+// ChunkedRecorder.onLevel). silenceDurationMs is the user's Settings value;
+// a longer one is kept as is.
+func StartHandsFreeRecording(silenceDurationMs int, onLevel func(rms float64)) *ChunkedRecorder {
+	r := newChunkedRecorder(max(silenceDurationMs, handsFreePauseMs), onLevel)
+	r.longPieceFrames = handsFreeLongPieceMs / vadFrameMs
+	r.shortSilenceFrames = max(silenceDurationMs/vadFrameMs, 1)
+	r.maxPieceFrames = handsFreeMaxPieceMs / vadFrameMs
+	go r.run()
+	return r
 }
 
-func startChunkedRecording(silenceDurationMs int, onLevel func(rms float64)) *ChunkedRecorder {
+// newChunkedRecorder builds a recorder without starting it, so the
+// hands-free variant can set its extra limits before the worker reads them.
+func newChunkedRecorder(silenceDurationMs int, onLevel func(rms float64)) *ChunkedRecorder {
 	silenceFrames := silenceDurationMs / vadFrameMs
 	if silenceFrames < 1 {
 		silenceFrames = 1
@@ -96,7 +126,6 @@ func startChunkedRecording(silenceDurationMs int, onLevel func(rms float64)) *Ch
 		doneCh:  make(chan struct{}),
 		onLevel: onLevel,
 	}
-	go r.run()
 	return r
 }
 
@@ -297,6 +326,7 @@ func (c *chunker) processFrame(frame []byte) {
 		c.silenceFramesSeen = 0
 		c.voicedFrames++
 		c.chunkBuf.Write(frame)
+		c.cutIfTooLong()
 		return
 	}
 	if c.inSpeech {
@@ -304,14 +334,35 @@ func (c *chunker) processFrame(frame []byte) {
 		// see if we've accumulated enough silence to cut.
 		c.chunkBuf.Write(frame)
 		c.silenceFramesSeen++
-		if c.silenceFramesSeen >= c.r.silenceFrames {
-			c.emit()
+		need := c.r.silenceFrames
+		if c.r.longPieceFrames > 0 && c.pieceFrames() >= c.r.longPieceFrames {
+			// Hands-free piece getting long: take the next ordinary
+			// pause rather than risk the hard cut in mid-word.
+			need = c.r.shortSilenceFrames
 		}
+		if c.silenceFramesSeen >= need {
+			c.emit()
+			return
+		}
+		c.cutIfTooLong()
 		return
 	}
 	// Pre-speech silence between chunks: stash in the pre-roll ring
 	// so we can prepend it when speech finally arrives.
 	c.preRoll.push(frame)
+}
+
+// pieceFrames is how many 20 ms frames the piece in progress holds.
+func (c *chunker) pieceFrames() int { return c.chunkBuf.Len() / c.frameBytes }
+
+// cutIfTooLong ends the piece in progress, even mid-speech, once it reaches
+// the hands-free limit (maxPieceFrames; 0 = no limit). A word may be split
+// across two pieces, which beats the speech server dropping the overflow.
+func (c *chunker) cutIfTooLong() {
+	if c.r.maxPieceFrames > 0 && c.pieceFrames() >= c.r.maxPieceFrames {
+		log.Printf("piece cut at %d s without a pause (speech server limit)", c.pieceFrames()*vadFrameMs/1000)
+		c.emit()
+	}
 }
 
 // finish ships whatever is still in chunkBuf: the user's final phrase.

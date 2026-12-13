@@ -65,6 +65,81 @@ func TestChunkerCutsAtPause(t *testing.T) {
 	}
 }
 
+// handsFreeTestRecorder is a hands-free recorder with the limits shrunk so
+// the tests stay small: a normal pause is 10 frames; once a piece is 40
+// frames, 3 frames of pause end it; at 60 frames it's cut regardless.
+func handsFreeTestRecorder() *ChunkedRecorder {
+	return &ChunkedRecorder{
+		silenceFrames:      10,
+		longPieceFrames:    40,
+		shortSilenceFrames: 3,
+		maxPieceFrames:     60,
+		chunks:             make(chan Chunk, 16),
+	}
+}
+
+func collectChunks(r *ChunkedRecorder) []Chunk {
+	close(r.chunks)
+	var got []Chunk
+	for ch := range r.chunks {
+		got = append(got, ch)
+	}
+	return got
+}
+
+// TestChunkerHandsFreeHardCut: talking without a pause never produces a
+// piece longer than the limit (the speech server would drop the rest),
+// and no audio is lost across the cut.
+func TestChunkerHandsFreeHardCut(t *testing.T) {
+	r := handsFreeTestRecorder()
+	c := newChunker(r, "test mic")
+	for _, b := range [][]byte{pcmFrames(15, 0), pcmFrames(100, 8000)} {
+		c.write(b)
+		c.process()
+	}
+	c.finish()
+	got := collectChunks(r)
+
+	fb := FrameBytes()
+	if len(got) != 2 {
+		t.Fatalf("got %d chunks, want 2 (one cut at the limit, one at release)", len(got))
+	}
+	if n := len(got[0].PCM) / fb; n != 60 {
+		t.Errorf("first piece is %d frames, want exactly the 60-frame limit", n)
+	}
+	// 12 pre-roll frames + all 100 speech frames, split across the two.
+	if n := (len(got[0].PCM) + len(got[1].PCM)) / fb; n != 112 {
+		t.Errorf("pieces hold %d frames in total, want 112 (nothing lost)", n)
+	}
+}
+
+// TestChunkerHandsFreePauses: a short pause doesn't end a short piece (that
+// is what keeps sentences whole), but once the piece is long, the same
+// short pause does, before the hard limit is reached.
+func TestChunkerHandsFreePauses(t *testing.T) {
+	r := handsFreeTestRecorder()
+	c := newChunker(r, "test mic")
+	for _, b := range [][]byte{
+		pcmFrames(15, 0),    // calibration + pre-roll
+		pcmFrames(20, 8000), // speech: piece = 12 + 20 = 32 frames
+		pcmFrames(4, 0),     // short pause in a short piece: no cut
+		pcmFrames(20, 8000), // piece = 56 frames, past the 40 mark
+		pcmFrames(4, 0),     // short pause in a long piece: cut after 3
+	} {
+		c.write(b)
+		c.process()
+	}
+	c.finish()
+	got := collectChunks(r)
+
+	if len(got) != 1 {
+		t.Fatalf("got %d chunks, want 1", len(got))
+	}
+	if n := len(got[0].PCM) / FrameBytes(); n != 59 {
+		t.Errorf("piece is %d frames, want 59 (12 + 20 + 4 + 20 + 3)", n)
+	}
+}
+
 // TestChunkerDropsClick: a lone 40 ms click followed by a pause is not sent
 // (the noise gate), and nothing is left over at release.
 func TestChunkerDropsClick(t *testing.T) {

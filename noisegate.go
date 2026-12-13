@@ -46,10 +46,19 @@ func keepChunk(voicedFrames int, final bool) bool {
 // learned them from YouTube captions and produces them on near-silence.
 //
 // Deliberately NOT on the list: "thank you", "thanks", "bye", "okay",
-// "yes", "no". In dictation those are real content — someone dictating an
+// "no". In dictation those are real content — someone dictating an
 // email can say "Thank you." (The old list dropped "thank you"; that was
 // the bug this replaces.)
+//
+// "yeah" and "yes" ARE on the list (T.J., 2026-12-12). Parakeet produces a
+// lone "Yeah." from under a second of breath or click (three times in one
+// day's log), and Cleanup then turns it into "Yes." — which an AI tool
+// reading the pasted text can take as approval. The cost: a piece that is
+// genuinely just "yeah" or "yes" on its own, between pauses, is dropped
+// too, and the user types it. A sentence that contains one ("Yes, send
+// it.") is kept, as with every phrase here.
 var noisePhrases = map[string]bool{
+	"yeah": true, "yes": true,
 	"thanks for watching": true, "thank you for watching": true,
 	"thanks for listening": true, "thank you for listening": true,
 	"please subscribe": true, "like and subscribe": true, "subscribe": true,
