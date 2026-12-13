@@ -146,7 +146,7 @@ the draft release. Do not ask first.**
 ## Releasing: betas (T.J., 2026-12-12)
 
 A tag like `v0.4.2-beta.1` (only the `-beta.N` form is accepted) runs the same two workflows and builds all
-five files, named with the full beta version. `attach-to-draft.sh` marks the draft as a **pre-release**, so
+four files (Windows exe and setup, Mac zip, .deb), named with the full beta version. `attach-to-draft.sh` marks the draft as a **pre-release**, so
 once published it never becomes the "latest" release the README links to. Where a field takes only plain
 numbers (the Windows installer's version fields, the Mac Info.plist) it gets `0.4.2`; the app's own version
 (tray menu) shows `0.4.2-beta.1`; the `.deb` package version is `0.4.2~beta.1`, which Debian sorts before
@@ -157,7 +157,7 @@ numbers (the Windows installer's version fields, the Mac Info.plist) it gets `0.
 The same `v*` tag runs `.github/workflows/release-windows-linux.yml`: it builds `lucidtype.exe` and
 `lucidtype-setup.exe`, signs both (and the uninstaller) with Azure Artifact Signing, builds the `.deb`,
 and attaches all three to the same draft (`packaging/attach-to-draft.sh`, shared with the Mac job). So a
-release is: push the tag, wait for the draft to hold five files, have T.J. review the notes, publish.
+release is: push the tag, wait for the draft to hold four files, have T.J. review the notes, publish.
 No stored secret: GitHub signs in to Azure by OIDC through the repo's `release` environment (federated
 credential `lucidtype-release`; this repo presents the name-only subject
 `repo:TeeJS/lucidtype:environment:release`). Dry run without a release: push a `ci/release-**` branch or
