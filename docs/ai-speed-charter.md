@@ -1,6 +1,48 @@
 # Faster Claude and Codex for Cleanup and Rewrite: charter
 
-**Status: SIGNED OFF by T.J., 2026-12-17 (agent room, "approved"), draft 4 as written below.** Lines still marked PROPOSED were approved with it. Written 2026-12-17, by Han, with Luke's Codex measurements, docs check and blind grading.
+**Status: BUILT, on `main` since 2026-12-18; results below.** SIGNED OFF by T.J., 2026-12-17 (agent room, "approved"), draft 4 as written under the results. Lines still marked PROPOSED were approved with it. Written 2026-12-17, by Han, with Luke's Codex measurements, docs check and blind grading.
+
+
+## Results (2026-12-18)
+
+Both parts are built and on `main`: Claude in PR #33, Codex in PR #34, each reviewed by the other agent. Not released yet (see "Left open" below). T.J. has run a signed test build since 2026-12-18.
+
+| | Before | Now |
+|---|---|---|
+| Claude (Haiku), typical | 3.86 s | 0.56 to 0.69 s |
+| Codex, typical | 8 to 11 s | 4.3 to 5.3 s |
+
+**The checks from section 5, one by one**
+
+| Check | Result | How it was checked |
+|---|---|---|
+| Claude: 20 different texts, typical 1.0 s or less, 18 of 20 under 2.5 s, none over 5 s, nothing carried from one text to the next | Pass | Three runs of the live test against the real Claude: typical 0.56 / 0.64 / 0.69 s, slowest 1.21 s, 20 of 20 under 2.5 s. Request size steady at 1,725 to 1,735 tokens; no planted marker word turned up in a later answer (0 in 60) |
+| Claude: change style, next request as fast | Pass in code only | Professional took 0.54 to 0.83 s in the live test. Not clicked by hand in the real review window |
+| Claude: one cleanup after 30 minutes idle | Pass | Live test: 0.83 / 0.53 / 0.67 s after 30 minutes, same process |
+| Claude: one cleanup after sleep and resume | **Not checked** | Needs T.J.'s PC to sleep |
+| Claude: kill the open Claude, next cleanup works | Pass | Live test: 2.10 to 2.64 s on a freshly started Claude, then 0.62 to 0.73 s on the new open one |
+| Claude: hands-free polished pastes correctly; a failure pastes the raw text | **Half checked** | The failure side was seen in T.J.'s real use (2026-12-18 00:34, Claude's usage limit: the raw words were pasted, three times). A successful polished paste has not been checked by hand |
+| Claude: no `claude.exe` left after quit or crash | Pass | Live test, both cases |
+| Claude: change the model in Settings, next cleanup uses it | **Pass in code only** | Live test: Haiku to Sonnet logs "started, model=sonnet" and answers. Real use: moving Cleanup to Codex logged "no longer needed, stopping" (00:39). Nobody has changed the Claude model in the real Settings window |
+| Codex: works with T.J.'s settings untouched | Pass | His saved `gpt-6.2-sol` was refused by his Codex, the request was answered by Codex's default, and he was told. Test: 6.7 s and 5.8 s. Real use (00:39): the notice showed, Settings opened, he picked another model |
+| Codex: 3 old runs against 3 new, new at least 2 s faster | Pass | 2026-12-17, Codex 0.154.0: old 13.6 / 10.4 / 8.6 s, new 4.7 / 4.6 / 5.3 s (6.0 s faster on average). 2026-12-18, Codex 0.179.0: old 9.4 / 8.6 / 34.4 s, new 5.4 / 5.5 / 4.8 s |
+| Codex: first run after a long idle under 8 s | **Failed on 2026-12-17, passes since 2026-12-18** | 16.7 s on the 17th. The cause was not Codex's settings: Codex sat on a USB hard disk that Windows puts to sleep. T.J. moved Codex to the SSD on the 18th: 5.4 s after a 39-minute idle (real use), 7.5 s after six hours (test). With Codex on a sleeping hard disk it would still fail; LucidType can't change that |
+| Accuracy: old and new graded blind, shown side by side to T.J. | Pass | Claude: the tables under "Accuracy by model", posted in the agent room before T.J. chose Haiku. Codex: 30 pairs (15 texts, Cleanup and Professional), 17 word-for-word identical, real mistakes 0 old and 0 new, one minor note each. The 13 differing Codex pairs were given to T.J. as a page on 2026-12-18 |
+
+**Where the build differs from the plan above**
+
+- The Claude model list is on the Cleanup and Rewrite tabs, under the AI picker, showing one shared choice. Settings has no "AI" page.
+- "No more 16 s first runs" (Part 2) was wrong as a promise for the trimmed arguments: the slow first run was the disk. See the check above.
+- When a saved Codex model is refused and there is no review window (the hands-free modes), a notice says so and Settings opens once by itself after the paste.
+- Decision 4 (update the npm Codex): T.J. did it himself on 2026-12-18. The npm copy is gone; OpenAI's installer build 0.179.0 is at `C:\Programs\Codex\bin`. With it, `gpt-6.2-sol` is accepted, which confirms the refusal was the old Codex version and not the account.
+
+**Left open**
+
+- The three hand checks marked above (sleep and resume, a successful hands-free polished paste, a model change in Settings). They need T.J. at the keyboard.
+- Decision 2, shipping in the next beta: not done. Beta builds depend on PR #32, and PR #31 is in the v0.4.2-beta.1 draft; neither is approved by this charter.
+- Mac and Linux still start Claude for each request.
+- At Claude's usage limit LucidType retries with a second Claude before giving up (about 1.5 s wasted). Han offered to change that; T.J. said no (2026-12-18).
+- Decisions 3, 5 and 6 are unchanged: not done.
 
 ## What T.J. asked for
 
