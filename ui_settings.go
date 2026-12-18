@@ -220,13 +220,16 @@ func buildSettingsWindow() fyne.Window {
 	// The speech-engine choice (Apple speech on a Mac; nothing on Windows,
 	// so there this section is exactly the speech-to-text server lines).
 	// On a Mac the server lines hide while Apple speech is chosen.
-	engine := newSpeechEngineUI(current, []formRow{serverRow, portRow, checkRow, wyomingHintRow}, relayout)
+	// On Windows the server lines (and Language, which only the server
+	// uses) hide while "On this PC" is chosen.
+	langRow := row("Language:", languageEdit)
+	engine := newSpeechEngineUI(current, []formRow{serverRow, portRow, checkRow, wyomingHintRow}, langRow, relayout)
 
 	dictationTab := container.NewVBox(
 		group(engine.title(), form(append(engine.rows(),
 			serverRow,
 			portRow,
-			row("Language:", languageEdit),
+			langRow,
 			checkRow,
 			wyomingHintRow,
 		)...)),
@@ -462,6 +465,11 @@ func buildSettingsWindow() fyne.Window {
 		}
 		next.WhisperPort = p
 		next.Language = languageEdit.Text
+		if err := engine.validate(); err != nil {
+			selectSettingsTab("Dictation")
+			showError("Speech to text isn't ready", wrapText(err.Error(), 60))
+			return
+		}
 		engine.apply(&next)
 		next.MicDeviceID, next.MicDeviceName = mic.SelectedID(), mic.SelectedName()
 		next.MicVolumeManage = manageVolume.Checked

@@ -1,0 +1,55 @@
+# Speech models: fills the fixed GitHub release that LucidType downloads its
+# "Speech to text: On this PC" models from (speechModelsBaseURL in
+# speech_models.go). Runs on a speech-models-v* tag.
+#
+# Why our own copy: the k2-fsa project replaces model files in place. On
+# 2026-12-18 their Parakeet v3 archive no longer matched the size recorded a
+# few weeks earlier, so downloading from them with a pinned SHA-256 would
+# suddenly fail for everyone. This workflow downloads each archive from
+# k2-fsa ONCE, refuses it unless its SHA-256 matches the one pinned below
+# (the same values as in speech_models.go), and publishes it on our release,
+# where it never changes.
+#
+# The release is a PRE-RELEASE, so it never becomes the "latest" LucidType
+# release the README links to. It holds model data only, no programs.
+#
+# To add or change a model: add it here AND in speech_models.go, with a new
+# tag (speech-models-v2) and the new base URL, so older LucidType versions
+# keep downloading from the release they know.
+name: speech-models
+
+on:
+  push:
+    tags: ['speech-models-v*']
+
+permissions:
+  contents: write   # create the release
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download from k2-fsa and check
+        run: |
+          set -euo pipefail
+          base=https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models
+          mkdir -p models
+          while read -r sha name; do
+            curl -fsSL --retry 3 -o "models/$name" "$base/$name"
+            echo "$sha  models/$name" | sha256sum -c -
+          done <<'EOF'
+          a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1 sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
+          f628312e9fdf8686374cb01a69425c41732529d540860311f16f37cbc32cfe9b sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8.tar.bz2
+          EOF
+          ls -l models
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          notes="Speech models for LucidType's \"Speech to text: On this PC\" (Windows). LucidType downloads these itself and checks each file's SHA-256; there is nothing here to install by hand. Copies of k2-fsa's sherpa-onnx models (NVIDIA Parakeet, CC-BY-4.0), kept here so they never change under LucidType."
+          gh release create "$TAG" models/* -R "$GITHUB_REPOSITORY" --prerelease --latest=false \
+            --title "Speech models ($TAG)" --notes "$notes"

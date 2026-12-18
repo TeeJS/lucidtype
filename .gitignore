@@ -22,3 +22,6 @@ Thumbs.db
 
 # Packaging output (Mac app bundle, zips)
 build/
+
+# Speech engine DLLs copied next to a dev build (packaging\windows\fetch-speech-engine.ps1)
+/*.dll

@@ -38,6 +38,15 @@ func appleSpeechAvailable() bool { return speech.Available("") }
 
 func usesAppleSpeech(cfg Config) bool { return cfg.SpeechEngine == speechEngineApple }
 
+// Speech on this PC is Windows only; the Mac has Apple speech instead.
+func localSpeechChosen() bool         { return false }
+func localSpeechNotSetUpText() string { return "" }
+
+// transcribeSpeech: the server, or the Apple-speech helper (same protocol).
+func transcribeSpeech(cfg Config, pcm []byte) (string, error) {
+	return Transcribe(speechEndpoint(cfg), cfg.Language, pcm)
+}
+
 // platformFirstRunDefaults: a new Mac with no Whisper server set gets Apple
 // speech when it can, so dictation works out of the box.
 func platformFirstRunDefaults(cfg *Config) {

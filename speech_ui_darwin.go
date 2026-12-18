@@ -30,7 +30,8 @@ type speechEngineUI struct {
 	relayout    func()
 }
 
-func newSpeechEngineUI(current Config, whisperRows []formRow, relayout func()) *speechEngineUI {
+// langRow is unused on the Mac: Apple speech uses the language too.
+func newSpeechEngineUI(current Config, whisperRows []formRow, _ formRow, relayout func()) *speechEngineUI {
 	u := &speechEngineUI{
 		available:   appleSpeechAvailable(),
 		status:      widget.NewLabel(""),
@@ -131,6 +132,9 @@ func (u *speechEngineUI) apply(next *Config) {
 		next.SpeechEngine = ""
 	}
 }
+
+// validate: nothing to check before saving on the Mac.
+func (u *speechEngineUI) validate() error { return nil }
 
 // close stops listening for status changes (the window is gone).
 func (u *speechEngineUI) close() {
