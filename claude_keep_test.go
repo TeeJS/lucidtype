@@ -50,8 +50,14 @@ func TestDefaultClaudeFramePrompt(t *testing.T) {
 	if !strings.Contains(p, "<instructions>") || !strings.Contains(p, "<text>") || p != strings.TrimSpace(p) {
 		t.Errorf("frame prompt must describe both tags and be trimmed: %q", p)
 	}
-	if DefaultConfig().ClaudeFramePrompt != p || DefaultConfig().ClaudeModel != claudeModelHaiku {
-		t.Error("DefaultConfig must ship the frame prompt and Haiku")
+	// The shipped frame prompt is NOT copied into the config: a saved copy
+	// would never pick up a later fix to claude_frame_prompt.txt. An empty
+	// setting means "use the shipped one".
+	if DefaultConfig().ClaudeFramePrompt != "" || DefaultConfig().ClaudeModel != claudeModelHaiku {
+		t.Error("DefaultConfig must leave the frame prompt empty and choose Haiku")
+	}
+	if key, err := claudeKeepKeyFor("", "", ""); err == nil && key.frame != p {
+		t.Error("an empty frame prompt setting must mean the shipped one")
 	}
 }
 
@@ -266,5 +272,18 @@ func TestLoadConfigClaudeDefaults(t *testing.T) {
 	}
 	if normalizeClaudeModel(c.ClaudeModel) != claudeModelHaiku {
 		t.Error("a missing claude_model must mean Haiku")
+	}
+}
+
+// The open Claude gets half of the time a request has left, so a hang still
+// leaves time for a freshly started Claude.
+func TestKeptClaudeShare(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if d := keptClaudeShare(ctx); d < 14*time.Second || d > 15*time.Second {
+		t.Errorf("share of a 30 s request = %v, want about 15 s", d)
+	}
+	if d := keptClaudeShare(context.Background()); d != 15*time.Second {
+		t.Errorf("share with no deadline = %v, want 15 s", d)
 	}
 }

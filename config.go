@@ -245,8 +245,10 @@ type Config struct {
 
 	// ClaudeFramePrompt is the system prompt of that kept-open Claude. It
 	// only says how a request is laid out; the Cleanup and style prompts
-	// travel with each text. Shipped default: claude_frame_prompt.txt.
-	ClaudeFramePrompt string `json:"claude_frame_prompt"`
+	// travel with each text. Empty (the normal case) means the shipped one,
+	// claude_frame_prompt.txt; it is deliberately not copied into config.json,
+	// so a later fix to the shipped text reaches everyone.
+	ClaudeFramePrompt string `json:"claude_frame_prompt,omitempty"`
 
 	// RewriteStyle selects which prompt the rewrite hotkey applies:
 	// "professional", "concise", "confident", or "custom".
@@ -391,7 +393,6 @@ func DefaultConfig() Config {
 		RewritePromptCustom:       "",
 
 		ClaudeModel:       claudeModelHaiku, // T.J.'s choice, 2026-12-17
-		ClaudeFramePrompt: defaultClaudeFramePrompt(),
 	}
 }
 

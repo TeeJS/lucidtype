@@ -37,7 +37,6 @@ import (
 	"log"
 	"os/exec"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -305,7 +304,6 @@ type keptClaude struct {
 var claudeKeep = struct {
 	busy chan struct{}
 	p    *keptClaude
-	wg   sync.WaitGroup // background resets, so quitting can wait for them
 }{busy: make(chan struct{}, 1)}
 
 // claudeKeepArgs is how the kept process is started: the same plain
@@ -416,14 +414,17 @@ func keptClaudeClean(ctx context.Context, key claudeKeepKey, prompt, text string
 	}
 	p := claudeKeep.p
 	start := time.Now()
-	m, err := p.sess.ask(ctx, claudeFramedMessage(prompt, text))
+	// The open Claude gets only part of the request's time. If it hangs
+	// instead of failing (say, right after the PC wakes from sleep), there
+	// must be time left to redo the request with a freshly started Claude.
+	askCtx, cancelAsk := context.WithTimeout(ctx, keptClaudeShare(ctx))
+	m, err := p.sess.ask(askCtx, claudeFramedMessage(prompt, text))
+	cancelAsk()
 	if err != nil {
 		// The process is in an unknown state: replace it, in the background,
 		// so the next request finds a ready one.
 		dropKeptClaude()
-		claudeKeep.wg.Add(1)
 		go func() {
-			defer claudeKeep.wg.Done()
 			defer release()
 			if np, e := startKeptClaude(key); e == nil {
 				claudeKeep.p = np
@@ -439,9 +440,7 @@ func keptClaudeClean(ctx context.Context, key claudeKeepKey, prompt, text string
 	// Hand the answer back now; wipe the conversation in the background,
 	// still holding the lock, so the next request can't start until the
 	// reset is confirmed.
-	claudeKeep.wg.Add(1)
 	go func() {
-		defer claudeKeep.wg.Done()
 		defer release()
 		rctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -456,6 +455,16 @@ func keptClaudeClean(ctx context.Context, key claudeKeepKey, prompt, text string
 		}
 	}()
 	return m.Result, nil
+}
+
+// keptClaudeShare is how long the open Claude may take before the request
+// is handed to a freshly started one: half of the time the request has left
+// (15 s with the default 30 s timeout; a normal answer takes under 2 s).
+func keptClaudeShare(ctx context.Context) time.Duration {
+	if dl, ok := ctx.Deadline(); ok {
+		return time.Until(dl) / 2
+	}
+	return 15 * time.Second
 }
 
 // syncKeptClaude makes the kept process match the settings: running (with
