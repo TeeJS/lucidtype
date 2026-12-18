@@ -20,7 +20,7 @@ func TestLinkAIErrorToSettings(t *testing.T) {
 	}
 
 	timeout := linkAIErrorToSettings(errors.New("Claude timed out"), true, "Rewrite")
-	if tab, button, ok := settingsLink(timeout); !ok || tab != "Rewrite" || button != "Change the time limit" {
+	if tab, button, ok := settingsLink(timeout); !ok || tab != "Rewrite" || button != "Change the request timeout" {
 		t.Errorf("timeout: got %q %q %v", tab, button, ok)
 	}
 	if timeout.Error() != "Claude timed out" {
@@ -116,12 +116,12 @@ func TestReviewWindowErrorButtonOpensSettings(t *testing.T) {
 	var btn *widget.Button
 	for i := 0; i < 100 && btn == nil; i++ {
 		time.Sleep(20 * time.Millisecond)
-		if b := findButton(w.Content(), "Change the time limit"); b != nil && b.Visible() {
+		if b := findButton(w.Content(), "Change the request timeout"); b != nil && b.Visible() {
 			btn = b
 		}
 	}
 	if btn == nil {
-		t.Fatal("the review window must show a \"Change the time limit\" button next to the error")
+		t.Fatal("the review window must show a \"Change the request timeout\" button next to the error")
 	}
 	saveShot(t, w, "review-timeout-button.png")
 	test.Tap(btn)

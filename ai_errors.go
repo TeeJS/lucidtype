@@ -21,7 +21,7 @@ import (
 type settingsLinkedError struct {
 	err    error
 	tab    string // "Cleanup" or "Rewrite"
-	button string // e.g. "Change the time limit"
+	button string // e.g. "Change the request timeout"
 }
 
 func (e *settingsLinkedError) Error() string { return e.err.Error() }
@@ -54,7 +54,7 @@ func linkAIErrorToSettings(err error, timedOut bool, tab string) error {
 	}
 	switch {
 	case timedOut:
-		return &settingsLinkedError{err: err, tab: tab, button: "Change the time limit"}
+		return &settingsLinkedError{err: err, tab: tab, button: "Change the request timeout"}
 	case errors.Is(err, errCLIMissing):
 		return &settingsLinkedError{err: err, tab: tab, button: "Show how to install it"}
 	}
