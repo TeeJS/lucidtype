@@ -653,6 +653,14 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 			if err != nil {
 				errText = "The AI step failed (" + err.Error() + "), so what you said was pasted as is."
 			}
+			// Fixed in Settings (time limit, AI not set up or not
+			// installed): there is no window to put a button in, so say
+			// so in a notice and open Settings on that tab once the paste
+			// is done (tellFailure waits for it; at most once a minute).
+			if tab, _, ok := settingsLink(err); ok {
+				tellFailure("ai-settings:"+tab, "LucidType pasted your words as spoken",
+					"The AI step failed ("+err.Error()+"). Settings opens next so you can fix it.", tab)
+			}
 		} else {
 			out = strings.TrimSpace(res)
 		}

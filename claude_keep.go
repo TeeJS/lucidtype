@@ -540,7 +540,7 @@ func claudeClean(ctx context.Context, prompt, text, token, model, frame string) 
 			return out, nil
 		}
 		if ctx.Err() != nil {
-			return "", errors.New("Claude timed out (raise the timeout in Settings)")
+			return "", errors.New("Claude timed out")
 		}
 		log.Printf("claude (open): %v; doing this request with a freshly started Claude", err)
 	}

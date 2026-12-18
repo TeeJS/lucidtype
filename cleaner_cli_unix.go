@@ -111,8 +111,8 @@ func findCLI(name string) (string, error) {
 			return p, nil
 		}
 	}
-	return "", fmt.Errorf("%s isn't installed (couldn't find %q on PATH or in %s)",
-		backendName(name), name, strings.Join(cliSearchDirs(), ", "))
+	return "", cliMissing(fmt.Sprintf("%s isn't installed (couldn't find %q on PATH or in %s)",
+		backendName(name), name, strings.Join(cliSearchDirs(), ", ")))
 }
 
 // cliWorkDir is a neutral working folder for the CLIs:

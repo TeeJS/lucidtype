@@ -148,7 +148,7 @@ func runOnce(ctx context.Context, who string, cmd *exec.Cmd, input string) (stri
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
-		return "", fmt.Errorf("%s timed out (raise the timeout in Settings)", who)
+		return "", fmt.Errorf("%s timed out", who)
 	}
 	if err != nil {
 		detail := cliErrorDetail(stderr.String() + "\n" + stdout.String())
@@ -328,7 +328,7 @@ func acpConversation(ctx context.Context, w io.Writer, r io.Reader, cwd, input s
 		case rep := <-ch:
 			return rep.result, rep.err
 		case <-ctx.Done():
-			return nil, errors.New("Copilot timed out (raise the timeout in Settings)")
+			return nil, errors.New("Copilot timed out")
 		}
 	}
 
