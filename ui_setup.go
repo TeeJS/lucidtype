@@ -334,7 +334,7 @@ func newAISetupStep(cfg Config) setupStep {
 	picker = newAIPicker(func() {}, aiPickerInit{
 		backend: cfg.CleanerBackend,
 		owuiURL: cfg.CleanerOwuiURL, owuiKey: cfg.CleanerOwuiAPIKey, owuiModel: cfg.CleanerOwuiModel,
-		codexModel: cfg.CleanerCodexModel,
+		codexModel: cfg.CleanerCodexModel, claudeModel: cfg.ClaudeModel,
 	}, []formRow{
 		row("Endpoint (OpenAI base, incl. /v1):", endpoint),
 		row("Model:", model),
@@ -359,6 +359,7 @@ func newAISetupStep(cfg Config) setupStep {
 			d.CleanerOwuiAPIKey, d.RewriteOwuiAPIKey = strings.TrimSpace(picker.owuiKey.Text), strings.TrimSpace(picker.owuiKey.Text)
 			d.CleanerOwuiModel, d.RewriteOwuiModel = strings.TrimSpace(picker.owuiModel.Text), strings.TrimSpace(picker.owuiModel.Text)
 			d.CleanerCodexModel, d.RewriteCodexModel = picker.codexModelValue(), picker.codexModelValue()
+			d.ClaudeModel = picker.selectedClaudeModel()
 			return nil
 		},
 	}

@@ -77,6 +77,8 @@ func transformText(option, text string) (string, error) {
 		}
 	}
 	spec.ClaudeToken = cfg.ClaudeToken
+	spec.ClaudeModel = cfg.ClaudeModel
+	spec.ClaudeFrame = cfg.ClaudeFramePrompt
 	spec.CodexInstructions = cfg.CodexInstructions
 	spec.SettingsTab = settingsTabForOption(option)
 
@@ -104,6 +106,7 @@ type aiSpec struct {
 	Endpoint, Model, APIKey     string
 	OwuiURL, OwuiKey, OwuiModel string
 	ClaudeToken                 string
+	ClaudeModel, ClaudeFrame    string
 	CodexModel                  string
 	CodexInstructions           string
 	SettingsTab                 string
@@ -116,6 +119,7 @@ func newCleaner(s aiSpec) Cleaner {
 	switch normalizeBackend(s.Backend) {
 	case backendClaude, backendCodex, backendCopilot:
 		return &CLICleaner{Backend: normalizeBackend(s.Backend), SystemPrompt: s.Prompt, ClaudeToken: s.ClaudeToken,
+			ClaudeModel: s.ClaudeModel, ClaudeFrame: s.ClaudeFrame,
 			CodexModel: s.CodexModel, CodexInstructions: s.CodexInstructions, SettingsTab: s.SettingsTab}
 	case backendOWUI:
 		// Open WebUI speaks the same chat-completions API under /api. No

@@ -4,8 +4,9 @@
 // only the fields that AI needs are shown:
 //   - OpenAI-compatible endpoint: endpoint URL, model, API key, "think" box
 //   - Open WebUI: address, API key, model
-//   - Claude / Codex / Copilot: no fields — a note saying what to install
-//     and how to sign in, because those use the CLI's own sign-in.
+//   - Claude / Codex / Copilot: a note saying what to install and how to
+//     sign in, because those use the CLI's own sign-in. Claude and Codex
+//     also get a model dropdown.
 //
 // The picker's lines sit directly in the tab's own form (aligned with the
 // hotkey and timeout lines) instead of a nested box.
@@ -47,6 +48,12 @@ type aiPicker struct {
 	codexListed     bool
 	onLayoutChange  func()
 
+	// Claude model dropdown. There is ONE Claude model for both Cleanup and
+	// Rewrite (one open Claude serves both), so the two tabs' dropdowns are
+	// kept in step by linkClaudeModelSelects.
+	claudeModel     *widget.Select
+	claudeModelRows []formRow
+
 	// The setup note for the CLI-based AIs.
 	cliBox     *fyne.Container
 	cliNoteRow formRow
@@ -57,6 +64,7 @@ type aiPickerInit struct {
 	backend                     string
 	owuiURL, owuiKey, owuiModel string
 	codexModel                  string
+	claudeModel                 string
 }
 
 func backendLabels() []string {
@@ -109,6 +117,18 @@ func newAIPicker(onLayoutChange func(), init aiPickerInit, endpointRows []formRo
 		p.setCodexModels(models)
 	}
 
+	// Claude model: Haiku, Sonnet or Claude Code's own default.
+	labels := make([]string, len(claudeModelChoices))
+	for i, c := range claudeModelChoices {
+		labels[i] = c.Label
+	}
+	p.claudeModel = widget.NewSelect(labels, nil)
+	p.claudeModel.SetSelectedIndex(claudeModelIndex(init.claudeModel))
+	p.claudeModelRows = []formRow{
+		row("Model:", p.claudeModel),
+		rightRow(narrowHint("(Cleanup and Rewrite share this one Claude model. Haiku answers about as fast as a local AI. Sonnet takes about a third of a second longer and made fewer mistakes in testing.)")),
+	}
+
 	p.cliBox = container.NewStack()
 	p.cliNoteRow = rightRow(p.cliBox)
 
@@ -139,6 +159,7 @@ func (p *aiPicker) rows() []formRow {
 	out = append(out, p.endpointRows...)
 	out = append(out, p.owuiRows...)
 	out = append(out, p.codexModelRow, p.codexHintRow, p.codexSavedHintRow)
+	out = append(out, p.claudeModelRows...)
 	return append(out, p.cliNoteRow)
 }
 
@@ -175,6 +196,9 @@ func (p *aiPicker) refresh() {
 	p.codexModelRow.setVisible(b == backendCodex && p.codexListed)
 	p.codexHintRow.setVisible(b == backendCodex && p.codexListed)
 	p.codexSavedHintRow.setVisible(b == backendCodex && p.codexListed && p.codexSavedHint.Text != "")
+	for _, r := range p.claudeModelRows {
+		r.setVisible(b == backendClaude)
+	}
 	p.cliBox.RemoveAll()
 	if c := cliSetupContent(b); c != nil {
 		p.cliBox.Add(c)
@@ -233,4 +257,39 @@ func (p *aiPicker) codexModelValue() string {
 		return ""
 	}
 	return p.codexModel.Selected
+}
+
+// claudeModelIndex is the dropdown position of a saved Claude model.
+func claudeModelIndex(id string) int {
+	id = normalizeClaudeModel(id)
+	for i, c := range claudeModelChoices {
+		if c.ID == id {
+			return i
+		}
+	}
+	return 0
+}
+
+// selectedClaudeModel returns the Claude model ID currently picked.
+func (p *aiPicker) selectedClaudeModel() string {
+	i := p.claudeModel.SelectedIndex()
+	if i < 0 || i >= len(claudeModelChoices) {
+		return claudeModelHaiku
+	}
+	return claudeModelChoices[i].ID
+}
+
+// linkClaudeModelSelects keeps the two tabs' Claude model dropdowns showing
+// the same choice: changing one changes the other. (The index check stops
+// the two from calling each other forever.)
+func linkClaudeModelSelects(a, b *aiPicker) {
+	mirror := func(from, to *aiPicker) {
+		from.claudeModel.OnChanged = func(string) {
+			if i := from.claudeModel.SelectedIndex(); i != to.claudeModel.SelectedIndex() {
+				to.claudeModel.SetSelectedIndex(i)
+			}
+		}
+	}
+	mirror(a, b)
+	mirror(b, a)
 }
