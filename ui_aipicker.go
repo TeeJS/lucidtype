@@ -12,6 +12,7 @@
 package main
 
 import (
+	"fmt"
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
@@ -30,9 +31,21 @@ type aiPicker struct {
 	owuiRows                    []formRow
 	owuiURL, owuiKey, owuiModel *widget.Entry
 
-	// Codex model dropdown: the models the signed-in ChatGPT account allows.
+	// Codex model dropdown: "Codex's own default", then the models the
+	// installed Codex allows (asked in the background, see codex_models.go).
 	codexModel    *widget.Select
 	codexModelRow formRow
+	codexHintRow  formRow
+	// codexSavedHint says so when the saved model isn't one Codex allows.
+	codexSavedHint    *widget.Label
+	codexSavedHintRow formRow
+	// savedCodexModel is the model in config.json when the picker opened.
+	// codexAsked: the list has been requested. codexListed: a real list
+	// arrived and is in the dropdown (until then Save keeps the saved model).
+	savedCodexModel string
+	codexAsked      bool
+	codexListed     bool
+	onLayoutChange  func()
 
 	// The setup note for the CLI-based AIs.
 	cliBox     *fyne.Container
@@ -68,7 +81,7 @@ func backendIndex(id string) int {
 // lines (endpoint / model / key / think), which show only for that AI.
 // onLayoutChange runs after each switch (the tab re-measures itself).
 func newAIPicker(onLayoutChange func(), init aiPickerInit, endpointRows []formRow) *aiPicker {
-	p := &aiPicker{endpointRows: endpointRows}
+	p := &aiPicker{endpointRows: endpointRows, savedCodexModel: init.codexModel, onLayoutChange: onLayoutChange}
 
 	p.owuiURL = newEntry(init.owuiURL)
 	p.owuiURL.SetPlaceHolder("http://your-server:3000")
@@ -82,19 +95,19 @@ func newAIPicker(onLayoutChange func(), init aiPickerInit, endpointRows []formRo
 		rightRow(narrowHint("(API key: in Open WebUI, Settings → Account → API keys.)")),
 	}
 
-	// Codex model: only models the account allows. A saved model that's no
-	// longer allowed is dropped in favour of the first allowed one.
-	models := codexModels()
-	p.codexModel = widget.NewSelect(models, nil)
-	if len(models) > 0 {
-		p.codexModel.SetSelectedIndex(0)
-		for i, m := range models {
-			if m == init.codexModel {
-				p.codexModel.SetSelectedIndex(i)
-			}
-		}
-	}
+	// Codex model. The list is filled in by setCodexModels: right away if
+	// Codex was asked recently, otherwise a moment after Codex is picked
+	// (refresh asks in the background, so Settings never waits on Codex).
+	p.codexModel = widget.NewSelect([]string{codexDefaultModelLabel}, nil)
+	p.codexModel.SetSelectedIndex(0)
 	p.codexModelRow = row("Model:", p.codexModel)
+	p.codexHintRow = rightRow(narrowHint("(These are the models your installed Codex allows.)"))
+	p.codexSavedHint = widget.NewLabel("")
+	p.codexSavedHintRow = rightRow(p.codexSavedHint)
+	if models, ok := codexModelsCached(); ok {
+		p.codexAsked = true
+		p.setCodexModels(models)
+	}
 
 	p.cliBox = container.NewStack()
 	p.cliNoteRow = rightRow(p.cliBox)
@@ -108,6 +121,15 @@ func newAIPicker(onLayoutChange func(), init aiPickerInit, endpointRows []formRo
 		p.refresh()
 		onLayoutChange()
 	}
+	// Once the user picks a model themselves, the "your saved model isn't
+	// allowed" line has done its job.
+	p.codexModel.OnChanged = func(string) {
+		if p.codexSavedHint.Text != "" {
+			p.codexSavedHint.SetText("")
+			p.refresh()
+			onLayoutChange()
+		}
+	}
 	return p
 }
 
@@ -116,7 +138,7 @@ func (p *aiPicker) rows() []formRow {
 	out := []formRow{row("AI:", p.combo)}
 	out = append(out, p.endpointRows...)
 	out = append(out, p.owuiRows...)
-	out = append(out, p.codexModelRow)
+	out = append(out, p.codexModelRow, p.codexHintRow, p.codexSavedHintRow)
 	return append(out, p.cliNoteRow)
 }
 
@@ -138,11 +160,77 @@ func (p *aiPicker) refresh() {
 	for _, r := range p.owuiRows {
 		r.setVisible(b == backendOWUI)
 	}
-	// Hidden until Codex has run once and saved its model list.
-	p.codexModelRow.setVisible(b == backendCodex && len(p.codexModel.Options) > 0)
+	// The model line shows once Codex has told us its models. The first time
+	// Codex is the picked AI, ask it (in the background).
+	if b == backendCodex && !p.codexAsked {
+		p.codexAsked = true
+		loadCodexModels(func(models []string) {
+			fyne.Do(func() {
+				p.setCodexModels(models)
+				p.refresh()
+				p.onLayoutChange()
+			})
+		})
+	}
+	p.codexModelRow.setVisible(b == backendCodex && p.codexListed)
+	p.codexHintRow.setVisible(b == backendCodex && p.codexListed)
+	p.codexSavedHintRow.setVisible(b == backendCodex && p.codexListed && p.codexSavedHint.Text != "")
 	p.cliBox.RemoveAll()
 	if c := cliSetupContent(b); c != nil {
 		p.cliBox.Add(c)
 	}
 	p.cliNoteRow.setVisible(len(p.cliBox.Objects) > 0)
+}
+
+// codexDefaultModelLabel is the first choice in the Codex model dropdown:
+// no model named, so Codex uses its own default. Saved as "" in config.json.
+const codexDefaultModelLabel = "Codex's own default"
+
+// setCodexModels fills the dropdown with what Codex allows (Fyne thread).
+// The saved model is selected if Codex still allows it; if not, "Codex's
+// own default" is, which is also what a request would fall back to. An
+// empty list (Codex missing, or it didn't answer) leaves the line hidden and
+// the saved model untouched.
+func (p *aiPicker) setCodexModels(models []string) {
+	if len(models) == 0 {
+		return
+	}
+	want := p.savedCodexModel
+	if p.codexListed {
+		want = p.codexModelValue() // keep what the user picked meanwhile
+	}
+	p.codexModel.Options = append([]string{codexDefaultModelLabel}, models...)
+	p.codexListed = true
+	p.codexModel.SetSelectedIndex(0)
+	found := want == ""
+	for i, m := range models {
+		if m == want {
+			p.codexModel.SetSelectedIndex(i + 1)
+			found = true
+		}
+	}
+	p.codexModel.Refresh()
+	// The saved model is no longer offered: say why the dropdown shows
+	// something else, right under it. (Pre-wrapped like every hint here:
+	// word-wrapped labels mis-measure inside the tab's scroll area.)
+	p.codexSavedHint.SetText("")
+	if !found {
+		p.codexSavedHint.SetText(wrapText(fmt.Sprintf(
+			"(Your saved model, %s, isn't one your installed Codex allows, so Codex's own default is used. Pick one above to change that.)",
+			want), narrowHintWidth))
+	}
+}
+
+// codexModelValue is the Codex model to save: "" for Codex's own default.
+// Until a real list has arrived the saved model is returned unchanged, so
+// pressing Save while Codex is still answering (or when Codex isn't
+// installed) can't wipe it.
+func (p *aiPicker) codexModelValue() string {
+	if !p.codexListed {
+		return p.savedCodexModel
+	}
+	if p.codexModel.Selected == codexDefaultModelLabel {
+		return ""
+	}
+	return p.codexModel.Selected
 }

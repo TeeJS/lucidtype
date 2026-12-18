@@ -77,6 +77,12 @@ func transformText(option, text string) (string, error) {
 		}
 	}
 	spec.ClaudeToken = cfg.ClaudeToken
+	spec.CodexInstructions = cfg.CodexInstructions
+	// The Settings tab this AI is chosen on, for notices that lead there.
+	spec.SettingsTab = "Rewrite"
+	if option == "cleanup" {
+		spec.SettingsTab = "Cleanup"
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(spec.TimeoutMs)*time.Millisecond)
 	defer cancel()
@@ -93,6 +99,8 @@ type aiSpec struct {
 	OwuiURL, OwuiKey, OwuiModel string
 	ClaudeToken                 string
 	CodexModel                  string
+	CodexInstructions           string
+	SettingsTab                 string
 	Reasoning                   bool
 	TimeoutMs                   int
 }
@@ -101,7 +109,8 @@ type aiSpec struct {
 func newCleaner(s aiSpec) Cleaner {
 	switch normalizeBackend(s.Backend) {
 	case backendClaude, backendCodex, backendCopilot:
-		return &CLICleaner{Backend: normalizeBackend(s.Backend), SystemPrompt: s.Prompt, ClaudeToken: s.ClaudeToken, CodexModel: s.CodexModel}
+		return &CLICleaner{Backend: normalizeBackend(s.Backend), SystemPrompt: s.Prompt, ClaudeToken: s.ClaudeToken,
+			CodexModel: s.CodexModel, CodexInstructions: s.CodexInstructions, SettingsTab: s.SettingsTab}
 	case backendOWUI:
 		// Open WebUI speaks the same chat-completions API under /api. No
 		// "thinking" flag: Bedrock doesn't send it there either.

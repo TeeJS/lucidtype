@@ -32,12 +32,9 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 )
 
 // Backend IDs as stored in config.json.
@@ -73,7 +70,13 @@ type CLICleaner struct {
 	Backend      string // backendClaude / backendCodex / backendCopilot
 	SystemPrompt string
 	ClaudeToken  string // optional `claude setup-token` value (Claude only)
-	CodexModel   string // Codex only; "" = first model the account allows
+	CodexModel   string // Codex only; "" = Codex's own default model
+	// CodexInstructions replaces Codex's own agent instructions (Codex only;
+	// "" = the shipped default, see cleaner_codex.go).
+	CodexInstructions string
+	// SettingsTab is the Settings tab this AI is chosen on ("Cleanup" or
+	// "Rewrite"), so a notice about it can take the user straight there.
+	SettingsTab string
 }
 
 // Clean sends the prompt + text to the CLI and returns its answer.
@@ -93,7 +96,12 @@ func (c *CLICleaner) Clean(ctx context.Context, text string) (string, error) {
 		// unchanged) and slightly faster than the combined input.
 		out, err = runClaudeCLI(ctx, strings.TrimSpace(c.SystemPrompt), text, c.ClaudeToken)
 	case backendCodex:
-		out, err = runCodexCLI(ctx, input, c.CodexModel)
+		var usedDefault bool
+		out, usedDefault, err = runCodexCLI(ctx, input, c.CodexModel, codexInstructionsText(c.CodexInstructions))
+		if err == nil && usedDefault {
+			// It worked, but not with the model the user picked: say so.
+			postTransformNotice(codexDefaultModelNotice(c.CodexModel, c.SettingsTab))
+		}
 	case backendCopilot:
 		out, err = runCopilotACP(ctx, input)
 	default:
@@ -231,43 +239,8 @@ func runClaudeCLI(ctx context.Context, systemPrompt, text, token string) (string
 }
 
 // ---- Codex ----
-
-// codexArgs runs Codex as a plain text-in/text-out call, the same idea as
-// claudeArgs: a read-only sandbox, no saved session, no MCP servers, and
-// low reasoning effort (the user's own config may say "xhigh", which is
-// far too slow for a grammar fix). Measured 2026-12-09: ~7 s, answer only.
-var codexArgs = []string{"exec", "-", "--skip-git-repo-check", "--sandbox", "read-only",
-	"--ephemeral", "-c", "mcp_servers={}", "-c", "model_reasoning_effort=low"}
-
-func runCodexCLI(ctx context.Context, input, model string) (string, error) {
-	exe, err := findCLI("codex")
-	if err != nil {
-		return "", err
-	}
-	// Codex prints progress to stdout; --output-last-message writes just the
-	// final answer to a file, which is what we want.
-	outFile := filepath.Join(cliWorkDir(), fmt.Sprintf("codex-reply-%d.txt", time.Now().UnixNano()))
-	defer os.Remove(outFile)
-	if model == "" {
-		model = defaultCodexModel()
-	}
-	args := append([]string{}, codexArgs...)
-	if model != "" {
-		// Override the model in the user's ~/.codex/config.toml, which may
-		// name one their ChatGPT sign-in isn't allowed to use.
-		args = append(args, "-m", model)
-	}
-	args = append(args, "--output-last-message", outFile)
-	cmd := newCLICommand(ctx, exe, args...)
-	if _, err := runOnce(ctx, "Codex", cmd, input); err != nil {
-		return "", err
-	}
-	b, err := os.ReadFile(outFile)
-	if err != nil {
-		return "", fmt.Errorf("Codex finished but wrote no answer: %w", err)
-	}
-	return string(b), nil
-}
+//
+// See cleaner_codex.go.
 
 // ---- Copilot (ACP: JSON-RPC over stdin/stdout, one JSON object per line) ----
 

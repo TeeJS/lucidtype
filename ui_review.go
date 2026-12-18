@@ -205,6 +205,13 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 	errLabel.Truncation = fyne.TextTruncateEllipsis
 	errLabel.Importance = widget.DangerImportance
 	errLabel.Hide()
+	// A notice about a result that worked, but not as set up (see
+	// transform_notice.go): one line, with a button that opens the setting.
+	noteLabel := widget.NewLabel("")
+	noteLabel.Truncation = fyne.TextTruncateEllipsis
+	noteBtn := widget.NewButton("", nil)
+	noteRow := container.NewBorder(nil, nil, nil, noteBtn, noteLabel)
+	noteRow.Hide()
 	origText := widget.NewRichText(diffSegments([]diffSegment{{text: original}})...)
 	origText.Wrapping = fyne.TextWrapWord
 	origScroll := container.NewVScroll(origText)
@@ -221,6 +228,7 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 		reviewApplyMu.Lock()
 		reviewApplyFn = nil
 		reviewApplyMu.Unlock()
+		setTransformNoticeSink(nil)
 		if ok {
 			// Give the source app the focus while this window is still
 			// active (a no-op on Windows; required on macOS).
@@ -261,6 +269,10 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 		g := gen
 		statusLabel.SetText("Working…")
 		errLabel.Hide()
+		if noteRow.Visible() {
+			noteRow.Hide()
+			w.Content().Refresh()
+		}
 		setBusy(true)
 		go func() {
 			out, err := transform(option, text)
@@ -339,6 +351,7 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 	top := container.NewVBox(
 		container.NewBorder(nil, nil, nil, statusLabel, container.NewHBox(radioRow...)),
 		errLabel,
+		noteRow,
 	)
 	origPane := container.NewBorder(widget.NewLabel("Original (read-only — bold red = changed by the proposal):"), nil, nil, nil, origScroll)
 	propPane := container.NewBorder(widget.NewLabel("Proposed (editable — changes when you pick a selector above):"), nil, nil, nil, proposed)
@@ -359,6 +372,28 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 	})
 	// Closing with the X = Cancel.
 	w.SetCloseIntercept(doCancel)
+
+	// Notices from the AI while this window is open show in noteRow. Set up
+	// before the first transform starts, so none can be missed.
+	setTransformNoticeSink(func(n transformNotice) {
+		fyne.Do(func() {
+			if done {
+				return
+			}
+			log.Printf("review: notice: %s", n.Text)
+			noteLabel.SetText(n.Text)
+			noteBtn.SetText(n.Button)
+			// failureOpenTabFn is openSettingsOnTab, reached through the
+			// variable failures.go sets at start-up: naming the function
+			// here directly makes Go report an initialization cycle
+			// (hotkeys -> this window -> Settings -> hotkeys).
+			noteBtn.OnTapped = func() { failureOpenTabFn(n.Tab) }
+			noteRow.Show()
+			// Make room for the new line now (the real window would do it
+			// on its next frame; the test window never would).
+			w.Content().Refresh()
+		})
+	})
 
 	// Pre-select the starting option and kick off its transform.
 	checked := startOption

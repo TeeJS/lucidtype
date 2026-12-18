@@ -176,8 +176,14 @@ type Config struct {
 	CleanerOwuiModel  string `json:"cleaner_owui_model"`
 
 	// Codex model for cleanup (used when CleanerBackend = "codex"). Empty =
-	// the first model the signed-in ChatGPT account allows (see codex_models.go).
+	// Codex's own default model (see codex_models.go).
 	CleanerCodexModel string `json:"cleaner_codex_model,omitempty"`
+
+	// CodexInstructions replaces Codex's own long coding-agent instructions
+	// for Cleanup and Rewrite requests. Empty = the shipped default
+	// (codex_instructions.txt). A prompt, so editable here without a rebuild;
+	// not shown in Settings. See cleaner_codex.go.
+	CodexInstructions string `json:"codex_instructions,omitempty"`
 
 	// CleanerEndpoint is the OpenAI-compatible base URL (including the /v1
 	// segment) of the litellm gateway, e.g. "https://your-litellm-host/v1".
@@ -497,6 +503,7 @@ func LoadConfig() (Config, string, bool) {
 	cfg.CleanerOwuiAPIKey = fromFile.CleanerOwuiAPIKey
 	cfg.CleanerOwuiModel = fromFile.CleanerOwuiModel
 	cfg.CleanerCodexModel = strings.TrimSpace(fromFile.CleanerCodexModel)
+	cfg.CodexInstructions = strings.TrimSpace(fromFile.CodexInstructions)
 	cfg.RewriteBackend = normalizeBackend(fromFile.RewriteBackend)
 	cfg.RewriteOwuiURL = fromFile.RewriteOwuiURL
 	cfg.RewriteOwuiAPIKey = fromFile.RewriteOwuiAPIKey
