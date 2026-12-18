@@ -27,11 +27,11 @@ press Download, Save. From then on LucidType turns speech into text itself, on t
   next to lucidtype.exe. Fetched by `packaging/windows/fetch-speech-engine.ps1`, signed in CI, and their
   SHA-256 baked into the release exe (`-X main.speechEngineSHA256=…`), checked before loading.
 - Models: `%LOCALAPPDATA%\lucidtype\speech-models\`, SHA-256 checked, unpacked only the 4 files needed.
-- **Model source: PROPOSED — needs T.J.** Our own fixed pre-release `speech-models-v1` on this repo, filled by
-  `.github/workflows/speech-models.yml` from k2-fsa's archives after checking pinned hashes. Why: k2-fsa
-  replaces files in place (their Parakeet v3 archive changed size since tts-stt-windows recorded it), which
-  would break a pinned hash. The URL is one constant (`speechModelsBaseURL`). Until the tag is pushed, the
-  download fails with a clear message.
+- **Model source: approved by T.J. 2026-12-18 ("Push the tag").** Our own fixed pre-release `speech-models-v1`
+  on this repo, filled by `.github/workflows/speech-models.yml` from k2-fsa's archives after checking pinned
+  hashes. Why: k2-fsa replaces files in place (their Parakeet v3 archive changed size since tts-stt-windows
+  recorded it), which would break a pinned hash. The URL is one constant (`speechModelsBaseURL`). Published
+  2026-12-18 (run 50401564079); both files match the pinned SHA-256.
 
 ## 5. How it works
 - **Loaded only when needed:** `LoadLibraryExW` + `GetProcAddress` for 8 functions, `FreeLibrary` on off.
