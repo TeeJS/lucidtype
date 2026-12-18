@@ -23,9 +23,12 @@ import (
 	"time"
 )
 
-// codexModelsTimeout bounds the "which models?" question. Codex refreshes the
-// list over the network, so this is a network wait, not a local one.
-const codexModelsTimeout = 8 * time.Second
+// codexModelsTimeout bounds the "which models?" question. It normally takes
+// well under a second. The limit is generous because the question runs in
+// the background anyway, and codex.exe (284 MB) can take many seconds just
+// to load from a hard disk that has gone to sleep; a short limit made the
+// Model line vanish from Settings for a minute after every break.
+const codexModelsTimeout = 30 * time.Second
 
 // codexModelsMaxAge is how long an answer is reused. Settings can be opened
 // many times; the list only changes when Codex is updated or the plan does.
