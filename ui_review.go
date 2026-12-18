@@ -380,6 +380,12 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 			if done {
 				return
 			}
+			// Only a notice about the AI whose result is on show. (Cleanup
+			// and the styles can use different AIs; a late notice from the
+			// one the user just switched away from would be confusing.)
+			if n.Tab != settingsTabForOption(currentOption) {
+				return
+			}
 			log.Printf("review: notice: %s", n.Text)
 			noteLabel.SetText(n.Text)
 			noteBtn.SetText(n.Button)

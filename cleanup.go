@@ -78,11 +78,7 @@ func transformText(option, text string) (string, error) {
 	}
 	spec.ClaudeToken = cfg.ClaudeToken
 	spec.CodexInstructions = cfg.CodexInstructions
-	// The Settings tab this AI is chosen on, for notices that lead there.
-	spec.SettingsTab = "Rewrite"
-	if option == "cleanup" {
-		spec.SettingsTab = "Cleanup"
-	}
+	spec.SettingsTab = settingsTabForOption(option)
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(spec.TimeoutMs)*time.Millisecond)
 	defer cancel()
@@ -90,6 +86,16 @@ func transformText(option, text string) (string, error) {
 	out, err := newCleaner(spec).Clean(ctx, text)
 	log.Printf("transform(%s) via %s: %.2fs, err=%v", option, normalizeBackend(spec.Backend), time.Since(start).Seconds(), err)
 	return out, err
+}
+
+// settingsTabForOption is the Settings tab where an option's AI is chosen:
+// "Cleanup" for cleanup, "Rewrite" for every style. Notices use it to take
+// the user straight to the right tab.
+func settingsTabForOption(option string) string {
+	if option == "cleanup" {
+		return "Cleanup"
+	}
+	return "Rewrite"
 }
 
 // aiSpec is one mode's AI settings, gathered from config.
