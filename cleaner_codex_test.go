@@ -146,12 +146,14 @@ func TestCodexInstructionsText(t *testing.T) {
 // answer file, as Codex does.
 func fakeCodex(t *testing.T, run func(args []string) error) *[][]string {
 	t.Helper()
-	oldExec, oldFind := codexExec, codexFindExe
+	oldExec, oldFind, oldDir := codexExec, codexFindExe, codexWorkDir
+	tmp := t.TempDir() // not LucidType's real data folder
+	codexWorkDir = func() string { return tmp }
 	oldQuirks, oldRefused := codexMemory.quirks, codexMemory.refused
 	codexMemory.quirks = codexQuirks{unknownFeatures: map[string]bool{}}
 	codexMemory.refused = map[string]time.Time{}
 	t.Cleanup(func() {
-		codexExec, codexFindExe = oldExec, oldFind
+		codexExec, codexFindExe, codexWorkDir = oldExec, oldFind, oldDir
 		codexMemory.quirks, codexMemory.refused = oldQuirks, oldRefused
 	})
 

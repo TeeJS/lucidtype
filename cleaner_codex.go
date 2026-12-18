@@ -202,7 +202,7 @@ func writeCodexInstructions(text string) string {
 	if text == "" {
 		return ""
 	}
-	path := filepath.Join(cliWorkDir(), "codex-instructions.txt")
+	path := filepath.Join(codexWorkDir(), "codex-instructions.txt")
 	if old, err := os.ReadFile(path); err == nil && string(old) == text {
 		return path
 	}
@@ -223,6 +223,11 @@ var codexExec = func(ctx context.Context, exe string, args []string, input strin
 // codexFindExe is findCLI("codex"), as a seam for the tests.
 var codexFindExe = func() (string, error) { return findCLI("codex") }
 
+// codexWorkDir is the folder for the instructions file and the answer files:
+// LucidType's own data folder. A variable so the tests can use a temporary
+// folder instead.
+var codexWorkDir = cliWorkDir
+
 // runCodexCLI sends input to Codex and returns its answer.
 //
 // usedDefault is true when the user's saved model was refused and Codex's own
@@ -236,7 +241,7 @@ func runCodexCLI(ctx context.Context, input, model, instructions string) (answer
 	instructionsFile := writeCodexInstructions(instructions)
 	keepUserConfig := codexUserConfigMustBeKept()
 	// The answer file. Named by the clock so two requests can't share one.
-	outFile := filepath.Join(cliWorkDir(), fmt.Sprintf("codex-reply-%d.txt", time.Now().UnixNano()))
+	outFile := filepath.Join(codexWorkDir(), fmt.Sprintf("codex-reply-%d.txt", time.Now().UnixNano()))
 	defer os.Remove(outFile)
 
 	m := &codexMemory
