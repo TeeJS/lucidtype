@@ -261,3 +261,35 @@ func TestTransformNoticeRouting(t *testing.T) {
 		t.Fatalf("window got %d, tray got %d; want 1 and 2", len(toWindow), len(toTray))
 	}
 }
+
+func TestCodexConfigMustBeKept(t *testing.T) {
+	// Plugins, MCP servers and coding preferences: safe to skip.
+	plain := `model = "gpt-6.3-astra"
+model_reasoning_effort = "high"
+# model_provider = "commented-out"
+[plugins."browser@openai-bundled"]
+enabled = true
+[mcp_servers.node_repl]
+command = "node"
+[projects.'d:\github\chat']
+trust_level = "trusted"
+`
+	if codexConfigMustBeKept([]byte(plain)) {
+		t.Error("a config with only plugins and preferences can be skipped")
+	}
+	// Anything that says where requests go, or where the sign-in lives.
+	for _, line := range []string{
+		`model_provider = "azure"`,
+		`  profile = "work"`,
+		`openai_base_url = "https://proxy.example/v1"`,
+		`chatgpt_base_url = "https://x.example"`,
+		`cli_auth_credentials_store = "keyring"`,
+		`forced_login_method = "api"`,
+		`[model_providers.azure]`,
+		`[profiles.work]`,
+	} {
+		if !codexConfigMustBeKept([]byte(plain + line + "\n")) {
+			t.Errorf("config with %q must be kept", line)
+		}
+	}
+}

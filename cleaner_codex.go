@@ -19,6 +19,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,14 +54,46 @@ var codexFeaturesOff = []string{
 	"in_app_browser", "hooks", "personality", "sleep_tool",
 }
 
-// codexQuirks is what the installed Codex has refused so far. Codex versions
+// codexQuirks is what to leave out for the installed Codex. Codex versions
 // differ: a feature name may be unknown to an older or newer one (and an
 // unknown name is a hard error), and an old one may not know
 // --ignore-user-config. We learn each from Codex's own error, once, and stop
 // sending it.
 type codexQuirks struct {
-	noIgnoreUserConfig bool
+	noIgnoreUserConfig bool // too old to know it, or the user's config must be kept
 	unknownFeatures    map[string]bool
+}
+
+// codexConfigRoutes matches the lines of ~/.codex/config.toml that decide
+// WHERE Codex sends a request or HOW it finds the sign-in: another model
+// provider (a company proxy, Azure, a local server), a profile, or a
+// non-default place for the credentials. A user with any of these needs
+// their config, so for them we keep it (and only lose the speed-up from
+// skipping it). Everyone else's config is plugins and coding preferences.
+var codexConfigRoutes = regexp.MustCompile(`(?m)^[ \t]*(?:` +
+	`(?:model_provider|profile|openai_base_url|chatgpt_base_url|forced_login_method|` +
+	`forced_chatgpt_workspace_id|cli_auth_credentials_store)[ \t]*=` +
+	`|\[(?:model_providers|profiles)[.\]])`)
+
+// codexConfigMustBeKept reports whether a config.toml holds such a line.
+// Pure, so it can be tested.
+func codexConfigMustBeKept(toml []byte) bool {
+	return codexConfigRoutes.Match(toml)
+}
+
+// codexUserConfigMustBeKept reads the user's Codex config (CODEX_HOME, or
+// ~/.codex) and applies codexConfigMustBeKept. No file means nothing to keep.
+func codexUserConfigMustBeKept() bool {
+	dir := os.Getenv("CODEX_HOME")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return false
+		}
+		dir = filepath.Join(home, ".codex")
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "config.toml"))
+	return err == nil && codexConfigMustBeKept(b)
 }
 
 // codexRefusedFor is how long a refused model is remembered. While it is,
@@ -84,7 +117,8 @@ var codexMemory = struct {
 //	--ignore-user-config      skip ~/.codex/config.toml: the user's plugins,
 //	                          MCP servers, model and "xhigh" effort are for
 //	                          their coding work, not for a grammar fix. The
-//	                          sign-in is kept.
+//	                          sign-in is kept. (Not sent when that config
+//	                          says where requests go: codexConfigRoutes.)
 //	model_reasoning_effort    low is the lowest every model accepts
 //	model_instructions_file   our one-line instructions instead of Codex's
 //	--disable <feature>       see codexFeaturesOff
@@ -200,6 +234,7 @@ func runCodexCLI(ctx context.Context, input, model, instructions string) (answer
 		return "", false, err
 	}
 	instructionsFile := writeCodexInstructions(instructions)
+	keepUserConfig := codexUserConfigMustBeKept()
 	// The answer file. Named by the clock so two requests can't share one.
 	outFile := filepath.Join(cliWorkDir(), fmt.Sprintf("codex-reply-%d.txt", time.Now().UnixNano()))
 	defer os.Remove(outFile)
@@ -220,7 +255,7 @@ func runCodexCLI(ctx context.Context, input, model, instructions string) (answer
 	// feature name, plus the two other lessons, plus the real attempt.
 	for tries := 0; tries < len(codexFeaturesOff)+3; tries++ {
 		m.Lock()
-		q := codexQuirks{noIgnoreUserConfig: m.quirks.noIgnoreUserConfig, unknownFeatures: map[string]bool{}}
+		q := codexQuirks{noIgnoreUserConfig: m.quirks.noIgnoreUserConfig || keepUserConfig, unknownFeatures: map[string]bool{}}
 		for k := range m.quirks.unknownFeatures {
 			q.unknownFeatures[k] = true
 		}
