@@ -204,7 +204,11 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 	errLabel := widget.NewLabel("")
 	errLabel.Truncation = fyne.TextTruncateEllipsis
 	errLabel.Importance = widget.DangerImportance
-	errLabel.Hide()
+	// An error fixed in Settings (time limit, AI not set up or not
+	// installed) gets a button that opens the right tab (ai_errors.go).
+	errBtn := widget.NewButton("", nil)
+	errRow := container.NewBorder(nil, nil, nil, errBtn, errLabel)
+	errRow.Hide()
 	// A notice about a result that worked, but not as set up (see
 	// transform_notice.go): one line, with a button that opens the setting.
 	noteLabel := widget.NewLabel("")
@@ -268,7 +272,7 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 		gen++
 		g := gen
 		statusLabel.SetText("Working…")
-		errLabel.Hide()
+		errRow.Hide()
 		if noteRow.Visible() {
 			noteRow.Hide()
 			w.Content().Refresh()
@@ -284,7 +288,17 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 					log.Printf("review: transform(%s) failed: %v", option, err)
 					statusLabel.SetText("Error")
 					errLabel.SetText(err.Error())
-					errLabel.Show()
+					if tab, button, ok := settingsLink(err); ok {
+						errBtn.SetText(button)
+						// failureOpenTabFn = openSettingsOnTab (see the note
+						// on noteBtn below about the initialization cycle).
+						errBtn.OnTapped = func() { failureOpenTabFn(tab) }
+						errBtn.Show()
+					} else {
+						errBtn.Hide()
+					}
+					errRow.Show()
+					w.Content().Refresh()
 					// leave the previous proposed text in place
 				} else {
 					proposed.SetText(toLF(out))
@@ -350,7 +364,7 @@ func buildReviewWindow(original, startOption string, transform func(option, text
 
 	top := container.NewVBox(
 		container.NewBorder(nil, nil, nil, statusLabel, container.NewHBox(radioRow...)),
-		errLabel,
+		errRow,
 		noteRow,
 	)
 	origPane := container.NewBorder(widget.NewLabel("Original (read-only — bold red = changed by the proposal):"), nil, nil, nil, origScroll)

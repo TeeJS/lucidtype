@@ -18,7 +18,7 @@ package main
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -55,7 +55,7 @@ func transformText(option, text string) (string, error) {
 	var spec aiSpec
 	if option == "cleanup" {
 		if !cfg.CleanerConfigured() {
-			return "", fmt.Errorf("cleanup AI isn't set up yet (Settings → Cleanup)")
+			return "", &settingsLinkedError{err: errors.New("Cleanup's AI isn't set up yet"), tab: "Cleanup", button: "Set up Cleanup"}
 		}
 		spec = aiSpec{
 			Backend: cfg.CleanerBackend, Prompt: cfg.CleanerSystemPrompt,
@@ -66,7 +66,7 @@ func transformText(option, text string) (string, error) {
 		}
 	} else { // a rewrite style: professional / concise / confident / custom
 		if !cfg.RewriteConfigured() {
-			return "", fmt.Errorf("rewrite AI isn't set up yet (Settings → Rewrite)")
+			return "", &settingsLinkedError{err: errors.New("Rewrite's AI isn't set up yet"), tab: "Rewrite", button: "Set up Rewrite"}
 		}
 		spec = aiSpec{
 			Backend: cfg.RewriteBackend, Prompt: cfg.RewritePromptForStyle(option),
@@ -87,7 +87,9 @@ func transformText(option, text string) (string, error) {
 	start := time.Now()
 	out, err := newCleaner(spec).Clean(ctx, text)
 	log.Printf("transform(%s) via %s: %.2fs, err=%v", option, normalizeBackend(spec.Backend), time.Since(start).Seconds(), err)
-	return out, err
+	// A timeout or a missing program is fixed in Settings: say which tab, so
+	// the error can come with a button there (ai_errors.go).
+	return out, linkAIErrorToSettings(err, timedOut(ctx), spec.SettingsTab)
 }
 
 // settingsTabForOption is the Settings tab where an option's AI is chosen:

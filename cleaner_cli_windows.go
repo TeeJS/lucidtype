@@ -21,15 +21,15 @@ import (
 func findCLI(name string) (string, error) {
 	p, err := exec.LookPath(name)
 	if err != nil {
-		return "", fmt.Errorf("%s isn't installed (couldn't find %q on PATH)", backendName(name), name)
+		return "", cliMissing(fmt.Sprintf("%s isn't installed (couldn't find %q on PATH)", backendName(name), name))
 	}
 	if strings.EqualFold(filepath.Ext(p), ".cmd") {
 		if native := nativeFromNpmShim(name, filepath.Dir(p)); native != "" {
 			return native, nil
 		}
 		// A .cmd shim needs cmd.exe to run, and we never spawn a shell (EDR).
-		return "", fmt.Errorf("%s is installed through npm, which LucidType can't start without a shell. "+
-			"Install the standalone version instead (see the note under Settings -> AI)", backendName(name))
+		return "", cliMissing(fmt.Sprintf("%s is installed through npm, which LucidType can't start without a shell. "+
+			"Install the standalone version instead", backendName(name)))
 	}
 	return p, nil
 }
