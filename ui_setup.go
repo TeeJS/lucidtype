@@ -358,7 +358,7 @@ func newAISetupStep(cfg Config) setupStep {
 			d.CleanerOwuiURL, d.RewriteOwuiURL = strings.TrimSpace(picker.owuiURL.Text), strings.TrimSpace(picker.owuiURL.Text)
 			d.CleanerOwuiAPIKey, d.RewriteOwuiAPIKey = strings.TrimSpace(picker.owuiKey.Text), strings.TrimSpace(picker.owuiKey.Text)
 			d.CleanerOwuiModel, d.RewriteOwuiModel = strings.TrimSpace(picker.owuiModel.Text), strings.TrimSpace(picker.owuiModel.Text)
-			d.CleanerCodexModel, d.RewriteCodexModel = picker.codexModel.Selected, picker.codexModel.Selected
+			d.CleanerCodexModel, d.RewriteCodexModel = picker.codexModelValue(), picker.codexModelValue()
 			d.ClaudeModel = picker.selectedClaudeModel()
 			return nil
 		},

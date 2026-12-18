@@ -10,7 +10,18 @@
 - Before this release LucidType used whatever model you last picked inside Claude Code. If Cleanup felt slow with Claude, that was why.
 - **Mac and Linux** get the model setting too. They still start Claude for each request for now, so the gain there is smaller.
 
+## Codex (ChatGPT) for Cleanup and Rewrite: fixed, and somewhat faster
+
+- **Fixed: "The model is not supported when using Codex with a ChatGPT account."** LucidType offered models that your installed Codex is not allowed to use, so every Cleanup failed. The **Model** list (right under **AI** on the Cleanup and Rewrite tabs of Settings, when ChatGPT is chosen) now comes from the Codex that LucidType actually runs, so it only shows models that work.
+- **A saved model that Codex refuses no longer stops you.** That request is answered by Codex's own default model. The review window says so and has a **Choose a Codex model** button that opens Settings on the right tab. In the hands-free dictation modes a notice says so and Settings opens once, after your text is pasted.
+- **New choice: Codex's own default**, first in the Model list. It always works, and it is what LucidType now uses when no model is saved.
+- **Faster:** a request takes about 5 seconds instead of 7 to 11 (measured: three of each, taking turns, 4.9 s against 10.9 s on average). LucidType now runs Codex without your Codex plugins, MCP servers and coding settings, and with a one-line instruction instead of Codex's long coding-agent instructions. Your Codex sign-in is used as before, and your Codex settings are not changed.
+- **Codex is still the slowest choice.** About half of those 5 seconds is OpenAI answering, which LucidType can't shorten. For speed, pick Claude or your own AI server.
+
 ## Good to know
 
 - Each request is still sent to Claude on its own. LucidType wipes Claude's memory after every answer and checks that it worked; if anything looks wrong it starts a fresh Claude for that request.
 - Your prompts are unchanged.
+- If your Codex is set up to use another provider (a company proxy, Azure, a local server), LucidType keeps using your Codex settings so that still works. The plugin and instruction savings still apply.
+- **The first request after a break can be much slower if Codex is installed on a hard disk** that goes to sleep (a USB drive, for example). Codex is one 284 MB program, and Windows has to read it again: measured 16 seconds on a USB hard disk against 6 on an SSD. Installing Codex on your SSD fixes it; LucidType can't.
+- The one-line instruction can be changed with `codex_instructions` in `config.json`. There is no need to: your Cleanup and Rewrite prompts are sent as before.

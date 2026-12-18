@@ -509,12 +509,12 @@ func buildSettingsWindow() fyne.Window {
 		next.CleanerOwuiURL = strings.TrimSpace(cleanAI.owuiURL.Text)
 		next.CleanerOwuiAPIKey = strings.TrimSpace(cleanAI.owuiKey.Text)
 		next.CleanerOwuiModel = strings.TrimSpace(cleanAI.owuiModel.Text)
-		next.CleanerCodexModel = cleanAI.codexModel.Selected
+		next.CleanerCodexModel = cleanAI.codexModelValue()
 		next.RewriteBackend = rwAI.selected()
 		next.RewriteOwuiURL = strings.TrimSpace(rwAI.owuiURL.Text)
 		next.RewriteOwuiAPIKey = strings.TrimSpace(rwAI.owuiKey.Text)
 		next.RewriteOwuiModel = strings.TrimSpace(rwAI.owuiModel.Text)
-		next.RewriteCodexModel = rwAI.codexModel.Selected
+		next.RewriteCodexModel = rwAI.codexModelValue()
 		next.ClaudeToken = strings.TrimSpace(claudeTokenEdit.Text)
 		next.ClaudeModel = cleanAI.selectedClaudeModel() // the Rewrite tab's dropdown always shows the same
 		next.CleanerEndpoint = endpointEdit.Text

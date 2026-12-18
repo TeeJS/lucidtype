@@ -31,6 +31,7 @@ In the hands-free modes a small recording bar appears at the bottom of the scree
 - **A speech-to-text server** that speaks the [Wyoming protocol](https://github.com/rhasspy/wyoming), such as [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (the same kind Home Assistant's voice pipeline uses; standard port `10300`). On **macOS 26 or later** you can use Apple's built-in on-device speech recognition instead, with no server.
 - **An AI for Cleanup and Rewrite**, picked in setup: **Claude**, **ChatGPT (Codex)** or **GitHub Copilot** through their command-line tools on a plan you already pay for, or **your own AI server** with an OpenAI-compatible API (for example [litellm](https://github.com/BerriAI/litellm) or Ollama), or **Open WebUI**. Dictation works without an AI.
   - With **Claude** on Windows, LucidType keeps one Claude Code running in the background so answers come back in about a second. The **Model** list under **AI** on the Cleanup and Rewrite tabs of Settings picks the model (one choice for both): Haiku (fastest, the default) or Sonnet (most accurate).
+  - With **ChatGPT (Codex)**, LucidType runs Codex without your Codex plugins and coding settings, so a request takes about 5 seconds instead of 7 to 10. Codex is the slowest of the choices: most of that time is OpenAI answering. **Settings → Cleanup** (and **Rewrite**) **→ Model** lists only the models your installed Codex allows; **Codex's own default** is the safe choice.
 
 ## Install
 

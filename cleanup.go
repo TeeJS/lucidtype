@@ -79,6 +79,8 @@ func transformText(option, text string) (string, error) {
 	spec.ClaudeToken = cfg.ClaudeToken
 	spec.ClaudeModel = cfg.ClaudeModel
 	spec.ClaudeFrame = cfg.ClaudeFramePrompt
+	spec.CodexInstructions = cfg.CodexInstructions
+	spec.SettingsTab = settingsTabForOption(option)
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(spec.TimeoutMs)*time.Millisecond)
 	defer cancel()
@@ -86,6 +88,16 @@ func transformText(option, text string) (string, error) {
 	out, err := newCleaner(spec).Clean(ctx, text)
 	log.Printf("transform(%s) via %s: %.2fs, err=%v", option, normalizeBackend(spec.Backend), time.Since(start).Seconds(), err)
 	return out, err
+}
+
+// settingsTabForOption is the Settings tab where an option's AI is chosen:
+// "Cleanup" for cleanup, "Rewrite" for every style. Notices use it to take
+// the user straight to the right tab.
+func settingsTabForOption(option string) string {
+	if option == "cleanup" {
+		return "Cleanup"
+	}
+	return "Rewrite"
 }
 
 // aiSpec is one mode's AI settings, gathered from config.
@@ -96,6 +108,8 @@ type aiSpec struct {
 	ClaudeToken                 string
 	ClaudeModel, ClaudeFrame    string
 	CodexModel                  string
+	CodexInstructions           string
+	SettingsTab                 string
 	Reasoning                   bool
 	TimeoutMs                   int
 }
@@ -104,7 +118,9 @@ type aiSpec struct {
 func newCleaner(s aiSpec) Cleaner {
 	switch normalizeBackend(s.Backend) {
 	case backendClaude, backendCodex, backendCopilot:
-		return &CLICleaner{Backend: normalizeBackend(s.Backend), SystemPrompt: s.Prompt, ClaudeToken: s.ClaudeToken, ClaudeModel: s.ClaudeModel, ClaudeFrame: s.ClaudeFrame, CodexModel: s.CodexModel}
+		return &CLICleaner{Backend: normalizeBackend(s.Backend), SystemPrompt: s.Prompt, ClaudeToken: s.ClaudeToken,
+			ClaudeModel: s.ClaudeModel, ClaudeFrame: s.ClaudeFrame,
+			CodexModel: s.CodexModel, CodexInstructions: s.CodexInstructions, SettingsTab: s.SettingsTab}
 	case backendOWUI:
 		// Open WebUI speaks the same chat-completions API under /api. No
 		// "thinking" flag: Bedrock doesn't send it there either.
