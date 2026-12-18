@@ -317,7 +317,7 @@ func buildSettingsWindow() fyne.Window {
 	cleanAI := newAIPicker(relayout, aiPickerInit{
 		backend: current.CleanerBackend,
 		owuiURL: current.CleanerOwuiURL, owuiKey: current.CleanerOwuiAPIKey, owuiModel: current.CleanerOwuiModel,
-		codexModel: current.CleanerCodexModel,
+		codexModel: current.CleanerCodexModel, claudeModel: current.ClaudeModel,
 	}, []formRow{
 		row("Endpoint (OpenAI base, incl. /v1):", endpointEdit),
 		row("Model:", modelEdit),
@@ -353,13 +353,14 @@ func buildSettingsWindow() fyne.Window {
 	rwAI := newAIPicker(relayout, aiPickerInit{
 		backend: current.RewriteBackend,
 		owuiURL: current.RewriteOwuiURL, owuiKey: current.RewriteOwuiAPIKey, owuiModel: current.RewriteOwuiModel,
-		codexModel: current.RewriteCodexModel,
+		codexModel: current.RewriteCodexModel, claudeModel: current.ClaudeModel,
 	}, []formRow{
 		row("Endpoint (OpenAI base, incl. /v1):", rwEndpointEdit),
 		row("Model:", rwModelEdit),
 		row("API key (blank = use cleanup key):", rwApiKeyEdit),
 		rightRow(rwReasoning),
 	})
+	linkClaudeModelSelects(cleanAI, rwAI)
 	rwTimeoutEdit := newEntry(strconv.Itoa(current.RewriteTimeoutMs))
 
 	// Style radio: the labels map to the config values below.
@@ -515,6 +516,7 @@ func buildSettingsWindow() fyne.Window {
 		next.RewriteOwuiModel = strings.TrimSpace(rwAI.owuiModel.Text)
 		next.RewriteCodexModel = rwAI.codexModel.Selected
 		next.ClaudeToken = strings.TrimSpace(claudeTokenEdit.Text)
+		next.ClaudeModel = cleanAI.selectedClaudeModel() // the Rewrite tab's dropdown always shows the same
 		next.CleanerEndpoint = endpointEdit.Text
 		next.CleanerModel = modelEdit.Text
 		next.APIKey = apiKeyEdit.Text

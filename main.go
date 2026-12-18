@@ -101,7 +101,11 @@ func main() {
 	// The speech engine that runs inside LucidType (Apple speech on a Mac;
 	// nothing on Windows, where speech always goes to the Whisper server).
 	startSpeechEngine(cfg)
+	// Start the kept-open Claude now, so the first cleanup is already fast
+	// (Windows only, and only if Cleanup or Rewrite uses Claude).
+	syncKeptClaude(cfg)
 	runUI()
+	stopKeptClaude()
 	stopSpeechEngine()
 }
 
@@ -154,6 +158,7 @@ func applyConfigChange(next Config) {
 	newHotkey := HotkeyDisplay(next.HotkeyModifiers, next.HotkeyKey)
 	appConfig.Store(&next)
 	speechEngineChanged(old, next) // start/stop/restart Apple speech (Mac only)
+	syncKeptClaude(next)           // start/stop/replace the kept-open Claude to match
 	log.Printf("config updated: endpoint=%s language=%s hotkey=%s silenceMs=%d notify(color=%v beep=%v)",
 		next.Endpoint(), next.Language, newHotkey, next.SilenceDurationMs,
 		next.NotifyColorChange, next.NotifyBeep)

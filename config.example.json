@@ -29,5 +29,7 @@
   "rewrite_enable_reasoning": false,
   "rewrite_timeout_ms": 30000,
   "rewrite_style": "professional",
-  "rewrite_prompt_custom": ""
+  "rewrite_prompt_custom": "",
+
+  "claude_model": "haiku"
 }
