@@ -1,5 +1,14 @@
 # LucidType v0.4.2
 
+## Speech to text without a server (Windows)
+
+- **New: Speech to text: On this PC.** Choose it in setup or in **Settings → Dictation → Speech to text**, pick a model, press **Download**, then **Save**. LucidType then turns your speech into text itself, on the processor. No speech server and no graphics card needed.
+- **Two models:** **Parakeet v3** (the default, 488 MB download, 25 European languages, detected as you speak) and **Parakeet 110M** (108 MB, English only, about 3 times faster, for older or smaller PCs). The download is checked before it is used, and **Delete** in the same place removes it.
+- **Memory:** about 840 MB while it's on with Parakeet v3, about 330 MB with Parakeet 110M, and **nothing while it's off**: the speech engine isn't loaded until you turn this on, and switching it off unloads it.
+- **Speed:** 20 seconds of speech takes about 2.6 s with Parakeet v3 and about 1 s with Parakeet 110M (measured on a 12-thread laptop). A speech server on a good machine is still about 3 times faster.
+- **The portable version is now a zip** (`lucidtype-windows-portable.zip`): `lucidtype.exe` plus the two speech-engine files, all code-signed. Keep the three together. `lucidtype.exe` on its own still works with a speech server.
+- If the speech engine ever crashes LucidType, the next start switches back to your speech server and opens Settings to tell you.
+
 ## Faster Cleanup and Rewrite with Claude
 
 - **Claude answers in about a second instead of about four** (Windows). LucidType now keeps one Claude Code running in the background while it is open, instead of starting a new one for every request. It uses about 160 MB of memory and closes when LucidType closes.

@@ -1,5 +1,6 @@
 # Windows and Linux release: on a v* tag, build LucidType for Windows
-# (lucidtype.exe and lucidtype-setup.exe, both signed with Azure Artifact
+# (lucidtype-setup.exe and lucidtype-windows-portable.zip; the exe, the
+# setup and the two speech engine DLLs are all signed with Azure Artifact
 # Signing) and for Linux (the .deb), and attach them to the same DRAFT GitHub
 # release that release-mac.yml attaches the Mac zip to. Publishing the draft
 # stays a human step, after the release notes are reviewed.
@@ -80,13 +81,6 @@ jobs:
       - name: Test
         run: go test ./...
 
-      - name: Build lucidtype.exe
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force build\release | Out-Null
-          go build -ldflags="-H windowsgui -s -w -X main.version=${{ steps.ver.outputs.version }}" -o build\release\lucidtype.exe .
-          if ($LASTEXITCODE -ne 0) { throw 'go build failed' }
-
       - name: Azure login (OIDC, no stored secret)
         uses: azure/login@v2
         with:
@@ -115,6 +109,36 @@ jobs:
               'AzurePowerShellCredential', 'AzureDeveloperCliCredential', 'InteractiveBrowserCredential')
           }
           [IO.File]::WriteAllText("$env:RUNNER_TEMP\signing\metadata.json", ($meta | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+
+      # The speech engine for "Speech to text: On this PC": two DLLs that ship
+      # next to lucidtype.exe (installer and portable zip) and are loaded only
+      # when that setting is on. Signed here, BEFORE the exe is built, because
+      # the exe carries their SHA-256 and checks them before loading.
+      - name: Speech engine DLLs (fetch, sign, hash)
+        id: engine
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build\release | Out-Null
+          & packaging\windows\fetch-speech-engine.ps1 -OutDir build\release
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          if (-not $signtool) { throw 'signtool.exe was not found on this runner.' }
+          foreach ($dll in 'sherpa-onnx-c-api.dll', 'onnxruntime.dll') {
+            $p = (Resolve-Path "build\release\$dll").Path
+            & $signtool.FullName sign /fd SHA256 /tr http://timestamp.acs.microsoft.com /td SHA256 /dlib "$env:RUNNER_TEMP\signing\dlib-x64\Azure.CodeSigning.Dlib.dll" /dmdf "$env:RUNNER_TEMP\signing\metadata.json" $p
+            if ($LASTEXITCODE -ne 0) { throw "signing $dll failed" }
+          }
+          $capi = (Get-FileHash build\release\sherpa-onnx-c-api.dll -Algorithm SHA256).Hash.ToLower()
+          $ort = (Get-FileHash build\release\onnxruntime.dll -Algorithm SHA256).Hash.ToLower()
+          "capi=$capi" >> $env:GITHUB_OUTPUT
+          "ort=$ort" >> $env:GITHUB_OUTPUT
+          "signed sherpa-onnx-c-api.dll $capi"
+          "signed onnxruntime.dll       $ort"
+
+      - name: Build lucidtype.exe
+        shell: pwsh
+        run: |
+          go build -ldflags="-H windowsgui -s -w -X main.version=${{ steps.ver.outputs.version }} -X main.speechEngineSHA256=${{ steps.engine.outputs.capi }} -X main.speechEngineRuntimeSHA256=${{ steps.engine.outputs.ort }}" -o build\release\lucidtype.exe .
+          if ($LASTEXITCODE -ne 0) { throw 'go build failed' }
 
       # The installer is built with NSIS, which GitHub's Windows runners don't
       # carry. Chocolatey (already on the runner) installs it and checks the
@@ -145,17 +169,32 @@ jobs:
           }.GetNewClosure()
           & $signOne (Resolve-Path build\release\lucidtype.exe).Path
           if ($LASTEXITCODE -ne 0) { throw 'signing lucidtype.exe failed' }
-          & packaging\windows\build-installer.ps1 -Version '${{ steps.ver.outputs.numeric }}' -SourceExe build\release\lucidtype.exe -Sign $signOne -MakeNsis $makensis
+          & packaging\windows\build-installer.ps1 -Version '${{ steps.ver.outputs.numeric }}' -SourceExe build\release\lucidtype.exe -EngineDir build\release -Sign $signOne -MakeNsis $makensis
           Copy-Item build\lucidtype-setup.exe build\release\lucidtype-setup.exe
 
-      # Proof on the files themselves, not the log: the two downloads, and the
-      # app and uninstaller packed inside the setup.
-      - name: Verify every exe is signed
+      # The portable version: lucidtype.exe and the two DLLs in a LucidType
+      # folder, so unzipping gives the folder it should run from.
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\portable\LucidType"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item build\release\lucidtype.exe, build\release\sherpa-onnx-c-api.dll, build\release\onnxruntime.dll $dir
+          Compress-Archive -Path $dir -DestinationPath build\release\lucidtype-windows-portable.zip -CompressionLevel Optimal
+          Get-Item build\release\lucidtype-windows-portable.zip | Select-Object Name, Length
+
+      # Proof on the files themselves, not the log: every exe and DLL in the
+      # zip, and what the setup installs (app, uninstaller, engine DLLs; NSIS's
+      # own helper DLLs are not ours to sign and are left out).
+      - name: Verify every exe and DLL is signed
         shell: pwsh
         run: |
           7z x build\release\lucidtype-setup.exe "-o$env:RUNNER_TEMP\setup-contents" -y | Out-Null
-          $files = @(Get-ChildItem build\release -Filter *.exe) + @(Get-ChildItem "$env:RUNNER_TEMP\setup-contents" -Recurse -Filter *.exe)
-          if ($files.Count -lt 4) { throw "expected 4 exe files to check, found $($files.Count)" }
+          Expand-Archive build\release\lucidtype-windows-portable.zip "$env:RUNNER_TEMP\zip-contents"
+          $files = @(Get-ChildItem build\release -Filter *.exe) +
+            @(Get-ChildItem "$env:RUNNER_TEMP\setup-contents" -Recurse -Include *.exe, sherpa-onnx-c-api.dll, onnxruntime.dll) +
+            @(Get-ChildItem "$env:RUNNER_TEMP\zip-contents" -Recurse -Include *.exe, *.dll)
+          if ($files.Count -lt 9) { throw "expected 9 exe/DLL files to check, found $($files.Count)" }
           foreach ($f in $files) {
             $s = Get-AuthenticodeSignature $f.FullName
             if ($s.Status -ne 'Valid') { throw "$($f.Name) is not validly signed: $($s.Status) $($s.StatusMessage)" }
@@ -166,7 +205,7 @@ jobs:
         with:
           name: LucidType-${{ steps.ver.outputs.version }}-windows
           path: |
-            build/release/lucidtype.exe
+            build/release/lucidtype-windows-portable.zip
             build/release/lucidtype-setup.exe
           if-no-files-found: error
 
@@ -176,7 +215,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: packaging/attach-to-draft.sh "$TAG" build/release/lucidtype.exe build/release/lucidtype-setup.exe
+        run: packaging/attach-to-draft.sh "$TAG" build/release/lucidtype-windows-portable.zip build/release/lucidtype-setup.exe
 
   linux:
     runs-on: ubuntu-latest
