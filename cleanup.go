@@ -77,6 +77,8 @@ func transformText(option, text string) (string, error) {
 		}
 	}
 	spec.ClaudeToken = cfg.ClaudeToken
+	spec.ClaudeModel = cfg.ClaudeModel
+	spec.ClaudeFrame = cfg.ClaudeFramePrompt
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(spec.TimeoutMs)*time.Millisecond)
 	defer cancel()
@@ -92,6 +94,7 @@ type aiSpec struct {
 	Endpoint, Model, APIKey     string
 	OwuiURL, OwuiKey, OwuiModel string
 	ClaudeToken                 string
+	ClaudeModel, ClaudeFrame    string
 	CodexModel                  string
 	Reasoning                   bool
 	TimeoutMs                   int
@@ -101,7 +104,7 @@ type aiSpec struct {
 func newCleaner(s aiSpec) Cleaner {
 	switch normalizeBackend(s.Backend) {
 	case backendClaude, backendCodex, backendCopilot:
-		return &CLICleaner{Backend: normalizeBackend(s.Backend), SystemPrompt: s.Prompt, ClaudeToken: s.ClaudeToken, CodexModel: s.CodexModel}
+		return &CLICleaner{Backend: normalizeBackend(s.Backend), SystemPrompt: s.Prompt, ClaudeToken: s.ClaudeToken, ClaudeModel: s.ClaudeModel, ClaudeFrame: s.ClaudeFrame, CodexModel: s.CodexModel}
 	case backendOWUI:
 		// Open WebUI speaks the same chat-completions API under /api. No
 		// "thinking" flag: Bedrock doesn't send it there either.

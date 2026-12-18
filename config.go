@@ -237,6 +237,17 @@ type Config struct {
 	// Blank = Claude Code uses its own saved sign-in. Shared by both modes.
 	ClaudeToken string `json:"claude_token"`
 
+	// ClaudeModel is which Claude model Cleanup and Rewrite use: "haiku"
+	// (the default, fastest), "sonnet" (most accurate) or "default" (whatever
+	// Claude Code itself is set to). Shared by both modes, because one Claude
+	// process is kept open to serve both (claude_keep.go).
+	ClaudeModel string `json:"claude_model"`
+
+	// ClaudeFramePrompt is the system prompt of that kept-open Claude. It
+	// only says how a request is laid out; the Cleanup and style prompts
+	// travel with each text. Shipped default: claude_frame_prompt.txt.
+	ClaudeFramePrompt string `json:"claude_frame_prompt"`
+
 	// RewriteStyle selects which prompt the rewrite hotkey applies:
 	// "professional", "concise", "confident", or "custom".
 	RewriteStyle string `json:"rewrite_style"`
@@ -378,6 +389,9 @@ func DefaultConfig() Config {
 		RewritePromptConcise:      rp.Concise,
 		RewritePromptConfident:    rp.Confident,
 		RewritePromptCustom:       "",
+
+		ClaudeModel:       claudeModelHaiku, // T.J.'s choice, 2026-12-17
+		ClaudeFramePrompt: defaultClaudeFramePrompt(),
 	}
 }
 
@@ -503,6 +517,10 @@ func LoadConfig() (Config, string, bool) {
 	cfg.RewriteOwuiModel = fromFile.RewriteOwuiModel
 	cfg.RewriteCodexModel = strings.TrimSpace(fromFile.RewriteCodexModel)
 	cfg.ClaudeToken = strings.TrimSpace(fromFile.ClaudeToken)
+	cfg.ClaudeModel = normalizeClaudeModel(fromFile.ClaudeModel) // a config from before this setting gets Haiku
+	if strings.TrimSpace(fromFile.ClaudeFramePrompt) != "" {
+		cfg.ClaudeFramePrompt = fromFile.ClaudeFramePrompt
+	}
 	if fromFile.CleanerEndpoint != "" {
 		cfg.CleanerEndpoint = fromFile.CleanerEndpoint
 	}

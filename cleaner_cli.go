@@ -73,6 +73,8 @@ type CLICleaner struct {
 	Backend      string // backendClaude / backendCodex / backendCopilot
 	SystemPrompt string
 	ClaudeToken  string // optional `claude setup-token` value (Claude only)
+	ClaudeModel  string // Claude only: haiku / sonnet / default (see claude_keep.go)
+	ClaudeFrame  string // Claude only: the kept process's system prompt ("" = shipped default)
 	CodexModel   string // Codex only; "" = first model the account allows
 }
 
@@ -88,10 +90,11 @@ func (c *CLICleaner) Clean(ctx context.Context, text string) (string, error) {
 	var err error
 	switch c.Backend {
 	case backendClaude:
-		// Claude gets the prompt as its real system prompt and ONLY the text on
-		// stdin. Measured: more reliable (the combined form sometimes came back
-		// unchanged) and slightly faster than the combined input.
-		out, err = runClaudeCLI(ctx, strings.TrimSpace(c.SystemPrompt), text, c.ClaudeToken)
+		// Windows: one Claude kept open, prompt sent with each text. If that
+		// can't answer (and everywhere else): a freshly started Claude with
+		// the prompt as its real system prompt and only the text on stdin.
+		// Both forms were graded blind and found equally reliable.
+		out, err = claudeClean(ctx, c.SystemPrompt, text, c.ClaudeToken, c.ClaudeModel, c.ClaudeFrame)
 	case backendCodex:
 		out, err = runCodexCLI(ctx, input, c.CodexModel)
 	case backendCopilot:
@@ -217,14 +220,18 @@ func claudeEnv(base []string, token string) []string {
 // REPLACES Claude Code's own agent prompt (the part that makes it chatty).
 // (Not --bare: that also skips the saved sign-in.) Same set Bedrock Panel
 // uses for unattended analysis.
+// runClaudeCLI also adds claudeModelArgs: without --model, Claude Code uses
+// whatever model the user last picked in it for coding, which made cleanup
+// speed depend on an unrelated setting.
 var claudeArgs = []string{"-p", "--safe-mode", "--tools", "", "--strict-mcp-config", "--no-session-persistence"}
 
-func runClaudeCLI(ctx context.Context, systemPrompt, text, token string) (string, error) {
+func runClaudeCLI(ctx context.Context, systemPrompt, text, token, model string) (string, error) {
 	exe, err := findCLI("claude")
 	if err != nil {
 		return "", err
 	}
 	args := append(append([]string{}, claudeArgs...), "--system-prompt", systemPrompt)
+	args = append(args, claudeModelArgs(model)...)
 	cmd := newCLICommand(ctx, exe, args...)
 	cmd.Env = claudeEnv(cliBaseEnv(), token)
 	return runOnce(ctx, "Claude", cmd, text)
