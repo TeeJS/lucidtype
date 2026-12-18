@@ -18,6 +18,12 @@
 - **Faster:** a request takes about 5 seconds instead of 7 to 11 (measured: three of each, taking turns, 4.9 s against 10.9 s on average). LucidType now runs Codex without your Codex plugins, MCP servers and coding settings, and with a one-line instruction instead of Codex's long coding-agent instructions. Your Codex sign-in is used as before, and your Codex settings are not changed.
 - **Codex is still the slowest choice.** About half of those 5 seconds is OpenAI answering, which LucidType can't shorten. For speed, pick Claude or your own AI server.
 
+## Dictation: no more lost speech
+
+- **Fixed: hands-free dictation sometimes kept only a small part of what you said**, or nothing ("nothing said; nothing pasted"). LucidType measures the room's background noise in the first fifth of a second of a recording. If you were already talking, it took your voice for background noise and then treated most of your speech as silence. It now reads the room from the quietest moments of that start, and a "background" too loud to be a room is ignored. This applies to every dictation mode.
+- **Hands-free sends whole sentences to the speech server.** A piece now ends at a 1-second pause instead of at every short one, so the speech server no longer gets one-word scraps. Past 15 seconds your usual pause ends the piece, and at 20 seconds it is cut regardless, because speech servers handle only about 20 to 30 seconds at a time. Live at pauses and the LucidType window work as before: text still appears as you talk.
+- **A stray "Yeah" or "Yes" is no longer typed.** Speech servers sometimes turn a breath or a click into one. A sentence that contains one ("Yes, send it.") is kept.
+
 ## Good to know
 
 - Each request is still sent to Claude on its own. LucidType wipes Claude's memory after every answer and checks that it worked; if anything looks wrong it starts a fresh Claude for that request.
@@ -26,3 +32,4 @@
 - **The first request after a break can be much slower if Codex is installed on a hard disk** that goes to sleep (a USB drive, for example). Codex is one 284 MB program, and Windows has to read it again: measured 16 seconds on a USB hard disk against 6 on an SSD. Installing Codex on your SSD fixes it; LucidType can't.
 - The one-line instruction can be changed with `codex_instructions` in `config.json`. There is no need to: your Cleanup and Rewrite prompts are sent as before.
 - **When Cleanup or Rewrite fails for a reason you fix in Settings** (the AI took longer than its time limit, the AI isn't set up, or its program isn't installed), the error now comes with a button that opens the right Settings tab. In the hands-free modes your words are still pasted as spoken, and Settings opens on that tab afterwards.
+- **A "yes" or "yeah" said entirely on its own, between pauses, is dropped too** (see Dictation above). Type that one.
