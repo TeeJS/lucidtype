@@ -14,7 +14,8 @@
 # with a message naming them (release.sh check).
 #
 # Windows and Linux are built by release-windows-linux.yml on the same tag
-# and attach to the same draft.
+# and attach to the same draft. A beta tag (v0.4.2-beta.1) makes the draft
+# a pre-release (packaging/attach-to-draft.sh).
 name: release-mac
 
 on:
@@ -47,12 +48,17 @@ jobs:
         id: ver
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then v=${GITHUB_REF_NAME#v}; else v=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//'); v=${v:-0.0.0}; fi
+          if ! [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]; then echo "Version '$v' must look like 0.4.2 or 0.4.2-beta.1." >&2; exit 1; fi
+          # A beta (0.4.2-beta.1): the app's menu shows the whole string, but
+          # macOS wants plain numbers in Info.plist, so that gets "numeric".
           echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "numeric=${v%%-*}" >> "$GITHUB_OUTPUT"
           echo "LucidType $v (build $GITHUB_RUN_NUMBER)"
 
       - name: Build LucidType.app (universal, ad-hoc signed)
         env:
-          VERSION: ${{ steps.ver.outputs.version }}
+          VERSION: ${{ steps.ver.outputs.numeric }}
+          APP_VERSION: ${{ steps.ver.outputs.version }}
           BUILD: ${{ github.run_number }}
         run: packaging/mac/build-app.sh   # → build/LucidType.app
 

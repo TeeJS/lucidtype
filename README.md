@@ -42,6 +42,8 @@ Download the latest release from [Releases](https://github.com/TeeJS/lucidtype/r
 - **Mac:** `LucidType-<version>-macOS.zip` (signed and notarized by Apple). Unzip it and move **LucidType** to Applications.
 - **Linux:** `lucidtype_<version>_amd64.deb`. Open it with your software installer, then start **LucidType** from the app menu. The package also sets up what LucidType needs to paste into other apps, so there are no terminal steps.
 
+**Betas** (versions like `0.4.2-beta.1`) are on the [Releases](https://github.com/TeeJS/lucidtype/releases) page too, marked **Pre-release**, with the same four files. They're for trying a fix before it ships; the latest-release link above always points to the last regular release.
+
 On first run a **setup window** walks you through hotkeys, your speech server, your microphone (with a live level bar), your AI, and a test dictation. You can run setup again at any time from the tray menu (Mac: the menu-bar icon).
 
 **Mac permissions:** macOS asks for the microphone on first run. Pasting needs macOS's permission too, and setup walks you through it. If you'd rather not grant it, choose **clipboard only** in setup: LucidType copies the text and you press ⌘V.

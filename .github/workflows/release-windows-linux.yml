@@ -4,6 +4,10 @@
 # release that release-mac.yml attaches the Mac zip to. Publishing the draft
 # stays a human step, after the release notes are reviewed.
 #
+# Beta: a tag like v0.4.2-beta.1 builds the same files, named with the
+# full beta version, and the draft is marked as a pre-release, so it never
+# becomes the "latest" download (packaging/attach-to-draft.sh).
+#
 # Dry run: "Run workflow" (workflow_dispatch), or a push to a ci/release-**
 # branch. It builds and signs everything and keeps the files as run
 # artifacts; no release is touched.
@@ -64,9 +68,14 @@ jobs:
         run: |
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME -replace '^v', '' }
           else { $v = (git describe --tags --abbrev=0 2>$null) -replace '^v', ''; if (-not $v) { $v = '0.0.0' } }
-          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Version '$v' must look like 0.4.2 (the installer needs three numbers)." }
+          # A beta tag (v0.4.2-beta.1) is fine: the app shows the whole
+          # string, but the installer's version fields only take plain
+          # numbers, so it gets "numeric" (0.4.2).
+          if ($v -notmatch '^(\d+\.\d+\.\d+)(-beta\.\d+)?$') { throw "Version '$v' must look like 0.4.2 or 0.4.2-beta.1." }
+          $n = $Matches[1]
           "version=$v" >> $env:GITHUB_OUTPUT
-          "LucidType $v"
+          "numeric=$n" >> $env:GITHUB_OUTPUT
+          "LucidType $v (installer version $n)"
 
       - name: Test
         run: go test ./...
@@ -136,7 +145,7 @@ jobs:
           }.GetNewClosure()
           & $signOne (Resolve-Path build\release\lucidtype.exe).Path
           if ($LASTEXITCODE -ne 0) { throw 'signing lucidtype.exe failed' }
-          & packaging\windows\build-installer.ps1 -Version '${{ steps.ver.outputs.version }}' -SourceExe build\release\lucidtype.exe -Sign $signOne -MakeNsis $makensis
+          & packaging\windows\build-installer.ps1 -Version '${{ steps.ver.outputs.numeric }}' -SourceExe build\release\lucidtype.exe -Sign $signOne -MakeNsis $makensis
           Copy-Item build\lucidtype-setup.exe build\release\lucidtype-setup.exe
 
       # Proof on the files themselves, not the log: the two downloads, and the
@@ -188,8 +197,13 @@ jobs:
         id: ver
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then v=${GITHUB_REF_NAME#v}; else v=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//'); v=${v:-0.0.0}; fi
+          if ! [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]; then echo "Version '$v' must look like 0.4.2 or 0.4.2-beta.1." >&2; exit 1; fi
+          # Debian sorts "0.4.2~beta.1" BEFORE "0.4.2" (a "-" would sort
+          # after), so the package version uses "~"; the file name keeps "-".
+          deb=$(printf '%s' "$v" | sed 's/-/~/')
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "LucidType $v"
+          echo "deb=$deb" >> "$GITHUB_OUTPUT"
+          echo "LucidType $v (package version $deb)"
 
       - name: Build packages
         run: |
@@ -201,10 +215,12 @@ jobs:
 
       - name: Build and package (.deb)
         env:
-          VERSION: ${{ steps.ver.outputs.version }}
+          APP_VERSION: ${{ steps.ver.outputs.version }}
+          VERSION: ${{ steps.ver.outputs.deb }}
         run: |
-          go build -ldflags="-s -w -X main.version=$VERSION" -o build/lucidtype .
+          go build -ldflags="-s -w -X main.version=$APP_VERSION" -o build/lucidtype .
           bash packaging/linux/build-deb.sh build/lucidtype
+          if [ "$VERSION" != "$APP_VERSION" ]; then mv "build/lucidtype_${VERSION}_amd64.deb" "build/lucidtype_${APP_VERSION}_amd64.deb"; fi
           dpkg-deb --info build/*.deb && dpkg-deb --contents build/*.deb
 
       - uses: actions/upload-artifact@v4
