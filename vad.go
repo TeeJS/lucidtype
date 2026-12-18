@@ -19,6 +19,14 @@
 // Threshold = noise floor × multiplier, with a sanity minimum so a
 // completely silent room doesn't give us a threshold of zero.
 //
+// The weak spot of this scheme is the user talking during that window:
+// their voice gets measured as "background noise", the threshold lands
+// above their own speech, and most of the recording is thrown away as
+// silence (seen on TJS-DELL, 2026-12-12: a 48 s recording kept 0.5 s of
+// voice). Two guards below: the floor is read from the QUIETEST frames of
+// the window, not the middle one, and a floor that is still too loud to be
+// a room is rejected (noiseFloorCeiling).
+//
 // All math runs on 16-bit signed little-endian PCM samples (the format
 // produced by recorder.go).
 
@@ -45,8 +53,9 @@ func FrameBytes() int {
 // Create one per recording (don't reuse across hotkey presses — the
 // ambient noise floor may have changed).
 type VAD struct {
-	// noiseFloor is the median RMS of the calibration frames. Set once
-	// after `calibrationFrames` frames have been observed.
+	// noiseFloor is the RMS of the quiet end of the calibration frames
+	// (see quietLevel). Set once after `calibrationFrames` frames have
+	// been observed.
 	noiseFloor float64
 
 	// threshold is the RMS value above which a frame is considered
@@ -54,9 +63,9 @@ type VAD struct {
 	threshold float64
 
 	// calibrationSamples accumulates RMS values during the first few
-	// frames. We use the median rather than the mean to be robust against
-	// a single loud transient (door slam, throat clear) blowing up the
-	// calibration.
+	// frames. We read the quiet end of them (quietLevel) rather than the
+	// mean or the median, so loud frames — a door slam, a throat clear,
+	// or the user already talking for most of the window — don't count.
 	calibrationSamples []float64
 
 	// calibrated flips true once we've collected enough calibration
@@ -98,13 +107,22 @@ const (
 	// speech-level "floor," and sets the threshold so high it swallows the
 	// rest of the utterance (worst case: nothing is transcribed at all).
 	//
-	// Spoken-voice frames sit in the low thousands of RMS; a quiet dictation
-	// environment's ambient noise is tens to low hundreds. 1500 sits well
-	// above any realistic ambient floor but below conversational speech, so
-	// it trips only when calibration genuinely caught the user's voice. It's
-	// a conservative guess pending real-world data — the recorder logs the
-	// measured floor every press so this can be tuned later.
-	noiseFloorCeiling = 1500.0
+	// Real-world data (2026-12-12 logs from two PCs): genuine room floors
+	// measured 3–14 RMS. The old ceiling of 1500 was too high — on
+	// TJS-DELL a soft start of speech measured 800–1500, slipped under
+	// it, and set thresholds of 2500–4500, above most of the user's
+	// voice. 400 is still far above any real room but below even quiet
+	// speech. A genuinely noisy room above 400 now falls back to the
+	// minimum threshold too; that only means fewer cuts at pauses (bigger
+	// pieces), never lost audio.
+	noiseFloorCeiling = 400.0
+
+	// quietFraction picks which calibration frame stands for the room:
+	// the one this far up from the quietest. 0.2 of 10 frames = the 3rd
+	// quietest, so the floor is still right when the user talks through
+	// up to 7 of the 10 frames (and one freak near-zero frame can't drag
+	// the floor down to nothing).
+	quietFraction = 0.2
 )
 
 // NewVAD returns a fresh detector. Call ProcessFrame on each 20ms frame.
@@ -124,7 +142,7 @@ func (v *VAD) IsSpeech(frame []byte) bool {
 	if !v.calibrated {
 		v.calibrationSamples = append(v.calibrationSamples, rms)
 		if len(v.calibrationSamples) >= calibrationFrames {
-			v.noiseFloor = median(v.calibrationSamples)
+			v.noiseFloor = quietLevel(v.calibrationSamples)
 			if v.noiseFloor > noiseFloorCeiling {
 				// The "ambient" measurement is implausibly loud — the user
 				// almost certainly spoke during the 200 ms calibration
@@ -176,11 +194,12 @@ func frameRMS(frame []byte) float64 {
 	return math.Sqrt(sumSq / float64(count))
 }
 
-// median returns the middle value of values (sorted-by-copy so the input
-// slice isn't mutated). For an even-length input we return the lower
-// midpoint to keep this dependency-free — strict median across an even
-// list isn't worth the math package import.
-func median(values []float64) float64 {
+// quietLevel returns the value quietFraction of the way up from the
+// smallest of values (sorted by copy, so the input slice isn't changed).
+// With 10 calibration frames that's the 3rd quietest: "how loud is the
+// room when nobody is talking", even if someone talked for most of the
+// window.
+func quietLevel(values []float64) float64 {
 	if len(values) == 0 {
 		return 0
 	}
@@ -192,5 +211,5 @@ func median(values []float64) float64 {
 			sorted[j-1], sorted[j] = sorted[j], sorted[j-1]
 		}
 	}
-	return sorted[len(sorted)/2]
+	return sorted[int(float64(len(sorted))*quietFraction)]
 }

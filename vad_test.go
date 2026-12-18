@@ -102,9 +102,9 @@ func TestVADRejectsSpeechContaminatedCalibration(t *testing.T) {
 	}
 }
 
-// The median makes calibration robust to a minority of contaminated frames:
+// Reading the quiet end makes calibration robust to contaminated frames:
 // 4 loud frames out of 10 should not move the floor off the quiet value.
-func TestVADCalibrationMedianRobustToMinoritySpeech(t *testing.T) {
+func TestVADCalibrationRobustToMinoritySpeech(t *testing.T) {
 	v := NewVAD()
 	feed(v, 40, 6)   // 6 ambient frames
 	feed(v, 3000, 4) // 4 speech frames — minority
@@ -116,6 +116,67 @@ func TestVADCalibrationMedianRobustToMinoritySpeech(t *testing.T) {
 		t.Error("minority speech should not trip the suspect guard")
 	}
 	if math.Abs(v.NoiseFloor()-40) > floatTol {
-		t.Fatalf("noise floor = %.2f; want ~40 (median ignores the loud minority)", v.NoiseFloor())
+		t.Fatalf("noise floor = %.2f; want ~40 (the loud minority is ignored)", v.NoiseFloor())
+	}
+}
+
+// The user talks for MOST of the window (7 of 10 frames). The old median
+// read a speech frame here; the quiet end still finds the room.
+func TestVADCalibrationRobustToMajoritySpeech(t *testing.T) {
+	v := NewVAD()
+	feed(v, 3000, 4) // talking
+	feed(v, 40, 3)   // a breath between words
+	feed(v, 3000, 3) // talking again
+
+	if v.CalibrationSuspect() {
+		t.Error("three quiet frames are enough to find the room; should not be suspect")
+	}
+	if math.Abs(v.NoiseFloor()-40) > floatTol {
+		t.Fatalf("noise floor = %.2f; want ~40", v.NoiseFloor())
+	}
+	if !v.IsSpeech(constFrame(1000)) {
+		t.Error("ordinary speech (1000) must register")
+	}
+}
+
+// The TJS-DELL failure (2026-12-12): a soft start of speech filled the
+// whole window at ~1000 RMS. Under the old 1500 ceiling that became a
+// threshold of 3000 and swallowed most of the recording. Now it must be
+// rejected and fall back to the minimum, so speech at 1000–3000 still counts.
+func TestVADRejectsSoftSpeechCalibration(t *testing.T) {
+	v := NewVAD()
+	feed(v, 1000, calibrationFrames)
+
+	if !v.CalibrationSuspect() {
+		t.Fatalf("floor %.0f is speech, not a room; should be suspect (ceiling %.0f)",
+			v.NoiseFloor(), noiseFloorCeiling)
+	}
+	if math.Abs(v.Threshold()-minThreshold) > floatTol {
+		t.Fatalf("threshold = %.2f; want fallback %.2f", v.Threshold(), minThreshold)
+	}
+	if !v.IsSpeech(constFrame(1500)) {
+		t.Error("speech at 1500 must register after the fallback")
+	}
+}
+
+func TestQuietLevel(t *testing.T) {
+	cases := []struct {
+		in   []float64
+		want float64
+	}{
+		{nil, 0},
+		{[]float64{7}, 7},
+		// 10 values, unsorted: the 3rd smallest is 30.
+		{[]float64{900, 10, 800, 30, 700, 20, 600, 500, 400, 300}, 30},
+	}
+	for _, c := range cases {
+		if got := quietLevel(c.in); got != c.want {
+			t.Errorf("quietLevel(%v) = %v, want %v", c.in, got, c.want)
+		}
+	}
+	in := []float64{3, 1, 2}
+	quietLevel(in)
+	if in[0] != 3 || in[1] != 1 || in[2] != 2 {
+		t.Errorf("quietLevel changed its input: %v", in)
 	}
 }

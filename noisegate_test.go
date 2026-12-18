@@ -27,9 +27,12 @@ func TestIsLikelyHallucination(t *testing.T) {
 		"you", "You.", "Thanks for watching!", "Um.", "Uh. Um.",
 		"Subtitles by the Amara.org community", "  Hmm...  ", "Pfft",
 		"Thank you for watching. Please subscribe.",
+		// A lone made-up "Yeah"/"Yes" (Parakeet on a breath or click).
+		"Yeah.", "yes", "Yes!", "Yeah. Yes.",
 	}
 	keep := []string{
-		"", "Thank you.", "Thanks", "Bye", "Okay.", "Yes.",
+		"", "Thank you.", "Thanks", "Bye", "Okay.", "No.",
+		"Yes, send it.", "Yeah, that works for me.",
 		"Um, let's meet Tuesday.", "Thank you for the update.",
 		"You should see this.", "Uh. Send it to Jason.",
 		"Danke.", // non-English never matches an English phrase
