@@ -93,18 +93,20 @@ func (r *ChunkedRecorder) captureLoop() ([]byte, error) {
 	//     so the recording level is consistent regardless of what other apps
 	//     did to the Windows mic volume. Best-effort: a failure just leaves the
 	//     level as-is and we carry on.
-	if cfg.MicVolumeManage {
-		// On a press, not when a standby stream opens: LucidType shouldn't
-		// move the system level while nobody is dictating.
-		r.onceArmed(func() {
-			if err := setDeviceVolume(device, cfg.MicVolume); err != nil {
-				log.Printf("mic: could not set input level to %d%%: %v", cfg.MicVolume, err)
-			} else {
-				log.Printf("mic: set input level to %d%%", cfg.MicVolume)
-			}
-		})
-	}
-
+	// On a press, not when a standby stream opens: LucidType shouldn't move
+	// the system level while nobody is dictating.
+	r.onceArmed(func() {
+		// Read now: a standby stream may be older than the last Save.
+		cfg := currentConfig()
+		if !cfg.MicVolumeManage {
+			return
+		}
+		if err := setDeviceVolume(device, cfg.MicVolume); err != nil {
+			log.Printf("mic: could not set input level to %d%%: %v", cfg.MicVolume, err)
+		} else {
+			log.Printf("mic: set input level to %d%%", cfg.MicVolume)
+		}
+	})
 	// 4. Activate IAudioClient.
 	var audioClient *wca.IAudioClient
 	if err := device.Activate(wca.IID_IAudioClient, wca.CLSCTX_ALL, nil, &audioClient); err != nil {
