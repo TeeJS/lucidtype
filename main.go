@@ -699,7 +699,8 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 					log.Printf("chunk %d: couldn't remove the space before a comma: %v", chunk.Seq, err)
 				}
 			}
-			spaceAfter = strings.HasSuffix(text, " ")
+			ended := strings.HasSuffix(text, " ")
+			spaceAfter = false // until this piece has really arrived
 			if clipOnly {
 				if err := writeClipboardText(collected + text); err != nil {
 					log.Printf("chunk %d clipboard write failed: %v", chunk.Seq, err)
@@ -707,6 +708,7 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 					continue
 				}
 				collected += text
+				spaceAfter = ended
 				pasted++
 				continue
 			}
@@ -718,6 +720,7 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 				tellPasteFailed(!strings.HasPrefix(err.Error(), "set clipboard"))
 				continue
 			}
+			spaceAfter = ended
 			pasted++
 		}
 		if clipOnly && pasted > 0 {
