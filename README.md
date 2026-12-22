@@ -6,13 +6,14 @@ LucidType grew out of [FreeWhisper](https://github.com/TeeJS/freewhisper), which
 
 ## What it does
 
-Three hotkeys, the same on Windows, Mac and Linux. You can change them in Settings (on Linux, Settings has a button that opens KDE's shortcut window for LucidType, because KDE keeps the keys).
+Four hotkeys, the same on Windows, Mac and Linux. You can change them in Settings (on Linux, Settings has a button that opens KDE's shortcut window for LucidType, because KDE keeps the keys).
 
 | Hotkey | Mode | What happens |
 | --- | --- | --- |
 | **Ctrl+Space** | **Dictate** | Speak; the text is pasted at your cursor. |
 | **Ctrl+Shift+Space** | **Cleanup** | Select text first. Grammar, spelling, punctuation and filler words are fixed. |
 | **Alt+Shift+Space** (Mac: Option+Shift+Space) | **Rewrite** | Select text first. It's rewritten as Professional, Concise, Confident or your own Custom style. |
+| **Ctrl+Alt+V** (Mac: Option+Ctrl+V) | **Paste last** | Your last dictation or cleanup is pasted again. |
 
 **Cleanup and Rewrite open a review window first.** It shows your original, with the changed words in red, and the proposed text, which you can edit. You can switch styles or press **Refine** there. Nothing replaces your selection until you press **Apply**.
 
@@ -28,6 +29,8 @@ In the hands-free modes a small recording bar appears at the bottom of the scree
 **Your first words are kept (Windows).** LucidType keeps the microphone open and holds the last half second in memory, so a recording starts with what you said just before you pressed the key. That audio is thrown away unless you press. The mic closes while the PC is locked. While it is open, Windows shows the mic as in use and may not sleep on its own; to turn this off, untick **Keep the microphone open between recordings** on the Audio tab of Settings.
 
 Dictation also keeps recording for a moment after you stop, and adds a space after what it pastes so the next sentence doesn't run into it.
+
+**History, paste last and your own terms.** The tray menu's **History…** shows the last 7 days of what you dictated and cleaned up or rewrote (words only, never audio; turn it off on the History tab of Settings), and **Copy last** puts the newest one on the clipboard. The **Terms** tab of Settings lists your names and terms and how each often comes out wrong; add, edit or remove them there, or import a CSV. Those are corrected in every mode, and Cleanup and Rewrite are told the spellings.
 
 **Stray sounds aren't typed.** Speech servers sometimes turn a breath, click or cough into a stock phrase ("Thanks for watching!", "Mm-hmm", a lone "Yeah" or "Yes"). LucidType drops a piece that is nothing but one of those. A sentence that contains one ("Yes, send it.") is kept. A lone "yes" you really meant, said by itself between pauses, is dropped too, so type that one.
 

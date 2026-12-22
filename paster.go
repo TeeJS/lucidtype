@@ -48,7 +48,11 @@ import (
 // preserving the clipboard matters more than the small risk.
 //
 // Errors are reported but the function makes best-effort progress.
-func Paste(text string) error {
+func Paste(text string) error { return pasteWith(text, sendCtrlV) }
+
+// pasteWith is Paste with the keystroke chosen by the caller: a one-off paste
+// right after a keypress uses sendCtrlVAfterRelease.
+func pasteWith(text string, send func() error) error {
 	if text == "" {
 		return nil // nothing to paste
 	}
@@ -69,7 +73,7 @@ func Paste(text string) error {
 
 	// Synthesize Ctrl+V. The target app pastes from the clipboard exactly as
 	// if the user had pressed Ctrl+V themselves.
-	if err := sendCtrlV(); err != nil {
+	if err := send(); err != nil {
 		return fmt.Errorf("send Ctrl+V: %w", err)
 	}
 

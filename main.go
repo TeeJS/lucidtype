@@ -105,6 +105,8 @@ func main() {
 	// (Windows only, and only if Cleanup or Rewrite uses Claude).
 	syncKeptClaude(cfg)
 	startWarmMic()
+	pruneHistory()
+	keepLogTrimmed()
 	runUI()
 	stopKeptClaude()
 	stopSpeechEngine()
@@ -132,13 +134,13 @@ func setupLogging() {
 		return
 	}
 	logPath := filepath.Join(dir, "debug.log")
-	// os.O_APPEND so each run adds to the existing file instead of overwriting.
-	// 0644 = rw for owner, r for group/other (Windows largely ignores this but
-	// it's good Unix hygiene and Go's os package wants the mode argument).
-	f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	// Appended to, so a run adds to the file; old lines are trimmed by age
+	// (logfile.go).
+	f, err := openLogFile(logPath)
 	if err != nil {
 		return
 	}
+	theLog = f
 	log.SetOutput(f)
 	// LstdFlags = date + seconds. Lmicroseconds gives us sub-second precision,
 	// useful when reasoning about hotkey timing later.
@@ -159,6 +161,9 @@ func applyConfigChange(next Config) {
 	newHotkey := HotkeyDisplay(next.HotkeyModifiers, next.HotkeyKey)
 	appConfig.Store(&next)
 	speechEngineChanged(old, next) // start/stop/restart Apple speech (Mac only)
+	if old.LogKeepDays != next.LogKeepDays {
+		go trimLog() // not on Fyne's thread: the file can be large
+	}
 	syncKeptClaude(next)           // start/stop/replace the kept-open Claude to match
 	log.Printf("config updated: endpoint=%s language=%s hotkey=%s silenceMs=%d notify(color=%v beep=%v)",
 		next.Endpoint(), next.Language, newHotkey, next.SilenceDurationMs,
@@ -379,10 +384,12 @@ watch:
 	}
 
 	if !res.applied {
+		recordDictation(text, "")
 		log.Print("dictation: review cancelled; nothing pasted")
 		return
 	}
 	edited := strings.TrimSpace(res.edited)
+	recordDictation(text, edited)
 	if edited == "" {
 		return
 	}
@@ -495,6 +502,71 @@ func registerRewriteHotkey(stop <-chan struct{}, done chan<- struct{}) {
 	}
 }
 
+// registerPasteLastHotkey registers the "paste last" chord (default
+// Ctrl+Alt+V): one press pastes the last dictation again. Unlike the others it
+// waits for the release first, so the paste isn't typed into held keys.
+func registerPasteLastHotkey(stop <-chan struct{}, done chan<- struct{}) {
+	defer close(done)
+	const debounceWindow = 80 * time.Millisecond
+
+	cfg := currentConfig()
+	hk := claimHotkey(hotkeyActionPasteLast, cfg.PasteLastHotkeyModifiers, cfg.PasteLastHotkeyKey)
+	if hk == nil {
+		return
+	}
+
+	for {
+		if !waitPressOrStop(hk, stop) {
+			return
+		}
+		log.Print("paste last hotkey DOWN")
+		waitForRelease(hk, debounceWindow)
+		pasteLast()
+	}
+}
+
+// pasteLast pastes the last dictation at the cursor.
+func pasteLast() {
+	text := lastDictationText()
+	if text == "" {
+		showTrayNotice("LucidType", "There's nothing to paste yet.", false)
+		return
+	}
+	if clipboardOnly() {
+		if err := writeClipboardText(text); err != nil {
+			log.Printf("paste last: clipboard write failed: %v", err)
+			return
+		}
+		noticeClipboardReady()
+		return
+	}
+	if err := pasteWith(withTrailingSpace(text), sendCtrlVAfterRelease); err != nil {
+		log.Printf("paste last failed: %v", err)
+		tellPasteFailed(!strings.HasPrefix(err.Error(), "set clipboard"))
+	}
+}
+
+// copyLast is the tray's version: a click on the tray takes the focus away
+// from the app being typed into, so it copies instead of pasting.
+func copyLast() {
+	text := lastDictationText()
+	if text == "" {
+		showTrayNotice("LucidType", "There's nothing to copy yet.", false)
+		return
+	}
+	copyForUser(text)
+}
+
+// copyForUser puts text on the clipboard and says so.
+func copyForUser(text string) {
+	if err := writeClipboardText(text); err != nil {
+		log.Printf("copy: clipboard write failed: %v", err)
+		showTrayNotice("LucidType", "Couldn't put it on the clipboard. Try again.", true)
+		return
+	}
+	showTrayNotice("LucidType", "Copied. Press "+pasteKeyName+" where you want it.", false)
+}
+
 // saveCapturedWAV writes the captured PCM bytes to test.wav in
 // %LOCALAPPDATA%\lucidtype\, alongside debug.log. We log the byte count,
 // the implied duration, and the full path so the user can find and play
@@ -583,6 +655,8 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 		// recording, and one notice at the end says "press Cmd+V".
 		clipOnly := clipboardOnly()
 		collected := ""
+		var heard []string // the whole recording, for the history
+		defer func() { recordDictation(strings.Join(heard, " "), "") }()
 		for chunk := range rec.Chunks() {
 			text, ok, err := transcribeChunkErr(cfg, chunk)
 			if err != nil {
@@ -591,6 +665,7 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 			if !ok {
 				continue
 			}
+			heard = append(heard, text)
 			// A trailing space keeps the next piece, or the next dictation,
 			// from being glued onto this one.
 			text = withTrailingSpace(text)
@@ -691,7 +766,7 @@ func transcribeChunkErr(cfg Config, chunk Chunk) (string, bool, error) {
 		log.Printf("chunk %d skipped (likely silence hallucination): %q", chunk.Seq, text)
 		return "", false, nil
 	}
-	return text, true, nil
+	return applyTerms(unglueCause(text), cfg.Terms), true, nil
 }
 
 // isLikelyHallucination lives in noisegate.go (ported from Bedrock Panel).

@@ -120,6 +120,8 @@ func configChord(c Config, action string) ([]string, string) {
 		return c.CleanupHotkeyModifiers, c.CleanupHotkeyKey
 	case hotkeyActionRewrite:
 		return c.RewriteHotkeyModifiers, c.RewriteHotkeyKey
+	case hotkeyActionPasteLast:
+		return c.PasteLastHotkeyModifiers, c.PasteLastHotkeyKey
 	}
 	return c.HotkeyModifiers, c.HotkeyKey
 }
@@ -133,7 +135,8 @@ func recoverHotkeyFailures(failed []string, lead string, useSetup bool) {
 	if len(failed) == 0 {
 		return
 	}
-	if useSetup {
+	// The setup has no "paste last" line, so that one alone goes to Settings.
+	if useSetup && failed[0] != hotkeyActionPasteLast {
 		title, text := hotkeyFailureNotice(failed, lead, "the setup")
 		hotkeyNoticeFn(title, text, true)
 		openSetupAtHotkeysFn()

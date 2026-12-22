@@ -162,6 +162,24 @@ type Config struct {
 	// Bedrock Panel's LucidType.
 	DictateStartMode string `json:"dictate_start_mode"`
 
+	// HistoryOff stops the 7-day history of dictated words (history.go).
+	// Phrased as "off" so a config without it keeps the history.
+	HistoryOff bool `json:"history_off,omitempty"`
+
+	// LogKeepDays is how many days of debug.log are kept (logfile.go).
+	LogKeepDays int `json:"log_keep_days"`
+
+	// PasteLastHotkeyModifiers / PasteLastHotkeyKey: the chord that pastes the
+	// last dictation again. Default Ctrl+Alt+V.
+	PasteLastHotkeyModifiers []string `json:"paste_last_hotkey_modifiers"`
+	PasteLastHotkeyKey       string   `json:"paste_last_hotkey_key"`
+
+	// Terms are names and terms imported from a CSV file (terms.go).
+	// TermsPrompt replaces the sentence they are listed under in the AI
+	// instructions; empty (the normal case) means terms_prompt.txt.
+	Terms       []Term `json:"terms,omitempty"`
+	TermsPrompt string `json:"terms_prompt,omitempty"`
+
 	// --- Cleanup mode (the second push-to-talk feature) ---
 
 	// CleanupHotkeyModifiers / CleanupHotkeyKey define the chord that triggers
@@ -398,6 +416,11 @@ func DefaultConfig() Config {
 		PillFinish:        pillFinishCleanup,
 		PillStyle:         "professional",
 
+		LogKeepDays: defaultLogKeepDays,
+
+		PasteLastHotkeyModifiers: []string{"Ctrl", "Alt"},
+		PasteLastHotkeyKey:       "V",
+
 		// Cleanup mode defaults.
 		CleanupHotkeyModifiers: []string{"Ctrl", "Shift"},
 		CleanupHotkeyKey:       "Space",
@@ -530,6 +553,19 @@ func LoadConfig() (Config, string, bool) {
 	if fromFile.DictateStartMode == "append" {
 		cfg.DictateStartMode = "append"
 	}
+
+	cfg.HistoryOff = fromFile.HistoryOff
+	if fromFile.LogKeepDays > 0 {
+		cfg.LogKeepDays = fromFile.LogKeepDays
+	}
+	if len(fromFile.PasteLastHotkeyModifiers) > 0 {
+		cfg.PasteLastHotkeyModifiers = fromFile.PasteLastHotkeyModifiers
+	}
+	if fromFile.PasteLastHotkeyKey != "" {
+		cfg.PasteLastHotkeyKey = fromFile.PasteLastHotkeyKey
+	}
+	cfg.Terms = fromFile.Terms
+	cfg.TermsPrompt = fromFile.TermsPrompt
 
 	// Cleanup-mode fields. Same merge philosophy as above: non-empty/non-zero
 	// values from the file override the defaults; absent ones keep the default.

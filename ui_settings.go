@@ -1,7 +1,7 @@
 // ui_settings.go: the Settings window, built with Fyne.
 //
 // Layout: settings are split across tabs (Dictation / Audio / Cleanup /
-// Rewrite / General) so no page is taller than the screen, and the Save /
+// Rewrite / Terms / History / General) so no page is taller than the screen, and the Save /
 // Cancel row lives BELOW the tabs — always visible whichever tab is showing.
 // Each tab scrolls on its own if the window is made smaller than its content.
 //
@@ -43,6 +43,8 @@ func hotkeySettingsTab(action string) string {
 		return "Cleanup"
 	case hotkeyActionRewrite:
 		return "Rewrite"
+	case hotkeyActionPasteLast:
+		return "History"
 	}
 	return "Dictation"
 }
@@ -109,7 +111,7 @@ func buildSettingsWindow() fyne.Window {
 	serverEdit := newEntry(current.WhisperHost)
 	portEdit := newEntry(strconv.Itoa(current.WhisperPort))
 	languageEdit := newEntry(current.Language)
-	serverRow := row("Host (IP or DNS):", serverEdit)
+	serverRow := row("Speech server:", serverEdit)
 	portRow := row("Port:", portEdit)
 	settingsWinFn := func() fyne.Window { return settingsWin }
 	dictHK := newHotkeyField(hotkeyActionDictation, current.HotkeyModifiers, current.HotkeyKey, settingsWinFn)
@@ -137,11 +139,10 @@ func buildSettingsWindow() fyne.Window {
 		modeLabels = append(modeLabels, m.Label)
 		modeKeys = append(modeKeys, m.Key)
 	}
-	liveHint := hint("(Hold the hotkey and talk. Text is pasted at the cursor each time you pause. Let go to stop.)")
-	windowHint := hint("(The hotkey opens a LucidType window and listens until you click \"Done Dictating\" or press the hotkey again. Then the review window lets you clean it up before it's pasted where you started.)")
-	pillHint := hint("(Press the hotkey to start: a small recording bar appears (at the bottom of the screen, or where you last dragged it). Press it again to stop, and everything you said is pasted once at the cursor, exactly as you said it. The bar's X cancels and throws it away. The bar's Cleanup and Style buttons polish one recording. Drag the bar by its ⋮ handle to move it; to put it back at the bottom centre, " + trayMenuWhere + " → Reset recording bar position.)")
-	polishedHint := hint("(Press the hotkey to start: a small recording bar appears (at the bottom of the screen, or where you last dragged it). Press it again to stop: the text is polished as chosen below, then pasted once at the cursor. The bar's X cancels and throws it away, even while it's working. The bar's Cleanup and Style buttons change the choice for that recording only. Drag the bar by its ⋮ handle to move it; to put it back at the bottom centre, " + trayMenuWhere + " → Reset recording bar position.)")
-
+	liveHint := narrowHint("(Hold the hotkey and talk. Text is pasted each time you pause.)")
+	windowHint := narrowHint("(The hotkey opens a window that listens. You review the text before it's pasted.)")
+	pillHint := narrowHint("(Press the hotkey to start and again to stop. Text is pasted once, as you said it.)")
+	polishedHint := narrowHint("(Press the hotkey to start and again to stop. Text is polished, then pasted once.)")
 	finishLabels := []string{"Cleanup: fix grammar and punctuation", "Style: rewrite it in a style"}
 	finishKeys := []string{pillFinishCleanup, pillFinishStyle}
 	pillStyleLabels := rewriteStyleLabels()
@@ -156,29 +157,37 @@ func buildSettingsWindow() fyne.Window {
 	pillStyleBox := container.NewBorder(nil, nil, widget.NewLabel("Style:"), nil, pillStyleSelect)
 	pillFinishSelect := widget.NewSelect(finishLabels, func(string) {})
 	pillFinishBox := container.NewBorder(nil, nil, widget.NewLabel("When you stop:"), nil, pillFinishSelect)
-	pillFinishSelect.OnChanged = func(string) {
-		setShown(pillStyleBox, pillFinishSelect.SelectedIndex() == 1)
-		relayout()
-	}
+
 	pillFinishSelect.SetSelectedIndex(0)
 	for i, k := range finishKeys {
 		if k == current.PillFinish {
 			pillFinishSelect.SetSelectedIndex(i)
 		}
 	}
-	setShown(pillStyleBox, pillFinishSelect.SelectedIndex() == 1)
-	pillStyleHint := hint("(Style uses the AI and prompts in Settings → Rewrite. Custom needs a custom prompt there.)")
+	pillStyleHint := container.NewHBox(
+		widget.NewLabel("(Style uses the Rewrite tab's AI and prompts.)"),
+		widget.NewButton("Open Rewrite", func() { selectSettingsTab("Rewrite") }),
+	)
 
 	modeRadio := widget.NewRadioGroup(modeLabels, nil)
+	liveRow, dictStartRow, windowRow := rightRow(liveHint), rightRow(dictStartBox), rightRow(windowHint)
+	pillRow, polishedRow := rightRow(pillHint), rightRow(polishedHint)
+	finishRow, styleRow, styleHintRow := rightRow(pillFinishBox), rightRow(pillStyleBox), rightRow(pillStyleHint)
+	// The spacer in a line's label cell stays visible unless the whole line is
+	// hidden, so lines are shown and hidden as rows.
+	pillFinishSelect.OnChanged = func(string) {
+		styleRow.setVisible(modeRadio.Selected == modeLabels[3] && pillFinishSelect.SelectedIndex() == 1)
+		relayout()
+	}
 	showMode := func(i int) {
-		setShown(liveHint, i == 0)
-		setShown(dictStartBox, i == 1)
-		setShown(windowHint, i == 1)
-		setShown(pillHint, i == 2)
-		setShown(polishedHint, i == 3)
-		setShown(pillFinishBox, i == 3)
-		setShown(pillStyleBox, i == 3 && pillFinishSelect.SelectedIndex() == 1)
-		setShown(pillStyleHint, i == 3)
+		liveRow.setVisible(i == 0)
+		dictStartRow.setVisible(i == 1)
+		windowRow.setVisible(i == 1)
+		pillRow.setVisible(i == 2)
+		polishedRow.setVisible(i == 3)
+		finishRow.setVisible(i == 3)
+		styleRow.setVisible(i == 3 && pillFinishSelect.SelectedIndex() == 1)
+		styleHintRow.setVisible(i == 3)
 	}
 	modeTouched := false // set once the user changes the mode here
 	modeRadio.OnChanged = func(string) {
@@ -215,45 +224,30 @@ func buildSettingsWindow() fyne.Window {
 	checkServerBtn := widget.NewButton("Check", checkServer)
 	checkServer()
 	checkRow := rightRow(container.NewHBox(checkServerBtn, serverStatus))
-	wyomingHintRow := rightRow(narrowHint("(Works with any Wyoming speech server: Whisper, Parakeet, …)"))
+	wyomingHintRow := rightRow(narrowHint("(Name or IP address of a Wyoming server: Whisper, Parakeet, …)"))
 
 	// The speech-engine choice (Apple speech on a Mac; nothing on Windows,
 	// so there this section is exactly the speech-to-text server lines).
 	// On a Mac the server lines hide while Apple speech is chosen.
 	engine := newSpeechEngineUI(current, []formRow{serverRow, portRow, checkRow, wyomingHintRow}, relayout)
 
-	dictationTab := container.NewVBox(
-		group(engine.title(), form(append(engine.rows(),
-			serverRow,
-			portRow,
-			row("Language:", languageEdit),
-			checkRow,
-			wyomingHintRow,
-		)...)),
-		widget.NewSeparator(),
-		group("Hotkey",
-			dictHK.box,
-			widget.NewLabel("(Press Change, then type the keys you want. Applies when you press Save.)"),
-		),
-		widget.NewSeparator(),
-		group("Streaming",
-			form(row("Silence duration (ms):", silenceEdit)),
-			hint("(How long you must pause for a chunk to be sent. Shorter = more responsive, less accurate. ~400ms is a good starting point.)"),
-		),
-		widget.NewSeparator(),
-		group("Dictation mode",
-			modeRadio,
-			liveHint,
-			dictStartBox,
-			windowHint,
-			pillHint,
-			polishedHint,
-			pillFinishBox,
-			pillStyleBox,
-			pillStyleHint,
-		),
+	dictationRows := []formRow{
+		row("Mode:", modeRadio),
+		liveRow, dictStartRow, windowRow, pillRow, polishedRow,
+		finishRow, styleRow, styleHintRow,
+		row("Hotkey:", dictHK.box),
+		row("Pause length (ms):", silenceEdit),
+		rightRow(narrowHint("(Shorter pastes sooner but is less accurate. 400 works well.)")),
+	}
+	dictationRows = append(dictationRows, engine.rows()...)
+	dictationRows = append(dictationRows,
+		serverRow,
+		portRow,
+		row("Language:", languageEdit),
+		checkRow,
+		wyomingHintRow,
 	)
-
+	dictationTab := form(dictationRows...)
 	// ---------------- Audio tab ----------------
 	// Microphone chooser + live level bar (shared with the setup window).
 	mic := newMicPicker(current.MicDeviceID)
@@ -269,7 +263,7 @@ func buildSettingsWindow() fyne.Window {
 			volValue = v
 		}
 	}
-	manageVolume := widget.NewCheck("Set input level on each recording", nil)
+	manageVolume := widget.NewCheck("Set it on each recording", nil)
 	manageVolume.SetChecked(current.MicVolumeManage)
 	volSlider := widget.NewSlider(0, 100)
 	volSlider.Step = 1
@@ -284,34 +278,38 @@ func buildSettingsWindow() fyne.Window {
 		}
 	}
 
-	keepMicOpen := widget.NewCheck("Keep the microphone open between recordings", nil)
+	keepMicOpen := widget.NewCheck("Keep the microphone open", nil)
 	keepMicOpen.SetChecked(!current.CloseMicBetweenRecordings)
 
 	stopMeter, startMeter := mic.StopMeter, mic.StartMeter
-	showMeter := widget.NewCheck("Test microphone (show live input level)", func(on bool) {
+	showMeter := widget.NewCheck("Show the live input level", func(on bool) {
 		if on {
 			startMeter()
 		} else {
 			stopMeter()
 		}
 	})
-	micGroup := []fyne.CanvasObject{
-			widget.NewLabel("Capture device:"),
-			micCombo,
-			hint(micDefaultHint), // per OS: platform_<os>.go
-			manageVolume,
-			volSlider,
-			hint(micLevelHint),
-			showMeter,
-			levelBar,
-			hint("(Speak and watch the bar. Flat bar = the mic isn't hearing you; raise the level or pick another device.)"),
+	notifyColor := widget.NewCheck("Change tray-icon color while recording", nil)
+	notifyColor.SetChecked(current.NotifyColorChange)
+	notifyBeep := widget.NewCheck("Beep on record start/stop", nil)
+	notifyBeep.SetChecked(current.NotifyBeep)
+	audioRows := []formRow{
+		row("Microphone:", micCombo),
+		rightRow(narrowHint(micDefaultHint)), // per OS: platform_<os>.go
+		row("Input level:", manageVolume),
+		rightRow(volSlider),
+		rightRow(narrowHint(micLevelHint)),
+		row("Test:", showMeter),
+		rightRow(levelBar),
+		rightRow(narrowHint("(Speak and watch the bar.)")),
 	}
 	if warmMicSupported {
-		micGroup = append(micGroup, keepMicOpen,
-			hint("(Keeps the half second before you press, so your first words aren't cut off. That audio stays in memory and is thrown away unless you press. Windows shows the mic as in use, and may not sleep on its own. The mic closes while the PC is locked.)"))
+		audioRows = append(audioRows,
+			row("First words:", keepMicOpen),
+			rightRow(narrowHint("(Catches your first words. Windows shows the mic in use and may not sleep.)")))
 	}
-	audioTab := container.NewVBox(group("Microphone", micGroup...))
-
+	audioRows = append(audioRows, row("While recording:", notifyBeep), rightRow(notifyColor))
+	audioTab := form(audioRows...)
 	// ---------------- Cleanup tab ----------------
 	cleanHK := newHotkeyField(hotkeyActionCleanup, current.CleanupHotkeyModifiers, current.CleanupHotkeyKey, settingsWinFn)
 	cleanHK.onLayout = relayout
@@ -323,7 +321,7 @@ func buildSettingsWindow() fyne.Window {
 	cleanAI := newAIPicker(relayout, aiPickerInit{
 		backend: current.CleanerBackend,
 		owuiURL: current.CleanerOwuiURL, owuiKey: current.CleanerOwuiAPIKey, owuiModel: current.CleanerOwuiModel,
-		codexModel: current.CleanerCodexModel, claudeModel: current.ClaudeModel,
+		codexModel: current.CleanerCodexModel, claudeModel: current.ClaudeModel, claudeToken: current.ClaudeToken, win: settingsWinFn,
 	}, []formRow{
 		row("Endpoint (OpenAI base, incl. /v1):", endpointEdit),
 		row("Model:", modelEdit),
@@ -338,19 +336,11 @@ func buildSettingsWindow() fyne.Window {
 	}
 	cleanupRows = append(cleanupRows, cleanAI.rows()...)
 	cleanupRows = append(cleanupRows, row("Request timeout (ms):", timeoutEdit))
-	cleanupTab := container.NewVBox(
-		group("Cleanup (fix selected text)",
-			form(cleanupRows...),
-			widget.NewLabel("System prompt:"),
-			promptEdit,
-			hint("(Everything here applies when you press Save.)"),
-		),
-	)
-
+	cleanupRows = append(cleanupRows, row("Prompt:", promptEdit))
+	cleanupTab := form(cleanupRows...)
 	// ---------------- Rewrite tab ----------------
 	rwHK := newHotkeyField(hotkeyActionRewrite, current.RewriteHotkeyModifiers, current.RewriteHotkeyKey, settingsWinFn)
 	rwHK.onLayout = relayout
-	linkHotkeyFields(map[*hotkeyField]string{dictHK: "Dictate", cleanHK: "Cleanup", rwHK: "Rewrite"})
 	rwEndpointEdit := newEntry(current.RewriteEndpoint)
 	rwModelEdit := newEntry(current.RewriteModel)
 	rwApiKeyEdit := newPasswordEntry(current.RewriteAPIKey)
@@ -359,7 +349,7 @@ func buildSettingsWindow() fyne.Window {
 	rwAI := newAIPicker(relayout, aiPickerInit{
 		backend: current.RewriteBackend,
 		owuiURL: current.RewriteOwuiURL, owuiKey: current.RewriteOwuiAPIKey, owuiModel: current.RewriteOwuiModel,
-		codexModel: current.RewriteCodexModel, claudeModel: current.ClaudeModel,
+		codexModel: current.RewriteCodexModel, claudeModel: current.ClaudeModel, claudeToken: current.ClaudeToken, win: settingsWinFn,
 	}, []formRow{
 		row("Endpoint (OpenAI base, incl. /v1):", rwEndpointEdit),
 		row("Model:", rwModelEdit),
@@ -388,23 +378,33 @@ func buildSettingsWindow() fyne.Window {
 	}
 	rewriteRows = append(rewriteRows, rwAI.rows()...)
 	rewriteRows = append(rewriteRows, row("Request timeout (ms):", rwTimeoutEdit))
-	rewriteTab := container.NewVBox(
-		group("Rewrite (restyle selected text)",
-			form(rewriteRows...),
-			widget.NewLabel("Style:"),
-			rwStyle,
-			widget.NewLabel("Custom prompt (used when Style = Custom):"),
-			rwCustomEdit,
-			hint("(The Professional / Concise / Confident prompts live in config.json; Custom is edited here. Other settings apply on Save.)"),
-		),
+	rewriteRows = append(rewriteRows,
+		row("Style:", rwStyle),
+		row("Custom prompt:", rwCustomEdit),
+		rightRow(narrowHint("(Used when Style is Custom.)")),
+	)
+	rewriteTab := form(rewriteRows...)
+	// ---------------- History tab ----------------
+	keepHistory := widget.NewCheck("Keep 7 days of what you dictate and clean up", nil)
+	keepHistory.SetChecked(!current.HistoryOff)
+	pasteHK := newHotkeyField(hotkeyActionPasteLast, current.PasteLastHotkeyModifiers, current.PasteLastHotkeyKey, settingsWinFn)
+	pasteHK.onLayout = relayout
+	linkHotkeyFields(map[*hotkeyField]string{dictHK: "Dictate", cleanHK: "Cleanup", rwHK: "Rewrite", pasteHK: "Paste last"})
+	logDaysEdit := newEntry(strconv.Itoa(current.LogKeepDays))
+	historyTab := form(
+		row("History:", keepHistory),
+		rightRow(narrowHint("(Words only, never audio. Kept on this computer.)")),
+		rightRow(container.NewHBox(widget.NewButton("Open history", openHistory))),
+		row("Paste last hotkey:", pasteHK.box),
+		rightRow(narrowHint("(Pastes the newest entry again.)")),
+		row("Keep the log (days):", logDaysEdit),
+		rightRow(narrowHint("(The log helps find problems. It includes what you dictate.)")),
 	)
 
+	// Names and terms have their own tab (ui_terms.go).
+	terms := newTermsEditor(current.Terms, w, relayout)
+
 	// ---------------- General tab ----------------
-	claudeTokenEdit := newPasswordEntry(current.ClaudeToken)
-	notifyColor := widget.NewCheck("Change tray-icon color while recording", nil)
-	notifyColor.SetChecked(current.NotifyColorChange)
-	notifyBeep := widget.NewCheck("Beep on record start/stop", nil)
-	notifyBeep.SetChecked(current.NotifyBeep)
 	restoreClipboard := widget.NewCheck("Restore previous clipboard after pasting", nil)
 	restoreClipboard.SetChecked(current.RestoreClipboard)
 	// Paste method: "paste for me" or "clipboard only" (macOS only; on
@@ -413,24 +413,15 @@ func buildSettingsWindow() fyne.Window {
 	// Where config.json is kept (Windows portable copies only; nil elsewhere).
 	settingsLoc := newSettingsLocationUI()
 
-	generalTab := container.NewVBox(
-		group("Claude sign-in (optional)",
-			form(row("Claude token:", claudeTokenEdit)),
-			hint("(Only used when Cleanup or Rewrite is set to Claude. Leave blank to use Claude Code's own sign-in. To make a token, run \"claude setup-token\" in a terminal and paste what it prints.)"),
-		),
-		widget.NewSeparator(),
-		group("Notifications", notifyColor, notifyBeep),
-		widget.NewSeparator(),
-		group("Pasting", append(pasteMethod.objects(),
-			restoreClipboard,
-			hint("(Leave OFF for reliable pasting. When ON, restoring your old clipboard can race the paste on some PCs and cause the wrong text to land.)"),
-		)...),
-	)
+	pasting := container.NewVBox(append(pasteMethod.objects(),
+		restoreClipboard,
+		hint("(Leave off: turning it on can paste the wrong text on some PCs.)"),
+	)...)
+	generalRows := []formRow{row("Pasting:", pasting)}
 	if settingsLoc != nil {
-		generalTab.Add(widget.NewSeparator())
-		generalTab.Add(group("Keep settings", settingsLoc.objects()...))
+		generalRows = append(generalRows, row("Keep settings:", container.NewVBox(settingsLoc.objects()...)))
 	}
-
+	generalTab := form(generalRows...)
 	// Each tab scrolls by itself, so a small window never clips a setting.
 	tab := func(title string, content fyne.CanvasObject) *container.TabItem {
 		sc := container.NewVScroll(container.NewPadded(content))
@@ -442,6 +433,8 @@ func buildSettingsWindow() fyne.Window {
 		tab("Audio", audioTab),
 		tab("Cleanup", cleanupTab),
 		tab("Rewrite", rewriteTab),
+		tab("Terms", terms.content()),
+		tab("History", historyTab),
 		tab("General", generalTab),
 	)
 
@@ -481,6 +474,15 @@ func buildSettingsWindow() fyne.Window {
 			}
 		}
 		next.HotkeyModifiers, next.HotkeyKey = dictHK.Modifiers(), dictHK.Key()
+		next.HistoryOff = !keepHistory.Checked
+		next.PasteLastHotkeyModifiers, next.PasteLastHotkeyKey = pasteHK.Modifiers(), pasteHK.Key()
+		next.Terms = terms.terms()
+		days, err := strconv.Atoi(strings.TrimSpace(logDaysEdit.Text))
+		if err != nil || days < 1 {
+			showError("Invalid number of days", "The log's days to keep must be a number, 1 or more.")
+			return
+		}
+		next.LogKeepDays = days
 		next.NotifyColorChange = notifyColor.Checked
 		next.NotifyBeep = notifyBeep.Checked
 		next.RestoreClipboard = restoreClipboard.Checked
@@ -522,7 +524,7 @@ func buildSettingsWindow() fyne.Window {
 		next.RewriteOwuiAPIKey = strings.TrimSpace(rwAI.owuiKey.Text)
 		next.RewriteOwuiModel = strings.TrimSpace(rwAI.owuiModel.Text)
 		next.RewriteCodexModel = rwAI.codexModelValue()
-		next.ClaudeToken = strings.TrimSpace(claudeTokenEdit.Text)
+		next.ClaudeToken = strings.TrimSpace(cleanAI.claudeToken.Text) // both tabs show the same
 		next.ClaudeModel = cleanAI.selectedClaudeModel() // the Rewrite tab's dropdown always shows the same
 		next.CleanerEndpoint = endpointEdit.Text
 		next.CleanerModel = modelEdit.Text
@@ -667,7 +669,7 @@ func buildSettingsWindow() fyne.Window {
 		cleanAI.owuiURL, cleanAI.owuiKey, cleanAI.owuiModel,
 		rwEndpointEdit, rwModelEdit, rwApiKeyEdit, rwTimeoutEdit,
 		rwAI.owuiURL, rwAI.owuiKey, rwAI.owuiModel,
-		claudeTokenEdit,
+		cleanAI.claudeToken, rwAI.claudeToken, logDaysEdit,
 	} {
 		e.OnSubmitted = func(string) { save() }
 	}
@@ -683,7 +685,7 @@ func buildSettingsWindow() fyne.Window {
 	// Every way the window goes away (Save, Cancel, Esc, the X) ends here:
 	// stop the level meter (release the mic) and allow a new window next time.
 	w.SetOnClosed(func() {
-		for _, f := range []*hotkeyField{dictHK, cleanHK, rwHK} {
+		for _, f := range []*hotkeyField{dictHK, cleanHK, rwHK, pasteHK} {
 			f.detach()
 		}
 		settingsTabs = nil

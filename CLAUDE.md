@@ -161,6 +161,13 @@ Windows ships two files: the portable `lucidtype.exe` and `lucidtype-setup.exe` 
 ## Warm mic (T.J., 2026-12-22; `warmmic.go`)
 Windows only. One capture stream runs in standby holding the last 450 ms; a press arms it (`ChunkedRecorder.arm`) instead of opening the mic. Anything a user should only notice on a real press (notices, input level, log lines) goes through `onceArmed`. It closes while the session is locked, never on idle (T.J. chose that over idle close). Every dictation paste gets a trailing space (T.J. chose every paste over only after sentence punctuation).
 
+## History, paste last and terms (T.J., 2026-12-22)
+- `history.go`: 7 days of words only (`history.jsonl` in the data folder): dictations, and Cleanup/Rewrite of selected text (T.J. asked for those). The newest entry is what the paste-last hotkey (default Ctrl+Alt+V) pastes. The tray item copies instead, because a tray click takes the focus.
+- `terms.go` / `ui_terms.go`: the Terms tab of Settings. "Comes out as" spellings are replaced after speech recognition in every mode; the terms are appended to the AI prompt (`terms_prompt.txt`, config `terms_prompt`). `unglueCause` separates "it'cause", which Parakeet glues together.
+- Settings tabs (T.J., 2026-12-22): Dictation, Audio, Cleanup, Rewrite, Terms, History, General. Each tab is one two-column form; explanations are one short line; AI setup steps sit behind **How to set up**. Keep new settings to that.
+- `logfile.go`: debug.log keeps `log_keep_days` days (default 7), trimmed at start, daily and when the setting changes. It holds the dictated words; T.J. keeps them for troubleshooting.
+- T.J. tabled replacing Fyne's file picker ("I can live with it for now").
+
 ## Releasing: the Mac build (T.J.'s rule, 2026-12-11)
 
 Pushing a `v*` tag runs `.github/workflows/release-mac.yml`, which builds, signs and notarizes the Mac zip
