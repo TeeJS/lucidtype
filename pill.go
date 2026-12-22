@@ -21,6 +21,7 @@ import (
 	"image/color"
 	"log"
 	"math"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -579,9 +580,16 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	stopIgnoring := ignoreHotkeyPresses(hk)
 	defer stopIgnoring()
 
-	if _, err := rec.Stop(); err != nil {
+	if !cancelled {
+		time.Sleep(releaseTail) // the last word is often still being said
+	}
+	pcm, err := rec.Stop()
+	if err != nil {
 		log.Printf("recording bar: recording failed: %v", err)
 		tellMicFailed(err)
+	}
+	if !cancelled && os.Getenv("LUCIDTYPE_DEBUG_WAV") != "" {
+		saveCapturedWAV(pcm)
 	}
 	stopRecordingIndicator()
 	<-col.done
@@ -674,7 +682,7 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		sess.close()
 		return
 	}
-	pastePillText(out)
+	pastePillText(withTrailingSpace(out))
 	log.Printf("recording bar: pasted %d chars (%s)", len(out), finish)
 	if errText != "" {
 		sess.showMessage(errText)

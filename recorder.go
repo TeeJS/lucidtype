@@ -22,6 +22,8 @@ import (
 	"log"
 	"os"
 	"runtime"
+	"sync/atomic"
+	"time"
 )
 
 // Audio format constants. Every OS's capture loop delivers exactly this
@@ -31,6 +33,11 @@ const (
 	captureChannels      uint16 = 1     // mono — speech doesn't benefit from stereo, and it halves the payload
 	captureBitsPerSample uint16 = 16    // 16-bit signed PCM — standard "studio" depth, plenty for voice
 )
+
+// releaseTail is how much longer a dictation keeps recording after the key
+// that ends it, because a release often lands while the last word is still
+// sounding.
+const releaseTail = 200 * time.Millisecond
 
 // Chunk is one VAD-bounded segment of audio to be transcribed. The Seq
 // field lets the downstream paste queue restore order if transcribe
@@ -68,6 +75,42 @@ type ChunkedRecorder struct {
 	// never opens a second microphone stream. Set before the worker starts;
 	// called on the recorder's thread, so it must be quick.
 	onLevel func(rms float64)
+
+	// Standby (the warm mic, warmmic.go); all unused on an ordinary
+	// recorder. arm is non-nil when the recorder was started in standby: it
+	// keeps only the last warmPreRollMs of audio until the channel is
+	// closed. The settings above are filled in before the close, which is
+	// what makes them safe to read on the recorder's thread.
+	arm      chan struct{}
+	deferred []func()     // onceArmed work waiting for the arm; recorder thread only
+	lastData atomic.Int64 // when the last frame arrived (UnixNano), to spot a dead stream
+	released func()       // called once by Stop, so the next standby can open
+}
+
+// isArmed reports whether this recorder is recording for the user: always
+// true for an ordinary one.
+func (r *ChunkedRecorder) isArmed() bool {
+	if r.arm == nil {
+		return true
+	}
+	select {
+	case <-r.arm:
+		return true
+	default:
+		return false
+	}
+}
+
+// onceArmed runs f now, or when the standby recorder is armed. Capture loops
+// use it for everything the user should only see or feel on a real press:
+// notices, the input level, the "recording from" log line. Call it from the
+// recorder's own thread.
+func (r *ChunkedRecorder) onceArmed(f func()) {
+	if r.isArmed() {
+		f()
+		return
+	}
+	r.deferred = append(r.deferred, f)
 }
 
 // StartChunkedRecording begins capturing and returns a recorder. The
@@ -78,9 +121,20 @@ type ChunkedRecorder struct {
 // silenceDurationMs controls how long a pause must last (in milliseconds)
 // before the recorder cuts a chunk boundary. Comes from config.
 func StartChunkedRecording(silenceDurationMs int) *ChunkedRecorder {
-	r := newChunkedRecorder(silenceDurationMs, nil)
-	go r.run()
-	return r
+	return startRecorder(newChunkedRecorder(silenceDurationMs, nil))
+}
+
+// startRecorder starts a recorder with the settings in want. With the warm
+// mic on, the already-open standby stream takes them over, so the recording
+// begins with the audio from just before the press. Otherwise the mic is
+// opened now.
+func startRecorder(want *ChunkedRecorder) *ChunkedRecorder {
+	if r := warm.take(want); r != nil {
+		return r
+	}
+	want.released = warm.release
+	go want.run()
+	return want
 }
 
 // Hands-free piece sizes. Hands-free pastes once at the end, so unlike
@@ -106,8 +160,7 @@ func StartHandsFreeRecording(silenceDurationMs int, onLevel func(rms float64)) *
 	r.longPieceFrames = handsFreeLongPieceMs / vadFrameMs
 	r.shortSilenceFrames = max(silenceDurationMs/vadFrameMs, 1)
 	r.maxPieceFrames = handsFreeMaxPieceMs / vadFrameMs
-	go r.run()
-	return r
+	return startRecorder(r)
 }
 
 // newChunkedRecorder builds a recorder without starting it, so the
@@ -144,6 +197,9 @@ func (r *ChunkedRecorder) Chunks() <-chan Chunk {
 func (r *ChunkedRecorder) Stop() ([]byte, error) {
 	close(r.stopCh)
 	<-r.doneCh
+	if r.released != nil {
+		r.released()
+	}
 	return r.fullPCM, r.err
 }
 
@@ -206,6 +262,11 @@ type chunker struct {
 	// calibLogged ensures we report the VAD's calibration result exactly
 	// once per recording (the frame where it flips to calibrated).
 	calibLogged bool
+
+	// Standby only: the newest audio from before the press, and whether the
+	// press has happened.
+	warmRing *frameRing
+	armed    bool
 }
 
 // 12 frames × 20 ms = 240 ms of pre-roll. Enough to cover the VAD
@@ -225,11 +286,37 @@ func newChunker(r *ChunkedRecorder, micName string) *chunker {
 		vad:        NewVAD(),
 		frameBytes: frameBytes,
 		preRoll:    newFrameRing(preRollFrames, frameBytes),
+		warmRing:   newFrameRing(warmPreRollMs/vadFrameMs, frameBytes),
+		armed:      r.arm == nil,
+	}
+}
+
+// armIfPressed turns a standby chunker into a recording one once its
+// recorder has been armed: run the deferred work, then feed the audio from
+// before the press through the normal path, oldest first.
+func (c *chunker) armIfPressed() {
+	if c.armed || !c.r.isArmed() {
+		return
+	}
+	c.armed = true
+	for _, f := range c.r.deferred {
+		f()
+	}
+	c.r.deferred = nil
+	var held bytes.Buffer
+	c.warmRing.appendTo(&held)
+	for held.Len() >= c.frameBytes {
+		frame := make([]byte, c.frameBytes)
+		_, _ = held.Read(frame)
+		c.processFrame(frame)
 	}
 }
 
 // logStats writes the end-of-recording summary line. captureLoop defers it.
 func (c *chunker) logStats() {
+	if !c.armed {
+		return // a standby stream that was never used
+	}
 	log.Printf("recording stopped: %d chunk(s) sent, %d ms of voice, loudest level %.0f RMS (speech threshold %.0f) on %q",
 		c.chunksSent, c.totalVoiced*vadFrameMs, c.peakRMS, c.vad.Threshold(), c.micName)
 }
@@ -277,6 +364,14 @@ func (c *chunker) emit() {
 }
 
 func (c *chunker) processFrame(frame []byte) {
+	c.r.lastData.Store(time.Now().UnixNano())
+	if !c.armed {
+		c.armIfPressed()
+		if !c.armed {
+			c.warmRing.push(frame)
+			return
+		}
+	}
 	// Always append to full buffer for test.wav.
 	c.fullBuf.Write(frame)
 
@@ -370,6 +465,7 @@ func (c *chunker) cutIfTooLong() {
 // silence was detected (they released the hotkey, that's the definitive
 // boundary), unless the noise gate says it's not speech.
 func (c *chunker) finish() {
+	c.armIfPressed() // a tap: pressed and released before another frame came in
 	if c.chunkBuf.Len() > 0 && !keepChunk(c.voicedFrames, true) {
 		log.Printf("final chunk dropped by noise gate: only %d ms of voice", c.voicedFrames*vadFrameMs)
 	} else if c.chunkBuf.Len() > 0 {

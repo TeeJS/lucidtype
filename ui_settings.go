@@ -284,6 +284,9 @@ func buildSettingsWindow() fyne.Window {
 		}
 	}
 
+	keepMicOpen := widget.NewCheck("Keep the microphone open between recordings", nil)
+	keepMicOpen.SetChecked(!current.CloseMicBetweenRecordings)
+
 	stopMeter, startMeter := mic.StopMeter, mic.StartMeter
 	showMeter := widget.NewCheck("Test microphone (show live input level)", func(on bool) {
 		if on {
@@ -292,8 +295,7 @@ func buildSettingsWindow() fyne.Window {
 			stopMeter()
 		}
 	})
-	audioTab := container.NewVBox(
-		group("Microphone",
+	micGroup := []fyne.CanvasObject{
 			widget.NewLabel("Capture device:"),
 			micCombo,
 			hint(micDefaultHint), // per OS: platform_<os>.go
@@ -303,8 +305,12 @@ func buildSettingsWindow() fyne.Window {
 			showMeter,
 			levelBar,
 			hint("(Speak and watch the bar. Flat bar = the mic isn't hearing you; raise the level or pick another device.)"),
-		),
-	)
+	}
+	if warmMicSupported {
+		micGroup = append(micGroup, keepMicOpen,
+			hint("(Keeps the half second before you press, so your first words aren't cut off. That audio stays in memory and is thrown away unless you press. Windows shows the mic as in use, and may not sleep on its own. The mic closes while the PC is locked.)"))
+	}
+	audioTab := container.NewVBox(group("Microphone", micGroup...))
 
 	// ---------------- Cleanup tab ----------------
 	cleanHK := newHotkeyField(hotkeyActionCleanup, current.CleanupHotkeyModifiers, current.CleanupHotkeyKey, settingsWinFn)
@@ -465,6 +471,7 @@ func buildSettingsWindow() fyne.Window {
 		engine.apply(&next)
 		next.MicDeviceID, next.MicDeviceName = mic.SelectedID(), mic.SelectedName()
 		next.MicVolumeManage = manageVolume.Checked
+		next.CloseMicBetweenRecordings = !keepMicOpen.Checked
 		next.MicVolume = int(volSlider.Value)
 		// Apply the level right away so the change is visible in Windows
 		// immediately, not only on the next recording.
