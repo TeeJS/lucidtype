@@ -315,6 +315,26 @@ const (
 	canPressEnter     = true
 )
 
+// sendBackspace deletes one character. It is used while the hotkey is held, so
+// Ctrl (which would delete a whole word) is lifted around it, like sendChord.
+func sendBackspace() error {
+	const vkBack = 0x08
+	var seq []keyboardInput
+	var held []uint16
+	for _, vk := range []uint16{vkControl, vkShift, vkMenu, vkLWin, vkRWin} {
+		if isKeyDown(vk) {
+			held = append(held, vk)
+			seq = append(seq, keyboardInput{Type: inputKeyboard, Vk: vk, Flags: keyeventfKeyup})
+		}
+	}
+	seq = append(seq, keyboardInput{Type: inputKeyboard, Vk: vkBack},
+		keyboardInput{Type: inputKeyboard, Vk: vkBack, Flags: keyeventfKeyup})
+	for _, vk := range held {
+		seq = append(seq, keyboardInput{Type: inputKeyboard, Vk: vk})
+	}
+	return sendInputs(seq)
+}
+
 // sendEnter presses Enter, once no modifier is held (Shift+Enter or
 // Ctrl+Enter would do something else).
 func sendEnter() error {

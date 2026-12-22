@@ -67,6 +67,9 @@ var talkingAbout = map[string]bool{
 	"extra": true, "oxford": true, "serial": true, "brand": true, "of": true,
 }
 
+// compoundAfter marks "comma separated" and the like, which name a thing.
+var compoundAfter = regexp.MustCompile(`(?i)^(-| (separated?|delimited|splice)\b)`)
+
 // spokenFormatting replaces the spoken commands. It can return text that
 // starts or ends with line breaks, so callers must not TrimSpace the result.
 func spokenFormatting(text string) string {
@@ -80,8 +83,13 @@ func spokenFormatting(text string) string {
 		}
 		before, command, after := rest[:loc[0]], strings.ToLower(rest[loc[0]:loc[1]]), rest[loc[1]:]
 		words := strings.Fields(out.String() + before)
-		if len(words) > 0 && talkingAbout[strings.ToLower(strings.TrimRight(words[len(words)-1], ",.;:!?"))] {
-			out.WriteString(rest[:loc[1]])
+		discussed := len(words) > 0 && talkingAbout[strings.ToLower(strings.TrimRight(words[len(words)-1], ",.;:!?"))]
+		if discussed || compoundAfter.MatchString(after) {
+			kept := rest[:loc[1]]
+			if capitalize {
+				kept, capitalize = capitalizeFirst(kept), false
+			}
+			out.WriteString(kept)
 			rest = after
 			continue
 		}

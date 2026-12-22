@@ -389,7 +389,11 @@ watch:
 		log.Print("dictation: review cancelled; nothing pasted")
 		return
 	}
-	edited := trimDictation(res.edited)
+	edited := strings.TrimSpace(res.edited)
+	if edited != "" {
+		lead, trail := edgeWhitespace(text) // line breaks asked for by voice
+		edited = lead + edited + trail
+	}
 	recordDictation(text, edited)
 	if edited == "" {
 		return
@@ -670,6 +674,7 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 		// recording, and one notice at the end says "press Cmd+V".
 		clipOnly := clipboardOnly()
 		collected := ""
+		spaceAfter := false // our last paste ended in a space we added
 		var heard []string // the whole recording, for the history
 		defer func() { recordDictation(joinPieces(heard), "") }()
 		for chunk := range rec.Chunks() {
@@ -685,6 +690,16 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 			// A trailing space keeps the next piece, or the next dictation,
 			// from being glued onto this one.
 			text = withTrailingSpace(text)
+			// "comma" said after a pause belongs to the word already pasted,
+			// so take back the space that followed it.
+			if spaceAfter && strings.HasPrefix(text, ",") {
+				if clipOnly {
+					collected = strings.TrimSuffix(collected, " ")
+				} else if err := sendBackspace(); err != nil {
+					log.Printf("chunk %d: couldn't remove the space before a comma: %v", chunk.Seq, err)
+				}
+			}
+			spaceAfter = strings.HasSuffix(text, " ")
 			if clipOnly {
 				if err := writeClipboardText(collected + text); err != nil {
 					log.Printf("chunk %d clipboard write failed: %v", chunk.Seq, err)

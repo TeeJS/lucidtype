@@ -642,6 +642,9 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 			text, finish = body, pillFinishStyle
 		}
 	}
+	if strings.TrimSpace(text) == "" {
+		finish = pillFinishRaw // only line breaks: nothing for the AI to do
+	}
 	out, errText := text, ""
 	if finish != pillFinishRaw {
 		option := "cleanup"
@@ -689,7 +692,9 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 					"The AI step failed ("+err.Error()+"). Settings opens next so you can fix it.", tab)
 			}
 		} else {
-			out = strings.TrimSpace(res)
+			// Line breaks asked for by voice at either end survive the AI.
+			lead, trail := edgeWhitespace(text)
+			out = lead + strings.TrimSpace(res) + trail
 		}
 	}
 	if speechFailed {

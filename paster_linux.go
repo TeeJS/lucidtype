@@ -155,6 +155,16 @@ const (
 	canPressEnter     = true
 )
 
+// sendBackspace deletes one character. The hotkey may still be held; on
+// Wayland LucidType can't lift its keys.
+func sendBackspace() error {
+	k, err := keyboard()
+	if err != nil {
+		return err
+	}
+	return k.Chord(uinput.KeyBackspace)
+}
+
 // sendEnter presses Enter once the hotkey's own keys are up again.
 func sendEnter() error {
 	k, err := keyboard()

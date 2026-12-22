@@ -71,6 +71,9 @@ const (
 
 func sendEnter() error { return nil }
 
+// sendBackspace isn't built for the Mac yet.
+func sendBackspace() error { return errors.New("not supported on the Mac") }
+
 // sendCtrlC presses Cmd+C (copy) in the frontmost app. Same flag handling as
 // sendCtrlV, so it can't turn into Ctrl+Cmd+C or a bare "c".
 func sendCtrlC() error {
