@@ -579,6 +579,9 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	stopIgnoring := ignoreHotkeyPresses(hk)
 	defer stopIgnoring()
 
+	if !cancelled {
+		time.Sleep(releaseTail) // the last word is often still being said
+	}
 	if _, err := rec.Stop(); err != nil {
 		log.Printf("recording bar: recording failed: %v", err)
 		tellMicFailed(err)
@@ -674,7 +677,7 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		sess.close()
 		return
 	}
-	pastePillText(out)
+	pastePillText(withTrailingSpace(out))
 	log.Printf("recording bar: pasted %d chars (%s)", len(out), finish)
 	if errText != "" {
 		sess.showMessage(errText)

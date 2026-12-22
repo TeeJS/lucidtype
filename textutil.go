@@ -1,4 +1,4 @@
-// textutil.go: line-ending helpers shared by the UI and the paste path.
+// textutil.go: small text helpers shared by the UI and the paste path.
 package main
 
 import "strings"
@@ -14,4 +14,14 @@ func toLF(s string) string {
 // Collapse any existing "\r\n" to "\n" first so we never double to "\r\r\n".
 func toCRLF(s string) string {
 	return strings.ReplaceAll(toLF(s), "\n", "\r\n")
+}
+
+// withTrailingSpace adds a space after dictated text, so the next thing
+// dictated or typed isn't glued onto it. Text already ending in a space or a
+// line break is left alone, as is nothing at all.
+func withTrailingSpace(s string) string {
+	if s == "" || strings.HasSuffix(s, " ") || strings.HasSuffix(s, "\n") {
+		return s
+	}
+	return s + " "
 }

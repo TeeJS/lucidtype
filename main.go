@@ -104,6 +104,7 @@ func main() {
 	// Start the kept-open Claude now, so the first cleanup is already fast
 	// (Windows only, and only if Cleanup or Rewrite uses Claude).
 	syncKeptClaude(cfg)
+	startWarmMic()
 	runUI()
 	stopKeptClaude()
 	stopSpeechEngine()
@@ -267,6 +268,7 @@ func runPushToTalk(hk *platformHotkey, debounceWindow time.Duration) {
 	consumerDone := startStreamingConsumer(rec)
 
 	waitForRelease(hk, debounceWindow)
+	time.Sleep(releaseTail) // the last word is often still being said
 
 	// Genuine release: stop the recorder, then wait for the consumer to finish
 	// transcribing + pasting every chunk before accepting the next press, so a
@@ -322,6 +324,7 @@ func runContinuousDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	}
 
 	// Stop capture and drain the consumer before reading the final text.
+	time.Sleep(releaseTail)
 	pcm, err := rec.Stop()
 	stopRecordingIndicator()
 	if err != nil {
@@ -386,7 +389,7 @@ watch:
 	// Clipboard FIRST so the text survives even if the paste misfires, THEN
 	// restore focus and paste at the cursor. We don't restore the prior
 	// clipboard — leaving the dictation on it is the recoverable default.
-	if err := writeClipboardText(edited); err != nil {
+	if err := writeClipboardText(withTrailingSpace(edited)); err != nil {
 		log.Printf("dictation: clipboard write failed: %v", err)
 	}
 	restoreSourceApp(src)
@@ -588,11 +591,9 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 			if !ok {
 				continue
 			}
-			// Chunks after the first get a leading space so they read as a
-			// flowing sentence rather than glued-together words.
-			if pasted > 0 {
-				text = " " + text
-			}
+			// A trailing space keeps the next piece, or the next dictation,
+			// from being glued onto this one.
+			text = withTrailingSpace(text)
 			if clipOnly {
 				if err := writeClipboardText(collected + text); err != nil {
 					log.Printf("chunk %d clipboard write failed: %v", chunk.Seq, err)

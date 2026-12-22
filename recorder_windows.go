@@ -75,26 +75,34 @@ func (r *ChunkedRecorder) captureLoop() ([]byte, error) {
 	cfg := currentConfig()
 	device, mic, err := acquireCaptureDevice(deviceEnumerator, cfg.MicDeviceID, cfg.MicDeviceName)
 	if err != nil {
-		showTrayNotice("Microphone didn't open", "LucidType couldn't open a microphone: "+err.Error(), true)
+		r.onceArmed(func() {
+			showTrayNotice("Microphone didn't open", "LucidType couldn't open a microphone: "+err.Error(), true)
+		})
 		return nil, err
 	}
 	defer device.Release()
-	log.Printf("mic: recording from %q (matched by %s)", mic.Name, mic.MatchedBy)
-	if mic.Missing {
-		go noticeThenSettings("Microphone not found",
-			fmt.Sprintf("Couldn't find %q, so LucidType is listening on %q instead. Settings opens when you stop, so you can pick your mic.", mic.Wanted, mic.Name), false, "Audio")
-	}
+	r.onceArmed(func() {
+		log.Printf("mic: recording from %q (matched by %s)", mic.Name, mic.MatchedBy)
+		if mic.Missing {
+			go noticeThenSettings("Microphone not found",
+				fmt.Sprintf("Couldn't find %q, so LucidType is listening on %q instead. Settings opens when you stop, so you can pick your mic.", mic.Wanted, mic.Name), false, "Audio")
+		}
+	})
 
 	// 3a. If the user opted to manage the input level, set it before capturing
 	//     so the recording level is consistent regardless of what other apps
 	//     did to the Windows mic volume. Best-effort: a failure just leaves the
 	//     level as-is and we carry on.
 	if cfg.MicVolumeManage {
-		if err := setDeviceVolume(device, cfg.MicVolume); err != nil {
-			log.Printf("mic: could not set input level to %d%%: %v", cfg.MicVolume, err)
-		} else {
-			log.Printf("mic: set input level to %d%%", cfg.MicVolume)
-		}
+		// On a press, not when a standby stream opens: LucidType shouldn't
+		// move the system level while nobody is dictating.
+		r.onceArmed(func() {
+			if err := setDeviceVolume(device, cfg.MicVolume); err != nil {
+				log.Printf("mic: could not set input level to %d%%: %v", cfg.MicVolume, err)
+			} else {
+				log.Printf("mic: set input level to %d%%", cfg.MicVolume)
+			}
+		})
 	}
 
 	// 4. Activate IAudioClient.

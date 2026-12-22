@@ -158,6 +158,9 @@ Windows ships two files: the portable `lucidtype.exe` and `lucidtype-setup.exe` 
 - **"Start LucidType now" hands the exe to explorer.exe** so it starts un-elevated. If Setup was approved with a different administrator account it may start under that account.
 - A release passes `-Sign { ... }` so the uninstaller and the setup are both signed. No auto-update; a portable copy's settings are not imported (first run shows setup).
 
+## Warm mic (T.J., 2026-12-22; `warmmic.go`)
+Windows only. One capture stream runs in standby holding the last 450 ms; a press arms it (`ChunkedRecorder.arm`) instead of opening the mic. Anything a user should only notice on a real press (notices, input level, log lines) goes through `onceArmed`. It closes while the session is locked, never on idle (T.J. chose that over idle close). Every dictation paste gets a trailing space (T.J. chose every paste over only after sentence punctuation).
+
 ## Releasing: the Mac build (T.J.'s rule, 2026-12-11)
 
 Pushing a `v*` tag runs `.github/workflows/release-mac.yml`, which builds, signs and notarizes the Mac zip
