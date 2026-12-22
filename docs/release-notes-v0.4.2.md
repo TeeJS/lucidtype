@@ -12,7 +12,7 @@
 ## Your first words aren't cut off any more (Windows)
 
 - LucidType now keeps the microphone open between recordings and holds the last half second in memory, so a recording starts with what you said just before you pressed the key. That audio is thrown away unless you press.
-- Windows shows the microphone as in use while LucidType runs, and may not go to sleep on its own. The mic closes while the PC is locked. To turn this off, untick **Keep the microphone open between recordings** on the Audio tab of Settings.
+- Windows shows the microphone as in use while LucidType runs, and may not go to sleep on its own. The mic closes while the PC is locked. To turn this off, untick **Keep the microphone open** on the Audio tab of Settings.
 
 ## Other dictation changes
 

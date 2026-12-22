@@ -26,7 +26,7 @@ Four hotkeys, the same on Windows, Mac and Linux. You can change them in Setting
 
 In the hands-free modes a small recording bar appears at the bottom of the screen. It has a level meter, **Raw | Cleanup | Style▾** to change the result for this recording, and **X** to throw the recording away. The bar never takes the cursor away from the app you're typing in. You can drag it by its **⋮** handle, and **Reset recording bar position** in the tray menu puts it back.
 
-**Your first words are kept (Windows).** LucidType keeps the microphone open and holds the last half second in memory, so a recording starts with what you said just before you pressed the key. That audio is thrown away unless you press. The mic closes while the PC is locked. While it is open, Windows shows the mic as in use and may not sleep on its own; to turn this off, untick **Keep the microphone open between recordings** on the Audio tab of Settings.
+**Your first words are kept (Windows).** LucidType keeps the microphone open and holds the last half second in memory, so a recording starts with what you said just before you pressed the key. That audio is thrown away unless you press. The mic closes while the PC is locked. While it is open, Windows shows the mic as in use and may not sleep on its own; to turn this off, untick **Keep the microphone open** on the Audio tab of Settings.
 
 Dictation also keeps recording for a moment after you stop, and adds a space after what it pastes so the next sentence doesn't run into it.
 
