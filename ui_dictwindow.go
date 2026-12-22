@@ -128,13 +128,14 @@ func (s *dictSession) build() {
 // append adds one transcript fragment (flowing prose) and keeps the end of
 // the text in view. Safe to call from any goroutine.
 func (s *dictSession) append(text string) {
-	if strings.TrimSpace(text) == "" {
+	if text == "" {
 		return
 	}
 	fyne.Do(func() {
 		existing := s.edit.Text
 		sep := ""
-		if existing != "" && !strings.HasSuffix(existing, " ") && !strings.HasSuffix(existing, "\n") {
+		if existing != "" && !strings.HasSuffix(existing, " ") && !strings.HasSuffix(existing, "\n") &&
+			!strings.HasPrefix(text, "\n") && !strings.HasPrefix(text, ",") {
 			sep = " "
 		}
 		s.edit.SetText(existing + sep + toLF(text))

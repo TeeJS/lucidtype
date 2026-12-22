@@ -177,6 +177,12 @@ type Config struct {
 	// Terms are names and terms imported from a CSV file (terms.go).
 	// TermsPrompt replaces the sentence they are listed under in the AI
 	// instructions; empty (the normal case) means terms_prompt.txt.
+	// RemoveFillers drops "um" and "uh"; SpokenFormatting turns spoken
+	// "comma", "new line" and "new paragraph" into what they name
+	// (tidy.go). Both work without AI and are off unless switched on.
+	RemoveFillers    bool `json:"remove_fillers,omitempty"`
+	SpokenFormatting bool `json:"spoken_formatting,omitempty"`
+
 	Terms       []Term `json:"terms,omitempty"`
 	TermsPrompt string `json:"terms_prompt,omitempty"`
 
@@ -564,6 +570,8 @@ func LoadConfig() (Config, string, bool) {
 	if fromFile.PasteLastHotkeyKey != "" {
 		cfg.PasteLastHotkeyKey = fromFile.PasteLastHotkeyKey
 	}
+	cfg.RemoveFillers = fromFile.RemoveFillers
+	cfg.SpokenFormatting = fromFile.SpokenFormatting
 	cfg.Terms = fromFile.Terms
 	cfg.TermsPrompt = fromFile.TermsPrompt
 

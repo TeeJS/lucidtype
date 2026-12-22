@@ -341,7 +341,7 @@ func runContinuousDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		saveCapturedWAV(pcm)
 	}
 
-	text := strings.TrimSpace(sess.text())
+	text := trimDictation(sess.text())
 	sess.close()
 	rememberDictation(text)
 	if text == "" {
@@ -388,7 +388,7 @@ watch:
 		log.Print("dictation: review cancelled; nothing pasted")
 		return
 	}
-	edited := strings.TrimSpace(res.edited)
+	edited := trimDictation(res.edited)
 	recordDictation(text, edited)
 	if edited == "" {
 		return
@@ -656,7 +656,7 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 		clipOnly := clipboardOnly()
 		collected := ""
 		var heard []string // the whole recording, for the history
-		defer func() { recordDictation(strings.Join(heard, " "), "") }()
+		defer func() { recordDictation(joinPieces(heard), "") }()
 		for chunk := range rec.Chunks() {
 			text, ok, err := transcribeChunkErr(cfg, chunk)
 			if err != nil {
@@ -766,7 +766,8 @@ func transcribeChunkErr(cfg Config, chunk Chunk) (string, bool, error) {
 		log.Printf("chunk %d skipped (likely silence hallucination): %q", chunk.Seq, text)
 		return "", false, nil
 	}
-	return applyTerms(unglueCause(text), cfg.Terms), true, nil
+	text = tidyTranscript(applyTerms(unglueCause(text), cfg.Terms), cfg)
+	return text, text != "", nil // "" = nothing but "um"
 }
 
 // isLikelyHallucination lives in noisegate.go (ported from Bedrock Panel).

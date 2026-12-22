@@ -247,6 +247,16 @@ func buildSettingsWindow() fyne.Window {
 		checkRow,
 		wyomingHintRow,
 	)
+	// Changes made to the words without AI (tidy.go), in every mode.
+	removeFillersCheck := widget.NewCheck("Remove \"um\" and \"uh\"", nil)
+	removeFillersCheck.SetChecked(current.RemoveFillers)
+	spokenCheck := widget.NewCheck("Type spoken \"comma\" and \"new line\"", nil)
+	spokenCheck.SetChecked(current.SpokenFormatting)
+	dictationRows = append(dictationRows,
+		row("Tidy up:", removeFillersCheck),
+		rightRow(spokenCheck),
+		rightRow(narrowHint("(Also \"new paragraph\". No AI needed.)")),
+	)
 	dictationTab := form(dictationRows...)
 	// ---------------- Audio tab ----------------
 	// Microphone chooser + live level bar (shared with the setup window).
@@ -461,6 +471,7 @@ func buildSettingsWindow() fyne.Window {
 		}
 		next.WhisperPort = p
 		next.Language = languageEdit.Text
+		next.RemoveFillers, next.SpokenFormatting = removeFillersCheck.Checked, spokenCheck.Checked
 		engine.apply(&next)
 		next.MicDeviceID, next.MicDeviceName = mic.SelectedID(), mic.SelectedName()
 		next.MicVolumeManage = manageVolume.Checked

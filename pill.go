@@ -501,7 +501,7 @@ type pillCollector struct {
 func (c *pillCollector) text() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return strings.Join(c.parts, " ")
+	return joinPieces(c.parts)
 }
 
 func (c *pillCollector) failed() bool {
@@ -602,7 +602,7 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		return
 	}
 
-	text := strings.TrimSpace(col.text())
+	text := trimDictation(col.text())
 	speechFailed := col.failed()
 	if text == "" {
 		// Silence, only a known Whisper hallucination, or nothing got

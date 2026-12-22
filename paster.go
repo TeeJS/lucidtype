@@ -67,7 +67,7 @@ func pasteWith(text string, send func() error) error {
 	}
 
 	// Put our text on the clipboard.
-	if err := writeClipboardText(text); err != nil {
+	if err := writeClipboardText(platformEOL(text)); err != nil {
 		return fmt.Errorf("set clipboard: %w", err)
 	}
 
