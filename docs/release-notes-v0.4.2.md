@@ -1,5 +1,16 @@
 # LucidType v0.4.2
 
+## Your first words aren't cut off any more (Windows)
+
+- LucidType now keeps the microphone open between recordings and holds the last half second in memory, so a recording starts with what you said just before you pressed the key. That audio is thrown away unless you press.
+- Windows shows the microphone as in use while LucidType runs, and may not go to sleep on its own. The mic closes while the PC is locked. To turn this off, untick **Keep the microphone open between recordings** on the Audio tab of Settings.
+
+## Other dictation changes
+
+- Recording continues for a moment after you stop, so the last word isn't clipped.
+- A space is added after everything dictation pastes, so your next sentence doesn't run into it.
+- Cleanup's standard prompt now adds question marks to questions worded as statements, and spells out "'cause", "gotta", "gonna", "wanna" and "kinda". **If you have edited your Cleanup prompt, it is left as you wrote it**; add the rules yourself if you want them. Raw mode doesn't use the AI, so it types what the speech server heard.
+
 ## Faster Cleanup and Rewrite with Claude
 
 - **Claude answers in about a second instead of about four** (Windows). LucidType now keeps one Claude Code running in the background while it is open, instead of starting a new one for every request. It uses about 160 MB of memory and closes when LucidType closes.
@@ -27,7 +38,7 @@
 ## Good to know
 
 - Each request is still sent to Claude on its own. LucidType wipes Claude's memory after every answer and checks that it worked; if anything looks wrong it starts a fresh Claude for that request.
-- Your prompts are unchanged.
+- Rewrite's prompts are unchanged.
 - If your Codex is set up to use another provider (a company proxy, Azure, a local server), LucidType keeps using your Codex settings so that still works. The plugin and instruction savings still apply.
 - **The first request after a break can be much slower if Codex is installed on a hard disk** that goes to sleep (a USB drive, for example). Codex is one 284 MB program, and Windows has to read it again: measured 16 seconds on a USB hard disk against 6 on an SSD. Installing Codex on your SSD fixes it; LucidType can't.
 - The one-line instruction can be changed with `codex_instructions` in `config.json`. There is no need to: your Cleanup and Rewrite prompts are sent as before.
