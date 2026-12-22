@@ -53,6 +53,7 @@ func (w *warmMicManager) run() {
 	defer ticker.Stop()
 	var devices string
 	var devicesAt time.Time
+	closed := false // closed because it isn't wanted, e.g. the PC is locked
 	for {
 		cfg := currentConfig()
 		// Not before setup is finished: a new user hasn't chosen a mic, or
@@ -60,6 +61,16 @@ func (w *warmMicManager) run() {
 		want := !cfg.CloseMicBetweenRecordings && !cfg.SetupPending && !sessionLocked()
 		if want && time.Since(devicesAt) >= warmDevicesEvery {
 			devices, devicesAt = captureFingerprint(), time.Now()
+		}
+		// Only these changes are logged: a new stream opens after every
+		// recording, and that would fill the log.
+		if want == closed {
+			closed = !want
+			if closed {
+				log.Print("warm mic: closed (PC locked, turned off, or setup open)")
+			} else {
+				log.Print("warm mic: open again")
+			}
 		}
 		w.check(want, cfg.MicDeviceID+"|"+cfg.MicDeviceName+"|"+devices)
 
