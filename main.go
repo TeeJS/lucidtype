@@ -525,7 +525,7 @@ func registerPasteLastHotkey(stop <-chan struct{}, done chan<- struct{}) {
 func pasteLast() {
 	text := lastDictationText()
 	if text == "" {
-		showTrayNotice("LucidType", "There's no dictation to paste yet.", false)
+		showTrayNotice("LucidType", "There's nothing to paste yet.", false)
 		return
 	}
 	if clipboardOnly() {
@@ -547,7 +547,7 @@ func pasteLast() {
 func copyLast() {
 	text := lastDictationText()
 	if text == "" {
-		showTrayNotice("LucidType", "There's no dictation to copy yet.", false)
+		showTrayNotice("LucidType", "There's nothing to copy yet.", false)
 		return
 	}
 	copyForUser(text)

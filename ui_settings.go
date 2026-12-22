@@ -417,7 +417,7 @@ func buildSettingsWindow() fyne.Window {
 	settingsLoc := newSettingsLocationUI()
 
 	// History and "paste last".
-	keepHistory := widget.NewCheck("Keep a 7-day history of what you dictate", nil)
+	keepHistory := widget.NewCheck("Keep a 7-day history of what you dictate and clean up", nil)
 	keepHistory.SetChecked(!current.HistoryOff)
 	pasteHK := newHotkeyField(hotkeyActionPasteLast, current.PasteLastHotkeyModifiers, current.PasteLastHotkeyKey, settingsWinFn)
 	pasteHK.onLayout = relayout
@@ -468,7 +468,7 @@ func buildSettingsWindow() fyne.Window {
 			keepHistory,
 			container.NewHBox(widget.NewButton("Open history", openHistory)),
 			form(row("Paste last hotkey:", pasteHK.box)),
-			hint("(Keeps the words only, never the audio, on this PC. Text you select for Cleanup or Rewrite is not saved. The hotkey pastes your last dictation again. Everything applies when you press Save.)"),
+			hint("(Keeps the words only, never the audio, on this PC. This includes text you select for Cleanup or Rewrite, as it was and as it came out. The hotkey pastes the newest entry again. Everything applies when you press Save.)"),
 		),
 		widget.NewSeparator(),
 		group("Names and terms",

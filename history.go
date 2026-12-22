@@ -1,6 +1,6 @@
-// history.go: the 7-day dictation history, and the last dictation for "paste
-// last". Only words are kept, never audio, and only what you dictated: text you
-// select for Cleanup or Rewrite is not recorded.
+// history.go: the 7-day history (what you dictated, and what you ran through
+// Cleanup or Rewrite), and the newest entry for "paste last". Only words are
+// kept, never audio.
 //
 // The file is history.jsonl in the data folder, one JSON object per line. It is
 // small (a week of speech), so every change just rewrites it.
@@ -23,11 +23,12 @@ const historyKeep = 7 * 24 * time.Hour
 
 const historyFilename = "history.jsonl"
 
-// historyEntry is one dictation.
+// historyEntry is one dictation, or one Cleanup or Rewrite of selected text.
 type historyEntry struct {
 	Time time.Time `json:"time"`
-	// Heard is the transcript. Final is what was pasted after Cleanup or a
-	// Style; empty when it was pasted as heard, or not pasted at all.
+	// Heard is the transcript, or the text that was selected. Final is what was
+	// pasted after Cleanup or a Style; empty when nothing was changed, or
+	// nothing was pasted.
 	Heard string `json:"heard"`
 	Final string `json:"final,omitempty"`
 }

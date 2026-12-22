@@ -101,7 +101,7 @@ func runUI() {
 			fyne.NewMenuItemSeparator(),
 			trayModeItem,
 			trayResetBarItem,
-			fyne.NewMenuItem("Copy last dictation", func() { go copyLast() }),
+			fyne.NewMenuItem("Copy last", func() { go copyLast() }),
 			fyne.NewMenuItem("History…", openHistory),
 			fyne.NewMenuItem("Settings…", OpenSettings),
 			fyne.NewMenuItem("Run setup again…", OpenSetup),

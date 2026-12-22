@@ -1,5 +1,5 @@
 // ui_history.go: the History window (tray → History…): the last 7 days of
-// dictations, newest first. Pick one to copy it, or to clean it up again in
+// dictations and cleanups, newest first. Pick one to copy it, or to clean it up again in
 // the review window.
 package main
 
@@ -39,7 +39,7 @@ func openHistory() {
 	selected := -1
 	copyBtn := widget.NewButton("Copy", func() { go copyForUser(entries[selected].Text()) })
 	copyBtn.Importance = widget.HighImportance
-	copyHeardBtn := widget.NewButton("Copy as heard", func() { go copyForUser(entries[selected].Heard) })
+	copyHeardBtn := widget.NewButton("Copy original", func() { go copyForUser(entries[selected].Heard) })
 	redoBtn := widget.NewButton("Clean up again…", func() { go redoFromHistory(entries[selected].Heard) })
 	for _, b := range []*widget.Button{copyBtn, copyHeardBtn, redoBtn} {
 		b.Disable()
@@ -67,7 +67,7 @@ func openHistory() {
 	}
 
 	clearBtn := widget.NewButton("Clear history…", func() {
-		dialog.ShowConfirm("Clear history", "Delete every saved dictation? This can't be undone.", func(ok bool) {
+		dialog.ShowConfirm("Clear history", "Delete the whole history? This can't be undone.", func(ok bool) {
 			if !ok {
 				return
 			}
@@ -81,7 +81,7 @@ func openHistory() {
 	})
 
 	details := container.NewGridWithRows(2,
-		container.NewBorder(widget.NewLabel("As heard:"), nil, nil, nil, heard),
+		container.NewBorder(widget.NewLabel("Original:"), nil, nil, nil, heard),
 		container.NewBorder(widget.NewLabel("After Cleanup or a Style:"), nil, nil, nil, final),
 	)
 	buttons := container.NewBorder(nil, nil, clearBtn, container.NewHBox(copyHeardBtn, redoBtn, copyBtn))

@@ -203,6 +203,7 @@ func runReviewFlow(startOption string) {
 	edited = leading + edited + trailing
 
 	// (3) Return focus to the source window, then paste over the selection.
+	recordDictation(original, edited)
 	restoreSourceApp(src)
 	time.Sleep(100 * time.Millisecond) // let focus/caret settle before pasting
 	if err := writeClipboardText(edited); err != nil {

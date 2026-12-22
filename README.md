@@ -13,7 +13,7 @@ Four hotkeys, the same on Windows, Mac and Linux. You can change them in Setting
 | **Ctrl+Space** | **Dictate** | Speak; the text is pasted at your cursor. |
 | **Ctrl+Shift+Space** | **Cleanup** | Select text first. Grammar, spelling, punctuation and filler words are fixed. |
 | **Alt+Shift+Space** (Mac: Option+Shift+Space) | **Rewrite** | Select text first. It's rewritten as Professional, Concise, Confident or your own Custom style. |
-| **Ctrl+Alt+V** (Mac: Option+Ctrl+V) | **Paste last** | Your last dictation is pasted again. |
+| **Ctrl+Alt+V** (Mac: Option+Ctrl+V) | **Paste last** | Your last dictation or cleanup is pasted again. |
 
 **Cleanup and Rewrite open a review window first.** It shows your original, with the changed words in red, and the proposed text, which you can edit. You can switch styles or press **Refine** there. Nothing replaces your selection until you press **Apply**.
 
@@ -30,7 +30,7 @@ In the hands-free modes a small recording bar appears at the bottom of the scree
 
 Dictation also keeps recording for a moment after you stop, and adds a space after what it pastes so the next sentence doesn't run into it.
 
-**History, paste last and your own terms.** The tray menu's **History…** shows the last 7 days of dictations (words only, never audio; turn it off on the General tab of Settings), and **Copy last dictation** puts the newest one on the clipboard. On the same tab you can import a CSV of names and terms: the term first, then how it often comes out wrong. Those are corrected in every mode, and Cleanup and Rewrite are told the spellings.
+**History, paste last and your own terms.** The tray menu's **History…** shows the last 7 days of what you dictated and cleaned up or rewrote (words only, never audio; turn it off on the General tab of Settings), and **Copy last** puts the newest one on the clipboard. On the same tab you can import a CSV of names and terms: the term first, then how it often comes out wrong. Those are corrected in every mode, and Cleanup and Rewrite are told the spellings.
 
 **Stray sounds aren't typed.** Speech servers sometimes turn a breath, click or cough into a stock phrase ("Thanks for watching!", "Mm-hmm", a lone "Yeah" or "Yes"). LucidType drops a piece that is nothing but one of those. A sentence that contains one ("Yes, send it.") is kept. A lone "yes" you really meant, said by itself between pauses, is dropped too, so type that one.
 
