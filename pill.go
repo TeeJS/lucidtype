@@ -683,6 +683,7 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		return
 	}
 	pastePillText(withTrailingSpace(out))
+	recordDictation(text, out)
 	log.Printf("recording bar: pasted %d chars (%s)", len(out), finish)
 	if errText != "" {
 		sess.showMessage(errText)

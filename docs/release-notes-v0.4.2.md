@@ -1,5 +1,12 @@
 # LucidType v0.4.2
 
+## History, paste last, and your own terms
+
+- **History:** the tray menu's **History…** shows the last 7 days of what you dictated, as heard and after Cleanup. Copy an entry, or run it through the review window again. Only words are kept, never audio, and only on your computer. Text you select for Cleanup or Rewrite is not saved. Turn it off, or find its hotkey, on the General tab of Settings.
+- **Paste last:** press **Ctrl+Alt+V** to paste your last dictation again (change the key on the General tab of Settings). The tray menu's **Copy last dictation** puts it on the clipboard.
+- **Names and terms:** on the General tab of Settings, import a CSV file with a term in the first column and, if you like, how it often comes out wrong in the next ones. Those are corrected in every dictation mode, Raw included, and Cleanup and Rewrite are told your spellings.
+- On Linux, KDE may ask once more to allow the shortcuts, because there is a new one.
+
 ## Your first words aren't cut off any more (Windows)
 
 - LucidType now keeps the microphone open between recordings and holds the last half second in memory, so a recording starts with what you said just before you pressed the key. That audio is thrown away unless you press.

@@ -26,9 +26,10 @@ const (
 	hotkeyActionDictation = "dictation"
 	hotkeyActionCleanup   = "cleanup"
 	hotkeyActionRewrite   = "rewrite"
+	hotkeyActionPasteLast = "pastelast"
 )
 
-var hotkeyActions = []string{hotkeyActionDictation, hotkeyActionCleanup, hotkeyActionRewrite}
+var hotkeyActions = []string{hotkeyActionDictation, hotkeyActionCleanup, hotkeyActionRewrite, hotkeyActionPasteLast}
 
 // hotkeyActionLabel is the action's name as the UI shows it.
 func hotkeyActionLabel(action string) string {
@@ -39,6 +40,8 @@ func hotkeyActionLabel(action string) string {
 		return "Cleanup"
 	case hotkeyActionRewrite:
 		return "Rewrite"
+	case hotkeyActionPasteLast:
+		return "Paste last"
 	}
 	return action
 }

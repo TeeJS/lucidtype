@@ -12,6 +12,12 @@
   "notify_beep": false,
   "restore_clipboard": false,
   "silence_duration_ms": 400,
+  "history_off": false,
+  "paste_last_hotkey_modifiers": ["Ctrl", "Alt"],
+  "paste_last_hotkey_key": "V",
+  "terms": [
+    { "term": "LucidType", "heard_as": ["lucid type"] }
+  ],
 
   "cleanup_hotkey_modifiers": ["Ctrl", "Shift"],
   "cleanup_hotkey_key": "Space",

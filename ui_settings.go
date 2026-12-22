@@ -17,6 +17,7 @@
 package main
 
 import (
+	"io"
 	"log"
 	"strconv"
 	"strings"
@@ -24,6 +25,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
@@ -43,6 +45,8 @@ func hotkeySettingsTab(action string) string {
 		return "Cleanup"
 	case hotkeyActionRewrite:
 		return "Rewrite"
+	case hotkeyActionPasteLast:
+		return "General"
 	}
 	return "Dictation"
 }
@@ -350,7 +354,6 @@ func buildSettingsWindow() fyne.Window {
 	// ---------------- Rewrite tab ----------------
 	rwHK := newHotkeyField(hotkeyActionRewrite, current.RewriteHotkeyModifiers, current.RewriteHotkeyKey, settingsWinFn)
 	rwHK.onLayout = relayout
-	linkHotkeyFields(map[*hotkeyField]string{dictHK: "Dictate", cleanHK: "Cleanup", rwHK: "Rewrite"})
 	rwEndpointEdit := newEntry(current.RewriteEndpoint)
 	rwModelEdit := newEntry(current.RewriteModel)
 	rwApiKeyEdit := newPasswordEntry(current.RewriteAPIKey)
@@ -413,8 +416,66 @@ func buildSettingsWindow() fyne.Window {
 	// Where config.json is kept (Windows portable copies only; nil elsewhere).
 	settingsLoc := newSettingsLocationUI()
 
+	// History and "paste last".
+	keepHistory := widget.NewCheck("Keep a 7-day history of what you dictate", nil)
+	keepHistory.SetChecked(!current.HistoryOff)
+	pasteHK := newHotkeyField(hotkeyActionPasteLast, current.PasteLastHotkeyModifiers, current.PasteLastHotkeyKey, settingsWinFn)
+	pasteHK.onLayout = relayout
+	linkHotkeyFields(map[*hotkeyField]string{dictHK: "Dictate", cleanHK: "Cleanup", rwHK: "Rewrite", pasteHK: "Paste last"})
+
+	// Names and terms: imported here, applied on Save.
+	terms := current.Terms
+	termsLabel := widget.NewLabel("")
+	showTerms := func() {
+		if len(terms) == 1 {
+			termsLabel.SetText("1 term")
+		} else {
+			termsLabel.SetText(strconv.Itoa(len(terms)) + " terms")
+		}
+	}
+	showTerms()
+	importTerms := widget.NewButton("Import CSV…", func() {
+		d := dialog.NewFileOpen(func(f fyne.URIReadCloser, err error) {
+			if err == nil && f == nil {
+				return // cancelled
+			}
+			var list []Term
+			if err == nil {
+				defer f.Close()
+				var data []byte
+				if data, err = io.ReadAll(io.LimitReader(f, 1<<20)); err == nil {
+					list, err = parseTermsCSV(data)
+				}
+			}
+			if err != nil {
+				dialog.ShowError(err, w)
+				return
+			}
+			terms = list
+			showTerms()
+			termsLabel.SetText(termsLabel.Text + " (press Save to keep them)")
+		}, w)
+		d.SetFilter(storage.NewExtensionFileFilter([]string{".csv"}))
+		d.Show()
+	})
+	clearTerms := widget.NewButton("Remove all", func() {
+		terms = nil
+		showTerms()
+	})
+
 	generalTab := container.NewVBox(
-		group("Claude sign-in (optional)",
+		group("History and paste last",
+			keepHistory,
+			container.NewHBox(widget.NewButton("Open history", openHistory)),
+			form(row("Paste last hotkey:", pasteHK.box)),
+			hint("(Keeps the words only, never the audio, on this PC. Text you select for Cleanup or Rewrite is not saved. The hotkey pastes your last dictation again. Everything applies when you press Save.)"),
+		),
+		widget.NewSeparator(),
+		group("Names and terms",
+			container.NewHBox(importTerms, clearTerms, termsLabel),
+			hint("(A CSV file: the term in the first column, then, if you like, how it often comes out wrong in the next columns. Those are replaced in every mode, and Cleanup and Rewrite are told the spellings. Importing replaces the list.)"),
+		),
+		widget.NewSeparator(),		group("Claude sign-in (optional)",
 			form(row("Claude token:", claudeTokenEdit)),
 			hint("(Only used when Cleanup or Rewrite is set to Claude. Leave blank to use Claude Code's own sign-in. To make a token, run \"claude setup-token\" in a terminal and paste what it prints.)"),
 		),
@@ -481,6 +542,9 @@ func buildSettingsWindow() fyne.Window {
 			}
 		}
 		next.HotkeyModifiers, next.HotkeyKey = dictHK.Modifiers(), dictHK.Key()
+		next.HistoryOff = !keepHistory.Checked
+		next.PasteLastHotkeyModifiers, next.PasteLastHotkeyKey = pasteHK.Modifiers(), pasteHK.Key()
+		next.Terms = terms
 		next.NotifyColorChange = notifyColor.Checked
 		next.NotifyBeep = notifyBeep.Checked
 		next.RestoreClipboard = restoreClipboard.Checked
@@ -683,7 +747,7 @@ func buildSettingsWindow() fyne.Window {
 	// Every way the window goes away (Save, Cancel, Esc, the X) ends here:
 	// stop the level meter (release the mic) and allow a new window next time.
 	w.SetOnClosed(func() {
-		for _, f := range []*hotkeyField{dictHK, cleanHK, rwHK} {
+		for _, f := range []*hotkeyField{dictHK, cleanHK, rwHK, pasteHK} {
 			f.detach()
 		}
 		settingsTabs = nil

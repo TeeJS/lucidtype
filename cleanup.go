@@ -76,6 +76,7 @@ func transformText(option, text string) (string, error) {
 			Reasoning:  cfg.RewriteEnableReasoning, TimeoutMs: cfg.RewriteTimeoutMs,
 		}
 	}
+	spec.Prompt = promptWithTerms(spec.Prompt, cfg.TermsPrompt, cfg.Terms)
 	spec.ClaudeToken = cfg.ClaudeToken
 	spec.ClaudeModel = cfg.ClaudeModel
 	spec.ClaudeFrame = cfg.ClaudeFramePrompt

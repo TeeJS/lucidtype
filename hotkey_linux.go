@@ -127,6 +127,8 @@ func portalDescription(action string) string {
 		return "Clean up the selected text"
 	case hotkeyActionRewrite:
 		return "Rewrite the selected text"
+	case hotkeyActionPasteLast:
+		return "Paste the last dictation again"
 	}
 	return action
 }

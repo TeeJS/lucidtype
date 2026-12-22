@@ -113,6 +113,8 @@ var (
 			chord: func(c Config) string { return HotkeyDisplay(c.CleanupHotkeyModifiers, c.CleanupHotkeyKey) }},
 		{name: "rewrite", run: registerRewriteHotkey,
 			chord: func(c Config) string { return HotkeyDisplay(c.RewriteHotkeyModifiers, c.RewriteHotkeyKey) }},
+		{name: "pastelast", run: registerPasteLastHotkey,
+			chord: func(c Config) string { return HotkeyDisplay(c.PasteLastHotkeyModifiers, c.PasteLastHotkeyKey) }},
 	}
 )
 
