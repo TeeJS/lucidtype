@@ -107,6 +107,7 @@ func (r *ChunkedRecorder) captureLoop() ([]byte, error) {
 			log.Printf("mic: set input level to %d%%", cfg.MicVolume)
 		}
 	})
+
 	// 4. Activate IAudioClient.
 	var audioClient *wca.IAudioClient
 	if err := device.Activate(wca.IID_IAudioClient, wca.CLSCTX_ALL, nil, &audioClient); err != nil {
