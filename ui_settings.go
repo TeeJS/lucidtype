@@ -17,7 +17,6 @@
 package main
 
 import (
-	"io"
 	"log"
 	"strconv"
 	"strings"
@@ -25,7 +24,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
@@ -423,45 +421,8 @@ func buildSettingsWindow() fyne.Window {
 	pasteHK.onLayout = relayout
 	linkHotkeyFields(map[*hotkeyField]string{dictHK: "Dictate", cleanHK: "Cleanup", rwHK: "Rewrite", pasteHK: "Paste last"})
 
-	// Names and terms: imported here, applied on Save.
-	terms := current.Terms
-	termsLabel := widget.NewLabel("")
-	showTerms := func() {
-		if len(terms) == 1 {
-			termsLabel.SetText("1 term")
-		} else {
-			termsLabel.SetText(strconv.Itoa(len(terms)) + " terms")
-		}
-	}
-	showTerms()
-	importTerms := widget.NewButton("Import CSV…", func() {
-		d := dialog.NewFileOpen(func(f fyne.URIReadCloser, err error) {
-			if err == nil && f == nil {
-				return // cancelled
-			}
-			var list []Term
-			if err == nil {
-				defer f.Close()
-				var data []byte
-				if data, err = io.ReadAll(io.LimitReader(f, 1<<20)); err == nil {
-					list, err = parseTermsCSV(data)
-				}
-			}
-			if err != nil {
-				dialog.ShowError(err, w)
-				return
-			}
-			terms = list
-			showTerms()
-			termsLabel.SetText(termsLabel.Text + " (press Save to keep them)")
-		}, w)
-		d.SetFilter(storage.NewExtensionFileFilter([]string{".csv"}))
-		d.Show()
-	})
-	clearTerms := widget.NewButton("Remove all", func() {
-		terms = nil
-		showTerms()
-	})
+	// Names and terms have their own tab (ui_terms.go).
+	terms := newTermsEditor(current.Terms, w, relayout)
 
 	generalTab := container.NewVBox(
 		group("History and paste last",
@@ -469,11 +430,6 @@ func buildSettingsWindow() fyne.Window {
 			container.NewHBox(widget.NewButton("Open history", openHistory)),
 			form(row("Paste last hotkey:", pasteHK.box)),
 			hint("(Keeps the words only, never the audio, on this PC. This includes text you select for Cleanup or Rewrite, as it was and as it came out. The hotkey pastes the newest entry again. Everything applies when you press Save.)"),
-		),
-		widget.NewSeparator(),
-		group("Names and terms",
-			container.NewHBox(importTerms, clearTerms, termsLabel),
-			hint("(A CSV file: the term in the first column, then, if you like, how it often comes out wrong in the next columns. Those are replaced in every mode, and Cleanup and Rewrite are told the spellings. Importing replaces the list.)"),
 		),
 		widget.NewSeparator(),
 		group("Claude sign-in (optional)",
@@ -504,6 +460,7 @@ func buildSettingsWindow() fyne.Window {
 		tab("Audio", audioTab),
 		tab("Cleanup", cleanupTab),
 		tab("Rewrite", rewriteTab),
+		tab("Terms", terms.content()),
 		tab("General", generalTab),
 	)
 
@@ -545,7 +502,7 @@ func buildSettingsWindow() fyne.Window {
 		next.HotkeyModifiers, next.HotkeyKey = dictHK.Modifiers(), dictHK.Key()
 		next.HistoryOff = !keepHistory.Checked
 		next.PasteLastHotkeyModifiers, next.PasteLastHotkeyKey = pasteHK.Modifiers(), pasteHK.Key()
-		next.Terms = terms
+		next.Terms = terms.terms()
 		next.NotifyColorChange = notifyColor.Checked
 		next.NotifyBeep = notifyBeep.Checked
 		next.RestoreClipboard = restoreClipboard.Checked

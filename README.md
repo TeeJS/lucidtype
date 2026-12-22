@@ -30,7 +30,7 @@ In the hands-free modes a small recording bar appears at the bottom of the scree
 
 Dictation also keeps recording for a moment after you stop, and adds a space after what it pastes so the next sentence doesn't run into it.
 
-**History, paste last and your own terms.** The tray menu's **History…** shows the last 7 days of what you dictated and cleaned up or rewrote (words only, never audio; turn it off on the General tab of Settings), and **Copy last** puts the newest one on the clipboard. On the same tab you can import a CSV of names and terms: the term first, then how it often comes out wrong. Those are corrected in every mode, and Cleanup and Rewrite are told the spellings.
+**History, paste last and your own terms.** The tray menu's **History…** shows the last 7 days of what you dictated and cleaned up or rewrote (words only, never audio; turn it off on the General tab of Settings), and **Copy last** puts the newest one on the clipboard. The **Terms** tab of Settings lists your names and terms and how each often comes out wrong; add, edit or remove them there, or import a CSV. Those are corrected in every mode, and Cleanup and Rewrite are told the spellings.
 
 **Stray sounds aren't typed.** Speech servers sometimes turn a breath, click or cough into a stock phrase ("Thanks for watching!", "Mm-hmm", a lone "Yeah" or "Yes"). LucidType drops a piece that is nothing but one of those. A sentence that contains one ("Yes, send it.") is kept. A lone "yes" you really meant, said by itself between pauses, is dropped too, so type that one.
 

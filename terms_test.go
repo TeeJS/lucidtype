@@ -58,3 +58,10 @@ func TestPromptWithTerms(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestSplitHeardAs(t *testing.T) {
+	got := splitHeardAs(" lucid type, ,loose type ,")
+	if !reflect.DeepEqual(got, []string{"lucid type", "loose type"}) {
+		t.Errorf("got %q", got)
+	}
+}
