@@ -268,7 +268,8 @@ func buildSettingsWindow() fyne.Window {
 		checkRow,
 		wyomingHintRow,
 	)
-	// Changes made to the words without AI (tidy.go), in every mode.	removeFillersCheck := widget.NewCheck("Remove \"um\" and \"uh\"", nil)
+	// Changes made to the words without AI (tidy.go), in every mode.
+	removeFillersCheck := widget.NewCheck("Remove \"um\" and \"uh\"", nil)
 	removeFillersCheck.SetChecked(current.RemoveFillers)
 	spokenCheck := widget.NewCheck("Type spoken \"comma\" and \"new line\"", nil)
 	spokenCheck.SetChecked(current.SpokenFormatting)
