@@ -35,6 +35,7 @@ Dictation also keeps recording for a moment after you stop, and adds a space aft
 
 - **Windows 10/11 (x64)**, a **Mac with macOS 14 or later** (Apple silicon or Intel), or **Linux with KDE Plasma on Wayland** (64-bit; built for and tested on Kubuntu, other desktops are untested).
 - **A speech-to-text server** that speaks the [Wyoming protocol](https://github.com/rhasspy/wyoming), such as [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (the same kind Home Assistant's voice pipeline uses; standard port `10300`). On **macOS 26 or later** you can use Apple's built-in on-device speech recognition instead, with no server.
+  - **On Windows you don't need a server either:** choose **On this PC** in setup or in **Settings → Dictation → Speech to text**. LucidType downloads a speech model once (Parakeet v3, 488 MB, 25 European languages; or Parakeet 110M, 108 MB, English only, for smaller PCs) and turns speech into text itself, on the CPU. It uses about 840 MB of memory (110M: about 330 MB) while it's on, and nothing while it's off. A speech server on a good machine is still about 3 times faster.
 - **An AI for Cleanup and Rewrite**, picked in setup: **Claude**, **ChatGPT (Codex)** or **GitHub Copilot** through their command-line tools on a plan you already pay for, or **your own AI server** with an OpenAI-compatible API (for example [litellm](https://github.com/BerriAI/litellm) or Ollama), or **Open WebUI**. Dictation works without an AI.
   - With **Claude** on Windows, LucidType keeps one Claude Code running in the background so answers come back in about a second. The **Model** list under **AI** on the Cleanup and Rewrite tabs of Settings picks the model (one choice for both): Haiku (fastest, the default) or Sonnet (most accurate).
   - With **ChatGPT (Codex)**, LucidType runs Codex without your Codex plugins and coding settings, so a request takes about 5 seconds instead of 7 to 10. Codex is the slowest of the choices: most of that time is OpenAI answering. **Settings → Cleanup** (and **Rewrite**) **→ Model** lists only the models your installed Codex allows; **Codex's own default** is the safe choice.
@@ -44,13 +45,13 @@ Dictation also keeps recording for a moment after you stop, and adds a space aft
 Download the latest release from [Releases](https://github.com/TeeJS/lucidtype/releases/latest):
 
 - **Windows, installer:** `lucidtype-setup.exe` (code-signed). It installs LucidType to Program Files (it asks for an administrator once), adds a Start menu shortcut and, if you tick the box, starts LucidType with Windows. Uninstall it from Windows' Apps list; your settings are kept.
-- **Windows, portable:** `lucidtype.exe` (code-signed). Put it in its own folder and run it. Nothing is installed. Your settings are saved in your user profile, or next to the exe if you want a truly portable folder: you choose in the first-run setup, and later in **Settings → General → Keep settings**.
+- **Windows, portable:** `lucidtype-windows-portable.zip` (everything in it code-signed). Unzip it and run `lucidtype.exe` from the **LucidType** folder; keep the two `.dll` files beside it, they are the speech engine for **On this PC**. Nothing is installed. Your settings are saved in your user profile, or next to the exe if you want a truly portable folder: you choose in the first-run setup, and later in **Settings → General → Keep settings**.
 - **Mac:** `LucidType-<version>-macOS.zip` (signed and notarized by Apple). Unzip it and move **LucidType** to Applications.
 - **Linux:** `lucidtype_<version>_amd64.deb`. Open it with your software installer, then start **LucidType** from the app menu. The package also sets up what LucidType needs to paste into other apps, so there are no terminal steps.
 
 **Betas** (versions like `0.4.2-beta.1`) are on the [Releases](https://github.com/TeeJS/lucidtype/releases) page too, marked **Pre-release**, with the same four files. They're for trying a fix before it ships; the latest-release link above always points to the last regular release.
 
-On first run a **setup window** walks you through hotkeys, your speech server, your microphone (with a live level bar), your AI, and a test dictation. You can run setup again at any time from the tray menu (Mac: the menu-bar icon).
+On first run a **setup window** walks you through hotkeys, speech to text (a server, or on Windows **On this PC**), your microphone (with a live level bar), your AI, and a test dictation. You can run setup again at any time from the tray menu (Mac: the menu-bar icon).
 
 **Mac permissions:** macOS asks for the microphone on first run. Pasting needs macOS's permission too, and setup walks you through it. If you'd rather not grant it, choose **clipboard only** in setup: LucidType copies the text and you press ⌘V.
 
@@ -65,6 +66,7 @@ Everything is set in the Settings window (tray icon → **Settings…**). The fi
 | | Windows | Mac | Linux |
 | --- | --- | --- | --- |
 | Settings | `%APPDATA%\LucidType\config.json`. A portable copy can keep `config.json` next to `lucidtype.exe` instead (**Settings → General → Keep settings**) | `~/Library/Application Support/LucidType/config.json` | `~/.config/lucidtype/config.json` |
+| Speech models (On this PC) | `%LOCALAPPDATA%\lucidtype\speech-models\` (delete one with **Delete** in Settings → Dictation) | — | — |
 | Log | `%LOCALAPPDATA%\lucidtype\debug.log` | `~/Library/Logs/LucidType/debug.log` (also listed in Console.app) | `~/.local/state/lucidtype/debug.log` |
 
 **When something goes wrong, LucidType tells you.** A missing or silent speech server, a microphone problem, a failed paste or a hotkey that couldn't be registered each show a notice, and Settings opens on the tab that fixes it (after your recording is finished, so it never takes the cursor while you're talking). Settings also shows, beside each hotkey, whether it is working.
@@ -83,9 +85,15 @@ Requires Go (see `go.mod` for the version) and a C compiler, because the Fyne UI
 go build -ldflags="-H windowsgui -s -w" -o lucidtype.exe
 ```
 
-`-H windowsgui` hides the console window (it's a tray app), and `-s -w` makes the file smaller. `rsrc_windows_amd64.syso` embeds the icon; the manifest comes from the C toolchain (see [`CLAUDE.md`](./CLAUDE.md)).
+`-H windowsgui` hides the console window (it's a tray app), and `-s -w` makes the file smaller. For **Speech to text: On this PC**, put the two engine DLLs next to the exe (dev builds skip their hash check):
 
-The installer is built from that exe with [NSIS 3](https://nsis.sourceforge.io):
+```powershell
+packaging\windows\fetch-speech-engine.ps1
+```
+
+ `rsrc_windows_amd64.syso` embeds the icon; the manifest comes from the C toolchain (see [`CLAUDE.md`](./CLAUDE.md)).
+
+The installer is built from that exe and the two DLLs with [NSIS 3](https://nsis.sourceforge.io):
 
 ```powershell
 packaging\windows\build-installer.ps1 -Version 0.4.1

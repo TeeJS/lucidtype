@@ -111,15 +111,21 @@ func holdFailureSettings() (release func()) {
 // tellSpeechNotSetUp: the dictation hotkey was pressed with no speech server
 // entered, so nothing can be typed.
 func tellSpeechNotSetUp() {
-	tellFailure(failureSpeechNotSet, "LucidType can't hear you yet",
-		"No speech server is set up, so nothing was typed. Settings opens when you stop, so you can enter it.", "Dictation")
+	text := "No speech server is set up, so nothing was typed. Settings opens when you stop, so you can enter it."
+	if localSpeechChosen() {
+		text = localSpeechNotSetUpText()
+	}
+	tellFailure(failureSpeechNotSet, "LucidType can't hear you yet", text, "Dictation")
 }
 
 // tellSpeechFailed: the speech server (or Apple speech) didn't answer for a
 // piece of what was said.
 func tellSpeechFailed() {
-	tellFailure(failureSpeechDown, "LucidType couldn't transcribe that",
-		"The speech server didn't answer, so part of what you said wasn't typed. Settings opens when you stop, so you can check it.", "Dictation")
+	text := "The speech server didn't answer, so part of what you said wasn't typed. Settings opens when you stop, so you can check it."
+	if localSpeechChosen() {
+		text = "Speech-to-text on this PC failed, so part of what you said wasn't typed. Settings opens when you stop, so you can check it."
+	}
+	tellFailure(failureSpeechDown, "LucidType couldn't transcribe that", text, "Dictation")
 }
 
 // tellMicFailed: the microphone stopped or failed during a recording.

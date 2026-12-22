@@ -10,12 +10,16 @@
 ;   - Drops installed.marker next to the exe. LucidType sees it and keeps
 ;     config.json in %APPDATA%\LucidType instead of next to the exe, because
 ;     Program Files is read-only for ordinary users (paths_installed.go).
+;   - Copies the speech engine (sherpa-onnx-c-api.dll, onnxruntime.dll) next
+;     to it. LucidType loads them only when "Speech to text: On this PC" is
+;     on (speech_local_windows.go); otherwise they just sit on disk.
 ;   - Adds a Start menu shortcut, an optional "start with Windows" shortcut,
 ;     and an entry in Windows' Apps list to uninstall it.
 ;   - Does NOT touch the user's settings: uninstalling leaves
 ;     %APPDATA%\LucidType alone, so a reinstall picks them up again.
 ;
-; The portable lucidtype.exe is unchanged and stays on every release.
+; The portable version (a zip of lucidtype.exe and the two DLLs) is on every
+; release too.
 ;
 ; Two passes (why the build script compiles this file twice):
 ;   NSIS normally creates the uninstaller on the user's PC at install time,
@@ -31,6 +35,7 @@
 ;   /DROOT=<path>         the repo root
 ;   /DBUILD_DIR=<path>    where output goes (the repo's build folder)
 ;   /DSOURCE_EXE=<path>   the (signed) lucidtype.exe to pack   [pass 2 only]
+;   /DENGINE_DIR=<path>   the folder holding the two (signed) speech engine DLLs   [pass 2 only]
 ;   /DINNER               pass 1
 
 Unicode true
@@ -70,6 +75,9 @@ RequestExecutionLevel admin
 !else
   !ifndef SOURCE_EXE
     !error "Pass /DSOURCE_EXE=<lucidtype.exe> (use packaging\windows\build-installer.ps1)"
+  !endif
+  !ifndef ENGINE_DIR
+    !error "Pass /DENGINE_DIR=<folder with the speech engine DLLs> (use packaging\windows\build-installer.ps1)"
   !endif
   OutFile "${BUILD_DIR}\lucidtype-setup.exe"
 !endif
@@ -143,6 +151,8 @@ FunctionEnd
     SetShellVarContext all       ; shortcuts for all users (Setup may run as another account)
     SetOutPath "$INSTDIR"
     File "/oname=lucidtype.exe" "${SOURCE_EXE}"
+    File "${ENGINE_DIR}\sherpa-onnx-c-api.dll"
+    File "${ENGINE_DIR}\onnxruntime.dll"
     File "${ROOT}\packaging\windows\installed.marker"
     ; The uninstaller made (and signed) between the two passes.
     File "/oname=${UNINST_EXE}" "${BUILD_DIR}\${UNINST_EXE}"
@@ -226,6 +236,8 @@ Section "Uninstall"
   ; Only the files Setup put there, one by one, then the folder if it is
   ; empty. Never a recursive delete of a folder in Program Files.
   Delete "$INSTDIR\lucidtype.exe"
+  Delete "$INSTDIR\sherpa-onnx-c-api.dll"
+  Delete "$INSTDIR\onnxruntime.dll"
   Delete "$INSTDIR\installed.marker"
   Delete "$INSTDIR\${UNINST_EXE}"
   RMDir "$INSTDIR"

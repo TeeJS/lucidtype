@@ -38,9 +38,14 @@ type Config struct {
 	// SpeechEngine picks what turns speech into text. "" (the default) is
 	// the Whisper server above. "apple" (speechEngineApple) is macOS only:
 	// Apple's own speech recognition through LucidType's bundled helper
-	// (macOS 26+). Windows never sets it, and omitempty keeps it out of a
-	// Windows config.json.
+	// (macOS 26+). "local" (speechEngineLocal) is Windows only: speech-to-text
+	// on this PC, inside LucidType (speech_local_windows.go). omitempty keeps
+	// it out of config.json while it's the server.
 	SpeechEngine string `json:"speech_engine,omitempty"`
+
+	// SpeechModel is the model "local" uses (an id from speech_models.go).
+	// "" or an unknown id means the default model.
+	SpeechModel string `json:"speech_model,omitempty"`
 
 	// PasteMethod is how LucidType hands text back (macOS only; Windows
 	// always pastes). "" (the default) pastes for you with a synthetic
@@ -477,6 +482,9 @@ func LoadConfig() (Config, string, bool) {
 	if fromFile.SpeechEngine != "" {
 		cfg.SpeechEngine = fromFile.SpeechEngine
 	}
+	if fromFile.SpeechModel != "" {
+		cfg.SpeechModel = fromFile.SpeechModel
+	}
 	if fromFile.PasteMethod != "" {
 		cfg.PasteMethod = fromFile.PasteMethod
 	}
@@ -630,6 +638,10 @@ func (c Config) Save() error {
 
 // speechEngineApple is SpeechEngine's value for Apple speech (macOS only).
 const speechEngineApple = "apple"
+
+// speechEngineLocal is SpeechEngine's value for speech-to-text on this PC
+// (Windows only).
+const speechEngineLocal = "local"
 
 // pasteMethodClipboard is PasteMethod's value for clipboard-only mode (macOS).
 const pasteMethodClipboard = "clipboard"

@@ -675,7 +675,7 @@ func transcribeChunk(cfg Config, chunk Chunk) (string, bool) {
 // so the helper pill can tell the user the server stopped responding.
 func transcribeChunkErr(cfg Config, chunk Chunk) (string, bool, error) {
 	start := time.Now()
-	text, err := Transcribe(speechEndpoint(cfg), cfg.Language, chunk.PCM)
+	text, err := transcribeSpeech(cfg, chunk.PCM)
 	elapsed := time.Since(start)
 	if err != nil {
 		log.Printf("chunk %d transcribe failed (%.2fs): %v", chunk.Seq, elapsed.Seconds(), err)

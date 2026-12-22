@@ -11,6 +11,9 @@
 # -Version    the release version, without the "v".
 # -SourceExe  the lucidtype.exe to pack. Default: lucidtype.exe in the repo root.
 #             Sign it BEFORE running this script; it is packed as it is.
+# -EngineDir  the folder holding the speech engine DLLs (sherpa-onnx-c-api.dll,
+#             onnxruntime.dll; see fetch-speech-engine.ps1). Default: the
+#             folder of -SourceExe. Sign them before running this script too.
 # -Sign       a script block that signs ONE file and throws (or leaves a
 #             non-zero $LASTEXITCODE) if it fails. It is called twice: for
 #             the uninstaller, then for lucidtype-setup.exe. Leave it out for
@@ -28,6 +31,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Version,
     [string]$SourceExe = '',
+    [string]$EngineDir = '',
     [scriptblock]$Sign = $null,
     [string]$MakeNsis = ''
 )
@@ -44,6 +48,11 @@ $script = Join-Path $here 'lucidtype.nsi'
 if ($SourceExe -eq '') { $SourceExe = Join-Path $root 'lucidtype.exe' }
 if (-not (Test-Path $SourceExe)) { throw "lucidtype.exe not found at $SourceExe. Build it first." }
 $SourceExe = (Resolve-Path $SourceExe).Path
+if ($EngineDir -eq '') { $EngineDir = Split-Path -Parent $SourceExe }
+foreach ($dll in 'sherpa-onnx-c-api.dll', 'onnxruntime.dll') {
+    if (-not (Test-Path (Join-Path $EngineDir $dll))) { throw "$dll not found in $EngineDir. Run packaging\windows\fetch-speech-engine.ps1 first." }
+}
+$EngineDir = (Resolve-Path $EngineDir).Path
 
 # Find the NSIS compiler.
 if ($MakeNsis -eq '') {
@@ -105,7 +114,7 @@ Remove-Item -Force $stub
 Invoke-Sign $uninstaller
 
 # 3. The real setup.
-Invoke-MakeNsis @("/DSOURCE_EXE=$SourceExe")
+Invoke-MakeNsis @("/DSOURCE_EXE=$SourceExe", "/DENGINE_DIR=$EngineDir")
 if (-not (Test-Path $setup)) { throw "makensis reported success but $setup is missing." }
 Invoke-Sign $setup
 # The uninstaller is inside the setup now; the loose copy isn't a release file.

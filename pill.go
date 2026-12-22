@@ -484,10 +484,20 @@ func (s *pillSession) close() {
 
 // pillSpeechFailedText is shown when the speech server stops answering
 // mid-recording (charter item B).
-const pillSpeechFailedText = "Speech server stopped responding; the rest wasn't transcribed."
+func pillSpeechFailedText() string {
+	if localSpeechChosen() {
+		return "Speech on this PC failed; the rest wasn't transcribed."
+	}
+	return "Speech server stopped responding; the rest wasn't transcribed."
+}
 
 // pillNoServerText is shown when no speech server is set up at all.
-const pillNoServerText = "No speech server is set up. Opening Settings for you."
+func pillNoServerText() string {
+	if localSpeechChosen() {
+		return "Speech on this PC isn't ready yet. Opening Settings for you."
+	}
+	return "No speech server is set up. Opening Settings for you."
+}
 
 // pillCollector gathers the transcript while the user talks.
 type pillCollector struct {
@@ -522,7 +532,7 @@ func startPillConsumer(rec *ChunkedRecorder, sess *pillSession) *pillCollector {
 			c.mu.Lock()
 			c.notSetUp = true
 			c.mu.Unlock()
-			sess.showWarning(pillNoServerText)
+			sess.showWarning(pillNoServerText())
 			for range rec.Chunks() {
 			}
 			log.Print("recording bar: transcribe skipped: speech server not set (Settings → Dictation)")
@@ -537,7 +547,7 @@ func startPillConsumer(rec *ChunkedRecorder, sess *pillSession) *pillCollector {
 				c.mu.Lock()
 				c.speechFailed = true
 				c.mu.Unlock()
-				sess.showWarning(pillSpeechFailedText)
+				sess.showWarning(pillSpeechFailedText())
 				continue
 			}
 			if ok {
@@ -609,13 +619,13 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		// through before the server failed: paste nothing, no AI call.
 		switch {
 		case col.notSetUp:
-			sess.showMessage(pillNoServerText)
+			sess.showMessage(pillNoServerText())
 			waitOrCancel(sess, 4*time.Second)
 			// Take the user to the setting once the bar is done (not while
 			// it is recording: Settings would take the keyboard focus).
 			defer func() { failureOpenTabFn("Dictation") }()
 		case speechFailed:
-			sess.showMessage(pillSpeechFailedText)
+			sess.showMessage(pillSpeechFailedText())
 			waitOrCancel(sess, 3*time.Second)
 		}
 		log.Print("recording bar: nothing said; nothing pasted")
@@ -674,7 +684,7 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		}
 	}
 	if speechFailed {
-		errText = pillSpeechFailedText
+		errText = pillSpeechFailedText()
 	}
 
 	if isClosed(sess.cancelled()) {
