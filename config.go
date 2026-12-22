@@ -183,6 +183,16 @@ type Config struct {
 	RemoveFillers    bool `json:"remove_fillers,omitempty"`
 	SpokenFormatting bool `json:"spoken_formatting,omitempty"`
 
+	// PasteWithShift pastes with Ctrl+Shift+V, which terminals accept.
+	// PressEnterAfterPaste presses Enter after a dictation is pasted, so a
+	// chat message sends itself. MuteWhileRecording mutes the PC's sound
+	// while recording (Windows). StopPhrase, said at the end, finishes a
+	// hands-free dictation; empty = off. All off by default.
+	PasteWithShift       bool   `json:"paste_with_shift,omitempty"`
+	PressEnterAfterPaste bool   `json:"press_enter_after_paste,omitempty"`
+	MuteWhileRecording   bool   `json:"mute_while_recording,omitempty"`
+	StopPhrase           string `json:"stop_phrase,omitempty"`
+
 	Terms       []Term `json:"terms,omitempty"`
 	TermsPrompt string `json:"terms_prompt,omitempty"`
 
@@ -572,6 +582,10 @@ func LoadConfig() (Config, string, bool) {
 	}
 	cfg.RemoveFillers = fromFile.RemoveFillers
 	cfg.SpokenFormatting = fromFile.SpokenFormatting
+	cfg.PasteWithShift = fromFile.PasteWithShift
+	cfg.PressEnterAfterPaste = fromFile.PressEnterAfterPaste
+	cfg.MuteWhileRecording = fromFile.MuteWhileRecording
+	cfg.StopPhrase = strings.TrimSpace(fromFile.StopPhrase)
 	cfg.Terms = fromFile.Terms
 	cfg.TermsPrompt = fromFile.TermsPrompt
 

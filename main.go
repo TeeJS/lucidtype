@@ -108,6 +108,7 @@ func main() {
 	pruneHistory()
 	keepLogTrimmed()
 	runUI()
+	unmuteSound() // quitting in the middle of a recording
 	stopKeptClaude()
 	stopSpeechEngine()
 }
@@ -410,6 +411,8 @@ watch:
 	time.Sleep(100 * time.Millisecond) // let focus/caret settle before pasting
 	if err := sendCtrlVAfterRelease(); err != nil {
 		log.Printf("dictation: paste failed (text is on the clipboard): %v", err)
+	} else {
+		pressEnterAfterPaste()
 	}
 	log.Printf("dictation: applied %d chars", len(edited))
 }
@@ -522,6 +525,18 @@ func registerPasteLastHotkey(stop <-chan struct{}, done chan<- struct{}) {
 		log.Print("paste last hotkey DOWN")
 		waitForRelease(hk, debounceWindow)
 		pasteLast()
+	}
+}
+
+// pressEnterAfterPaste presses Enter after a dictation, if the user asked for
+// that. Call it only after a paste that worked.
+func pressEnterAfterPaste() {
+	if !currentConfig().PressEnterAfterPaste || clipboardOnly() {
+		return
+	}
+	time.Sleep(150 * time.Millisecond) // let the app take the paste first
+	if err := sendEnter(); err != nil {
+		log.Printf("press Enter failed: %v", err)
 	}
 }
 
@@ -649,7 +664,7 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 		//     the cause of the dropped, duplicated, and reordered text.
 		//   - In seq order by construction, so there is nothing to reassemble.
 		// Words still appear at each pause as you talk — just reliably now.
-		pasted := 0
+		pasted, failed := 0, false
 		// Clipboard-only mode (macOS, the user's choice; always false on
 		// Windows): no keystrokes. The clipboard collects the whole
 		// recording, and one notice at the end says "press Cmd+V".
@@ -660,6 +675,7 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 		for chunk := range rec.Chunks() {
 			text, ok, err := transcribeChunkErr(cfg, chunk)
 			if err != nil {
+				failed = true
 				tellSpeechFailed() // once a minute, not once per chunk
 			}
 			if !ok {
@@ -683,6 +699,7 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 				log.Printf("chunk %d paste failed: %v", chunk.Seq, err)
 				// "set clipboard" failed before anything was copied; any other
 				// failure left the text on the clipboard for a manual paste.
+				failed = true
 				tellPasteFailed(!strings.HasPrefix(err.Error(), "set clipboard"))
 				continue
 			}
@@ -690,6 +707,8 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 		}
 		if clipOnly && pasted > 0 {
 			noticeClipboardReady()
+		} else if pasted > 0 && !failed {
+			pressEnterAfterPaste() // only when the whole recording arrived
 		}
 	}()
 

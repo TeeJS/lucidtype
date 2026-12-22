@@ -495,6 +495,7 @@ type pillCollector struct {
 	parts        []string
 	speechFailed bool
 	notSetUp     bool // no speech server in Settings
+	stopSaid     chan struct{} // closed when the stop phrase ends a piece
 	done         chan struct{}
 }
 
@@ -514,7 +515,7 @@ func (c *pillCollector) failed() bool {
 // After the first speech-server failure it stops sending audio (the server
 // is down) and keeps only what got through.
 func startPillConsumer(rec *ChunkedRecorder, sess *pillSession) *pillCollector {
-	c := &pillCollector{done: make(chan struct{})}
+	c := &pillCollector{done: make(chan struct{}), stopSaid: make(chan struct{})}
 	cfg := currentConfig()
 	go func() {
 		defer close(c.done)
@@ -528,8 +529,9 @@ func startPillConsumer(rec *ChunkedRecorder, sess *pillSession) *pillCollector {
 			log.Print("recording bar: transcribe skipped: speech server not set (Settings → Dictation)")
 			return
 		}
+		stopped := false // the stop phrase was said: anything after it is ignored
 		for chunk := range rec.Chunks() {
-			if c.failed() {
+			if c.failed() || stopped {
 				continue // drain; the server already failed once
 			}
 			text, ok, err := transcribeChunkErr(cfg, chunk)
@@ -541,6 +543,9 @@ func startPillConsumer(rec *ChunkedRecorder, sess *pillSession) *pillCollector {
 				continue
 			}
 			if ok {
+				if text, stopped = cutStopPhrase(text, cfg.StopPhrase); stopped {
+					close(c.stopSaid)
+				}
 				c.mu.Lock()
 				c.parts = append(c.parts, text)
 				c.mu.Unlock()
@@ -570,6 +575,8 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	case <-hk.Keydown():
 		waitForRelease(hk, debounceWindow)
 		log.Print("recording bar: hotkey — stopping")
+	case <-col.stopSaid:
+		log.Print("recording bar: stop phrase — stopping")
 	case <-sess.cancelled():
 		cancelled = true
 		log.Print("recording bar: cancelled (X) — discarding")
@@ -682,7 +689,11 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		sess.close()
 		return
 	}
-	pastePillText(withTrailingSpace(out))
+	// A message that only half arrived, or that the AI didn't polish, is left
+	// for the user to check before it is sent.
+	if pastePillText(withTrailingSpace(out)) && errText == "" {
+		pressEnterAfterPaste()
+	}
 	recordDictation(text, out)
 	log.Printf("recording bar: pasted %d chars (%s)", len(out), finish)
 	if errText != "" {
@@ -694,18 +705,20 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 
 // pastePillText pastes the finished text once, at the cursor of the app in
 // front now (the pill never took focus, so that's where the user is typing).
-func pastePillText(text string) {
+func pastePillText(text string) (pasted bool) {
 	if clipboardOnly() {
 		if err := writeClipboardText(text); err != nil {
 			log.Printf("recording bar: clipboard write failed: %v", err)
-			return
+			return false
 		}
 		noticeClipboardReady()
-		return
+		return false
 	}
 	if err := Paste(text); err != nil {
 		log.Printf("recording bar: paste failed: %v", err)
+		return false
 	}
+	return true
 }
 
 // ignoreHotkeyPresses swallows presses of hk until the returned stop func

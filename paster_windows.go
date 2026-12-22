@@ -307,7 +307,24 @@ func closeClipboard() {
 // to copy the user's selection, and it needs the neutralization just as much
 // as paste does — its own trigger chord (Ctrl+Shift+`) holds Shift, which
 // would otherwise turn the copy into Ctrl+Shift+C.
-func sendCtrlV() error { return sendCtrlChord(vkV) }
+func sendCtrlV() error { return sendChord(vkV, currentConfig().PasteWithShift) }
+
+// canPasteWithShift and canPressEnter: the settings that need these keys.
+const (
+	canPasteWithShift = true
+	canPressEnter     = true
+)
+
+// sendEnter presses Enter, once no modifier is held (Shift+Enter or
+// Ctrl+Enter would do something else).
+func sendEnter() error {
+	waitModifiersReleased(chordReleaseWait)
+	const vkReturn = 0x0D
+	return sendInputs([]keyboardInput{
+		{Type: inputKeyboard, Vk: vkReturn},
+		{Type: inputKeyboard, Vk: vkReturn, Flags: keyeventfKeyup},
+	})
+}
 func sendCtrlC() error {
 	waitModifiersReleased(chordReleaseWait)
 	return sendCtrlChord(vkC)
@@ -400,10 +417,18 @@ func waitModifiersReleased(timeout time.Duration) {
 //
 // cbSize is the per-event size; we pass sizeof(keyboardInput) which must
 // equal sizeof(INPUT) on x64 (40 bytes).
-func sendCtrlChord(vk uint16) error {
+func sendCtrlChord(vk uint16) error { return sendChord(vk, false) }
+
+// sendChord is sendCtrlChord, with Shift as part of the chord when withShift
+// is set (Ctrl+Shift+V, the paste that terminals accept).
+func sendChord(vk uint16, withShift bool) error {
 	// The modifiers that would corrupt a clean Ctrl+<vk> if they rode along.
 	// Order is stable; we restore in reverse at the end.
-	neutralize := []uint16{vkShift, vkMenu, vkLWin, vkRWin}
+	neutralize := []uint16{vkMenu, vkLWin, vkRWin}
+	if !withShift {
+		neutralize = append([]uint16{vkShift}, neutralize...)
+	}
+	pressShift := withShift && !isKeyDown(vkShift)
 
 	// Snapshot which of them the user is physically holding right now.
 	held := make([]bool, len(neutralize))
@@ -425,11 +450,17 @@ func sendCtrlChord(vk uint16) error {
 	if !ctrlHeld {
 		seq = append(seq, keyboardInput{Type: inputKeyboard, Vk: vkControl})
 	}
+	if pressShift {
+		seq = append(seq, keyboardInput{Type: inputKeyboard, Vk: vkShift})
+	}
 	// (4) The key press itself (V = paste, C = copy).
 	seq = append(seq,
 		keyboardInput{Type: inputKeyboard, Vk: vk},
 		keyboardInput{Type: inputKeyboard, Vk: vk, Flags: keyeventfKeyup},
 	)
+	if pressShift {
+		seq = append(seq, keyboardInput{Type: inputKeyboard, Vk: vkShift, Flags: keyeventfKeyup})
+	}
 	// (5) Release Ctrl only if we were the ones who pressed it.
 	if !ctrlHeld {
 		seq = append(seq, keyboardInput{Type: inputKeyboard, Vk: vkControl, Flags: keyeventfKeyup})

@@ -63,6 +63,14 @@ func sendCtrlV() error {
 // wait out.
 func sendCtrlVAfterRelease() error { return sendCtrlV() }
 
+// Neither is built for the Mac yet: Cmd+V already works in its terminals.
+const (
+	canPasteWithShift = false
+	canPressEnter     = false
+)
+
+func sendEnter() error { return nil }
+
 // sendCtrlC presses Cmd+C (copy) in the frontmost app. Same flag handling as
 // sendCtrlV, so it can't turn into Ctrl+Cmd+C or a bare "c".
 func sendCtrlC() error {

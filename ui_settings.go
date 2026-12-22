@@ -231,11 +231,26 @@ func buildSettingsWindow() fyne.Window {
 	// On a Mac the server lines hide while Apple speech is chosen.
 	engine := newSpeechEngineUI(current, []formRow{serverRow, portRow, checkRow, wyomingHintRow}, relayout)
 
+	stopPhraseEdit := newEntry(current.StopPhrase)
+	stopPhraseRow := row("Stop phrase:", stopPhraseEdit)
+	stopHintRow := rightRow(narrowHint("(Say it, then pause, to finish hands-free. Blank = off.)"))
+	stopRows := func() {
+		on := modeRadio.Selected == modeLabels[2] || modeRadio.Selected == modeLabels[3]
+		stopPhraseRow.setVisible(on)
+		stopHintRow.setVisible(on)
+	}
+	modeChanged := modeRadio.OnChanged
+	modeRadio.OnChanged = func(s string) {
+		stopRows()
+		modeChanged(s)
+	}
+	stopRows()
 	dictationRows := []formRow{
 		row("Mode:", modeRadio),
 		liveRow, dictStartRow, windowRow, pillRow, polishedRow,
 		finishRow, styleRow, styleHintRow,
 		row("Hotkey:", dictHK.box),
+		stopPhraseRow, stopHintRow,
 		row("Pause length (ms):", silenceEdit),
 		rightRow(narrowHint("(Shorter pastes sooner but is less accurate. 400 works well.)")),
 	}
@@ -247,8 +262,7 @@ func buildSettingsWindow() fyne.Window {
 		checkRow,
 		wyomingHintRow,
 	)
-	// Changes made to the words without AI (tidy.go), in every mode.
-	removeFillersCheck := widget.NewCheck("Remove \"um\" and \"uh\"", nil)
+	// Changes made to the words without AI (tidy.go), in every mode.	removeFillersCheck := widget.NewCheck("Remove \"um\" and \"uh\"", nil)
 	removeFillersCheck.SetChecked(current.RemoveFillers)
 	spokenCheck := widget.NewCheck("Type spoken \"comma\" and \"new line\"", nil)
 	spokenCheck.SetChecked(current.SpokenFormatting)
@@ -257,6 +271,18 @@ func buildSettingsWindow() fyne.Window {
 		rightRow(spokenCheck),
 		rightRow(narrowHint("(Also \"new paragraph\". No AI needed.)")),
 	)
+	pasteShift := widget.NewCheck("Paste with Ctrl+Shift+V", nil)
+	pasteShift.SetChecked(current.PasteWithShift)
+	pressEnter := widget.NewCheck("Press Enter after pasting", nil)
+	pressEnter.SetChecked(current.PressEnterAfterPaste)
+	if canPasteWithShift {
+		dictationRows = append(dictationRows, row("Terminals:", pasteShift),
+			rightRow(narrowHint("(For terminal windows. Other apps may paste as plain text.)")))
+	}
+	if canPressEnter {
+		dictationRows = append(dictationRows, row("Chat:", pressEnter),
+			rightRow(narrowHint("(Sends a chat message by itself.)")))
+	}
 	dictationTab := form(dictationRows...)
 	// ---------------- Audio tab ----------------
 	// Microphone chooser + live level bar (shared with the setup window).
@@ -301,6 +327,8 @@ func buildSettingsWindow() fyne.Window {
 	})
 	notifyColor := widget.NewCheck("Change tray-icon color while recording", nil)
 	notifyColor.SetChecked(current.NotifyColorChange)
+	muteSoundCheck := widget.NewCheck("Mute the PC's sound", nil)
+	muteSoundCheck.SetChecked(current.MuteWhileRecording)
 	notifyBeep := widget.NewCheck("Beep on record start/stop", nil)
 	notifyBeep.SetChecked(current.NotifyBeep)
 	audioRows := []formRow{
@@ -319,6 +347,9 @@ func buildSettingsWindow() fyne.Window {
 			rightRow(narrowHint("(Catches your first words. Windows shows the mic in use and may not sleep.)")))
 	}
 	audioRows = append(audioRows, row("While recording:", notifyBeep), rightRow(notifyColor))
+	if canMuteSound {
+		audioRows = append(audioRows, rightRow(muteSoundCheck))
+	}
 	audioTab := form(audioRows...)
 	// ---------------- Cleanup tab ----------------
 	cleanHK := newHotkeyField(hotkeyActionCleanup, current.CleanupHotkeyModifiers, current.CleanupHotkeyKey, settingsWinFn)
@@ -472,6 +503,9 @@ func buildSettingsWindow() fyne.Window {
 		next.WhisperPort = p
 		next.Language = languageEdit.Text
 		next.RemoveFillers, next.SpokenFormatting = removeFillersCheck.Checked, spokenCheck.Checked
+		next.PasteWithShift, next.PressEnterAfterPaste = pasteShift.Checked, pressEnter.Checked
+		next.MuteWhileRecording = muteSoundCheck.Checked
+		next.StopPhrase = strings.TrimSpace(stopPhraseEdit.Text)
 		engine.apply(&next)
 		next.MicDeviceID, next.MicDeviceName = mic.SelectedID(), mic.SelectedName()
 		next.MicVolumeManage = manageVolume.Checked
@@ -680,7 +714,7 @@ func buildSettingsWindow() fyne.Window {
 		cleanAI.owuiURL, cleanAI.owuiKey, cleanAI.owuiModel,
 		rwEndpointEdit, rwModelEdit, rwApiKeyEdit, rwTimeoutEdit,
 		rwAI.owuiURL, rwAI.owuiKey, rwAI.owuiModel,
-		cleanAI.claudeToken, rwAI.claudeToken, logDaysEdit,
+		cleanAI.claudeToken, rwAI.claudeToken, logDaysEdit, stopPhraseEdit,
 	} {
 		e.OnSubmitted = func(string) { save() }
 	}
