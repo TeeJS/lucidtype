@@ -234,10 +234,16 @@ func buildSettingsWindow() fyne.Window {
 	stopPhraseEdit := newEntry(current.StopPhrase)
 	stopPhraseRow := row("Stop phrase:", stopPhraseEdit)
 	stopHintRow := rightRow(narrowHint("(Say it, then pause, to finish hands-free. Blank = off.)"))
+	voiceCheck := widget.NewCheck("Restyle when you end with \"rewrite this…\"", nil)
+	voiceCheck.SetChecked(current.VoiceRewrite)
+	voiceRow := rightRow(voiceCheck)
+	voiceHintRow := rightRow(narrowHint("(Like: \"… rewrite this, more polite\". Uses the Rewrite AI.)"))
 	stopRows := func() {
 		on := modeRadio.Selected == modeLabels[2] || modeRadio.Selected == modeLabels[3]
 		stopPhraseRow.setVisible(on)
 		stopHintRow.setVisible(on)
+		voiceRow.setVisible(on)
+		voiceHintRow.setVisible(on)
 	}
 	modeChanged := modeRadio.OnChanged
 	modeRadio.OnChanged = func(s string) {
@@ -250,7 +256,7 @@ func buildSettingsWindow() fyne.Window {
 		liveRow, dictStartRow, windowRow, pillRow, polishedRow,
 		finishRow, styleRow, styleHintRow,
 		row("Hotkey:", dictHK.box),
-		stopPhraseRow, stopHintRow,
+		stopPhraseRow, stopHintRow, voiceRow, voiceHintRow,
 		row("Pause length (ms):", silenceEdit),
 		rightRow(narrowHint("(Shorter pastes sooner but is less accurate. 400 works well.)")),
 	}
@@ -445,6 +451,9 @@ func buildSettingsWindow() fyne.Window {
 	// Names and terms have their own tab (ui_terms.go).
 	terms := newTermsEditor(current.Terms, w, relayout)
 
+	// Extra instructions by app (ui_apps.go), where the app can be told.
+	apps := newAppsEditor(current.AppRules, w, relayout)
+
 	// ---------------- General tab ----------------
 	restoreClipboard := widget.NewCheck("Restore previous clipboard after pasting", nil)
 	restoreClipboard.SetChecked(current.RestoreClipboard)
@@ -469,7 +478,7 @@ func buildSettingsWindow() fyne.Window {
 		tabScrolls = append(tabScrolls, sc)
 		return container.NewTabItem(title, sc)
 	}
-	tabs := container.NewAppTabs(
+	tabItems := []*container.TabItem{
 		tab("Dictation", dictationTab),
 		tab("Audio", audioTab),
 		tab("Cleanup", cleanupTab),
@@ -477,7 +486,12 @@ func buildSettingsWindow() fyne.Window {
 		tab("Terms", terms.content()),
 		tab("History", historyTab),
 		tab("General", generalTab),
-	)
+	}
+	if canReadWindowTitle {
+		// After Terms: both are lists of the user's own.
+		tabItems = append(tabItems[:5], append([]*container.TabItem{tab("Apps", apps.content())}, tabItems[5:]...)...)
+	}
+	tabs := container.NewAppTabs(tabItems...)
 
 	// showError is the old MsgBox(…, IconError): a titled message with an
 	// error icon, over the Settings window.
@@ -522,6 +536,8 @@ func buildSettingsWindow() fyne.Window {
 		next.HistoryOff = !keepHistory.Checked
 		next.PasteLastHotkeyModifiers, next.PasteLastHotkeyKey = pasteHK.Modifiers(), pasteHK.Key()
 		next.Terms = terms.terms()
+		next.VoiceRewrite = voiceCheck.Checked
+		next.AppRules = apps.rules()
 		days, err := strconv.Atoi(strings.TrimSpace(logDaysEdit.Text))
 		if err != nil || days < 1 {
 			showError("Invalid number of days", "The log's days to keep must be a number, 1 or more.")

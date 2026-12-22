@@ -193,6 +193,15 @@ type Config struct {
 	MuteWhileRecording   bool   `json:"mute_while_recording,omitempty"`
 	StopPhrase           string `json:"stop_phrase,omitempty"`
 
+	// VoiceRewrite turns "… rewrite this, more polite" at the end of a
+	// hands-free dictation into a rewrite (voicerewrite.go). AppRules are
+	// extra AI instructions by app (apps.go). The two prompts are normally
+	// empty, meaning the shipped ones.
+	VoiceRewrite       bool      `json:"voice_rewrite,omitempty"`
+	VoiceRewritePrompt string    `json:"voice_rewrite_prompt,omitempty"`
+	AppRules           []AppRule `json:"app_rules,omitempty"`
+	AppPrompt          string    `json:"app_prompt,omitempty"`
+
 	Terms       []Term `json:"terms,omitempty"`
 	TermsPrompt string `json:"terms_prompt,omitempty"`
 
@@ -586,6 +595,8 @@ func LoadConfig() (Config, string, bool) {
 	cfg.PressEnterAfterPaste = fromFile.PressEnterAfterPaste
 	cfg.MuteWhileRecording = fromFile.MuteWhileRecording
 	cfg.StopPhrase = strings.TrimSpace(fromFile.StopPhrase)
+	cfg.VoiceRewrite, cfg.VoiceRewritePrompt = fromFile.VoiceRewrite, fromFile.VoiceRewritePrompt
+	cfg.AppRules, cfg.AppPrompt = fromFile.AppRules, fromFile.AppPrompt
 	cfg.Terms = fromFile.Terms
 	cfg.TermsPrompt = fromFile.TermsPrompt
 

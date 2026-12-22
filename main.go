@@ -365,7 +365,7 @@ func runContinuousDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	}
 	resCh := make(chan reviewResult, 1)
 	go func() {
-		applied, edited := showReviewWindow(text, "cleanup", transformText, src)
+		applied, edited := showReviewWindow(text, "cleanup", transformFor(appTitle(src)), src)
 		resCh <- reviewResult{applied, edited}
 	}()
 

@@ -634,12 +634,24 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	if speechFailed {
 		finish = pillFinishRaw // B: paste what got through, as Raw
 	}
+	// "… rewrite this, more polite" wins over the bar's choice.
+	ask, spoken := "", false
+	if cfg.VoiceRewrite && !speechFailed {
+		var body string
+		if body, ask, spoken = cutVoiceRewrite(text); spoken {
+			text, finish = body, pillFinishStyle
+		}
+	}
 	out, errText := text, ""
 	if finish != pillFinishRaw {
 		option := "cleanup"
 		if finish == pillFinishStyle {
 			option = style
 		}
+		if spoken {
+			option = voiceOption + ask
+		}
+		title := appTitle(captureSourceApp()) // the bar never takes the focus
 		sess.showMessage("Working…")
 		type result struct {
 			out string
@@ -647,7 +659,7 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		}
 		resCh := make(chan result, 1)
 		go func() {
-			o, e := transformText(option, text)
+			o, e := transformIn(title, option, text)
 			resCh <- result{o, e}
 		}()
 		var r result

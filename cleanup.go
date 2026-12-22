@@ -51,6 +51,18 @@ func runRewrite() { runReviewFlow(currentConfig().RewriteStyle) }
 // in Settings/config.json apply immediately. This is the per-option callback the
 // review window invokes (on a background goroutine) whenever the selector changes.
 func transformText(option, text string) (string, error) {
+	return transformIn("", option, text)
+}
+
+// transformFor is transformText for text going into the window with this
+// title, so that app's extra instructions apply.
+func transformFor(title string) func(option, text string) (string, error) {
+	return func(option, text string) (string, error) { return transformIn(title, option, text) }
+}
+
+// transformIn does the work. option may also be voiceOption plus a spoken
+// request, which goes to the Rewrite AI.
+func transformIn(title, option, text string) (string, error) {
 	cfg := currentConfig()
 	var spec aiSpec
 	if option == "cleanup" {
@@ -76,6 +88,10 @@ func transformText(option, text string) (string, error) {
 			Reasoning:  cfg.RewriteEnableReasoning, TimeoutMs: cfg.RewriteTimeoutMs,
 		}
 	}
+	if ask, ok := strings.CutPrefix(option, voiceOption); ok {
+		spec.Prompt = voicePrompt(cfg.VoiceRewritePrompt, ask)
+	}
+	spec.Prompt = promptForApp(spec.Prompt, cfg.AppPrompt, title, cfg.AppRules)
 	spec.Prompt = promptWithTerms(spec.Prompt, cfg.TermsPrompt, cfg.Terms)
 	spec.ClaudeToken = cfg.ClaudeToken
 	spec.ClaudeModel = cfg.ClaudeModel
@@ -87,7 +103,7 @@ func transformText(option, text string) (string, error) {
 	defer cancel()
 	start := time.Now()
 	out, err := newCleaner(spec).Clean(ctx, text)
-	log.Printf("transform(%s) via %s: %.2fs, err=%v", option, normalizeBackend(spec.Backend), time.Since(start).Seconds(), err)
+	log.Printf("transform(%s) via %s: %.2fs, err=%v", strings.SplitN(option, ":", 2)[0], normalizeBackend(spec.Backend), time.Since(start).Seconds(), err)
 	// A timeout or a missing program is fixed in Settings: say which tab, so
 	// the error can come with a button there (ai_errors.go).
 	return out, linkAIErrorToSettings(err, timedOut(ctx), spec.SettingsTab)
@@ -183,7 +199,7 @@ func runReviewFlow(startOption string) {
 	// styles, switchable, plus Refine on the edited text). It calls transformText
 	// with either the original (on selector change) or the current edited text
 	// (on Refine). Blocks until the user applies or cancels.
-	applied, edited := showReviewWindow(original, startOption, transformText, src)
+	applied, edited := showReviewWindow(original, startOption, transformFor(appTitle(src)), src)
 	if !applied {
 		log.Printf("review(%s): cancelled; selection untouched", startOption)
 		return
