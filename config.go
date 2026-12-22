@@ -471,7 +471,7 @@ func DefaultConfig() Config {
 		RewritePromptConfident:    rp.Confident,
 		RewritePromptCustom:       "",
 
-		ClaudeModel:       claudeModelHaiku, // T.J.'s choice, 2026-12-17
+		ClaudeModel: claudeModelHaiku, // T.J.'s choice, 2026-12-17
 	}
 }
 

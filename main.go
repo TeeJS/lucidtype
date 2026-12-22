@@ -165,7 +165,7 @@ func applyConfigChange(next Config) {
 	if old.LogKeepDays != next.LogKeepDays {
 		go trimLog() // not on Fyne's thread: the file can be large
 	}
-	syncKeptClaude(next)           // start/stop/replace the kept-open Claude to match
+	syncKeptClaude(next) // start/stop/replace the kept-open Claude to match
 	log.Printf("config updated: endpoint=%s language=%s hotkey=%s silenceMs=%d notify(color=%v beep=%v)",
 		next.Endpoint(), next.Language, newHotkey, next.SilenceDurationMs,
 		next.NotifyColorChange, next.NotifyBeep)
@@ -675,7 +675,7 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 		clipOnly := clipboardOnly()
 		collected := ""
 		spaceAfter := false // our last paste ended in a space we added
-		var heard []string // the whole recording, for the history
+		var heard []string  // the whole recording, for the history
 		defer func() { recordDictation(joinPieces(heard), "") }()
 		for chunk := range rec.Chunks() {
 			text, ok, err := transcribeChunkErr(cfg, chunk)

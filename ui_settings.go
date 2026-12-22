@@ -586,7 +586,7 @@ func buildSettingsWindow() fyne.Window {
 		next.RewriteOwuiModel = strings.TrimSpace(rwAI.owuiModel.Text)
 		next.RewriteCodexModel = rwAI.codexModelValue()
 		next.ClaudeToken = strings.TrimSpace(cleanAI.claudeToken.Text) // both tabs show the same
-		next.ClaudeModel = cleanAI.selectedClaudeModel() // the Rewrite tab's dropdown always shows the same
+		next.ClaudeModel = cleanAI.selectedClaudeModel()               // the Rewrite tab's dropdown always shows the same
 		next.CleanerEndpoint = endpointEdit.Text
 		next.CleanerModel = modelEdit.Text
 		next.APIKey = apiKeyEdit.Text
@@ -682,12 +682,12 @@ func buildSettingsWindow() fyne.Window {
 				saveBtn.SetText("Save")
 				saveBtn.Enable()
 				if len(failed) == 0 {
-						if !slowShown {
-							w.Close() // the usual case: everything works
-							return
-						}
-						// The user may be editing again after the "still
-						// checking" note; confirm instead of closing.
+					if !slowShown {
+						w.Close() // the usual case: everything works
+						return
+					}
+					// The user may be editing again after the "still
+					// checking" note; confirm instead of closing.
 					saveNote.SetText(wrapText("Saved. "+hotkeyWorksNote(changedHotkeys), 60))
 					saveNote.Show()
 					return

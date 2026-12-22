@@ -494,7 +494,7 @@ type pillCollector struct {
 	mu           sync.Mutex
 	parts        []string
 	speechFailed bool
-	notSetUp     bool // no speech server in Settings
+	notSetUp     bool          // no speech server in Settings
 	stopSaid     chan struct{} // closed when the stop phrase ends a piece
 	done         chan struct{}
 }
