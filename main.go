@@ -762,7 +762,7 @@ func transcribeChunkErr(cfg Config, chunk Chunk) (string, bool, error) {
 		log.Printf("chunk %d skipped (likely silence hallucination): %q", chunk.Seq, text)
 		return "", false, nil
 	}
-	return applyTerms(text, cfg.Terms), true, nil
+	return applyTerms(unglueCause(text), cfg.Terms), true, nil
 }
 
 // isLikelyHallucination lives in noisegate.go (ported from Bedrock Panel).

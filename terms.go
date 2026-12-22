@@ -74,6 +74,16 @@ func parseTermsCSV(data []byte) ([]Term, error) {
 	return out, nil
 }
 
+// gluedCause finds "'cause" stuck to the word before it ("it'cause"), which
+// speech servers (Parakeet) do.
+var gluedCause = regexp.MustCompile(`(?i)(\p{L})['\x{2019}](cause)\b`)
+
+// unglueCause makes it two words again. Without this the text reads
+// "it'because" once "cause" is spelled out, by a term or by the AI.
+func unglueCause(text string) string {
+	return gluedCause.ReplaceAllString(text, "${1} '${2}")
+}
+
 // applyTerms replaces every "heard as" spelling in text with its term. It
 // ignores case, matches whole words only, and goes through the text once, so
 // one replacement is never replaced again.

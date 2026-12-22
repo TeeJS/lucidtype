@@ -65,3 +65,20 @@ func TestSplitHeardAs(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestGluedCause(t *testing.T) {
+	terms := []Term{{Term: "because", HeardAs: []string{"'cause", "cause"}}}
+	cases := [][2]string{
+		{"test it'cause I think", "test it because I think"},
+		{"'cause I said so", "because I said so"},
+		{"the root of it", "the root of it"},
+	}
+	for _, c := range cases {
+		if got := applyTerms(unglueCause(c[0]), terms); got != c[1] {
+			t.Errorf("%q gave %q, want %q", c[0], got, c[1])
+		}
+	}
+	if got := unglueCause("it'cause and it\u2019cause"); got != "it 'cause and it 'cause" {
+		t.Errorf("without terms: %q", got)
+	}
+}
