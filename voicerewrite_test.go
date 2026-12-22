@@ -9,6 +9,8 @@ func TestCutVoiceRewrite(t *testing.T) {
 	}{
 		{"I can't make it. Rewrite this, more polite.", "I can't make it.", "more polite.", true},
 		{"See you Friday. Rewrite this.", "See you Friday.", "", true},
+		{"We shipped the pipe, rewrite this more polite", "We shipped the pipe", "more polite", true},
+		{"Before Friday, rewrite this section.", "Before Friday, rewrite this section.", "", false},
 		{"Can you rewrite this by Friday?", "Can you rewrite this by Friday?", "", false},
 		{"Rewrite this, please.", "Rewrite this, please.", "", false},
 	} {

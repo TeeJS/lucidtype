@@ -233,17 +233,15 @@ func buildSettingsWindow() fyne.Window {
 
 	stopPhraseEdit := newEntry(current.StopPhrase)
 	stopPhraseRow := row("Stop phrase:", stopPhraseEdit)
-	stopHintRow := rightRow(narrowHint("(Say it, then pause, to finish hands-free. Blank = off.)"))
-	voiceCheck := widget.NewCheck("Restyle when you end with \"rewrite this…\"", nil)
+	stopPhraseEdit.SetPlaceHolder("Say it to finish. Blank = off.")
+	voiceCheck := widget.NewCheck("Obey \"… rewrite this, politely\"", nil)
 	voiceCheck.SetChecked(current.VoiceRewrite)
-	voiceRow := rightRow(voiceCheck)
-	voiceHintRow := rightRow(narrowHint("(Like: \"… rewrite this, more polite\". Uses the Rewrite AI.)"))
+	voiceRow := rightRow(container.NewHBox(voiceCheck,
+		widget.NewButton("Rewrite AI", func() { selectSettingsTab("Rewrite") })))
 	stopRows := func() {
 		on := modeRadio.Selected == modeLabels[2] || modeRadio.Selected == modeLabels[3]
 		stopPhraseRow.setVisible(on)
-		stopHintRow.setVisible(on)
 		voiceRow.setVisible(on)
-		voiceHintRow.setVisible(on)
 	}
 	modeChanged := modeRadio.OnChanged
 	modeRadio.OnChanged = func(s string) {
@@ -256,7 +254,7 @@ func buildSettingsWindow() fyne.Window {
 		liveRow, dictStartRow, windowRow, pillRow, polishedRow,
 		finishRow, styleRow, styleHintRow,
 		row("Hotkey:", dictHK.box),
-		stopPhraseRow, stopHintRow, voiceRow, voiceHintRow,
+		stopPhraseRow, voiceRow,
 		row("Pause length (ms):", silenceEdit),
 		rightRow(narrowHint("(Shorter pastes sooner but is less accurate. 400 works well.)")),
 	}
@@ -273,21 +271,21 @@ func buildSettingsWindow() fyne.Window {
 	removeFillersCheck.SetChecked(current.RemoveFillers)
 	spokenCheck := widget.NewCheck("Type spoken \"comma\" and \"new line\"", nil)
 	spokenCheck.SetChecked(current.SpokenFormatting)
-	dictationRows = append(dictationRows,
+	wordRows := []formRow{
 		row("Tidy up:", removeFillersCheck),
 		rightRow(spokenCheck),
 		rightRow(narrowHint("(Also \"new paragraph\". No AI needed.)")),
-	)
+	}
 	pasteShift := widget.NewCheck("Paste with Ctrl+Shift+V", nil)
 	pasteShift.SetChecked(current.PasteWithShift)
 	pressEnter := widget.NewCheck("Press Enter after pasting", nil)
 	pressEnter.SetChecked(current.PressEnterAfterPaste)
 	if canPasteWithShift {
-		dictationRows = append(dictationRows, row("Terminals:", pasteShift),
+		wordRows = append(wordRows, row("Terminals:", pasteShift),
 			rightRow(narrowHint("(For terminal windows. Other apps may paste as plain text.)")))
 	}
 	if canPressEnter {
-		dictationRows = append(dictationRows, row("Chat:", pressEnter),
+		wordRows = append(wordRows, row("Chat:", pressEnter),
 			rightRow(narrowHint("(Sends a chat message by itself.)")))
 	}
 	dictationTab := form(dictationRows...)
@@ -472,6 +470,7 @@ func buildSettingsWindow() fyne.Window {
 	if settingsLoc != nil {
 		generalRows = append(generalRows, row("Keep settings:", container.NewVBox(settingsLoc.objects()...)))
 	}
+	generalRows = append(generalRows, wordRows...)
 	generalTab := form(generalRows...)
 	// Each tab scrolls by itself, so a small window never clips a setting.
 	tab := func(title string, content fyne.CanvasObject) *container.TabItem {

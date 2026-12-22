@@ -21,9 +21,14 @@ const voiceOption = "voice:"
 // "rewrite this" was part of what the user was saying.
 const voiceRequestWords = 20
 
-// rewriteThis is the command. It has to start a sentence, so that "can you
+// rewriteThis is the command. It has to follow punctuation, so that "can you
 // rewrite this" stays ordinary text.
-var rewriteThis = regexp.MustCompile(`(?i)([.!?…]["'”’)]*\s+)(rewrite this)\b`)
+var rewriteThis = regexp.MustCompile(`(?i)([.!?…,]["'”’)]*\s+)(rewrite this)\b`)
+
+// afterComma is what may follow "rewrite this" after only a comma, which is
+// weaker than a full stop: nothing, punctuation, or the start of a request.
+// "Before Friday, rewrite this section" is not one.
+var afterComma = regexp.MustCompile(`(?i)^\s*($|[,.:;!?-]|(more|less|as|to|so|in|into|shorter|longer|simpler|politely|professionally|casually|formally)\b)`)
 
 // cutVoiceRewrite splits text into what to rewrite and how. ask may be empty.
 func cutVoiceRewrite(text string) (body, ask string, ok bool) {
@@ -32,7 +37,10 @@ func cutVoiceRewrite(text string) (body, ask string, ok bool) {
 		return text, "", false
 	}
 	m := all[len(all)-1]
-	body = strings.TrimSpace(text[:m[4]])
+	if strings.HasPrefix(text[m[2]:], ",") && !afterComma.MatchString(text[m[5]:]) {
+		return text, "", false
+	}
+	body = strings.TrimRight(strings.TrimSpace(text[:m[4]]), ",")
 	ask = strings.TrimSpace(strings.TrimLeft(text[m[5]:], " ,.:;-"))
 	if body == "" || len(strings.Fields(ask)) > voiceRequestWords {
 		return text, "", false
