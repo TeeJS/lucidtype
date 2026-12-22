@@ -91,6 +91,12 @@ func (w *warmMicManager) check(want bool, key string) {
 		if dead {
 			w.retryAt = time.Now().Add(warmRetryAfter)
 		}
+		switch {
+		case dead:
+			log.Print("warm mic: the stream stopped delivering audio")
+		case want && key != w.key:
+			log.Print("warm mic: reopening, the microphones changed")
+		}
 		if !want || dead || key != w.key {
 			old, w.standby = s, nil
 		}
