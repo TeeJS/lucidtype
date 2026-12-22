@@ -69,8 +69,8 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME -replace '^v', '' }
           else { $v = (git describe --tags --abbrev=0 2>$null) -replace '^v', ''; if (-not $v) { $v = '0.0.0' } }
           # A beta tag (v0.4.2-beta.1) is fine: the app shows the whole
-          # string, but the installer's version fields only take plain
-          # numbers, so it gets "numeric" (0.4.2).
+          # string, and so does the installer, which works out the plain
+          # numbers for the fields that need them.
           if ($v -notmatch '^(\d+\.\d+\.\d+)(-beta\.\d+)?$') { throw "Version '$v' must look like 0.4.2 or 0.4.2-beta.1." }
           $n = $Matches[1]
           "version=$v" >> $env:GITHUB_OUTPUT
@@ -145,7 +145,7 @@ jobs:
           }.GetNewClosure()
           & $signOne (Resolve-Path build\release\lucidtype.exe).Path
           if ($LASTEXITCODE -ne 0) { throw 'signing lucidtype.exe failed' }
-          & packaging\windows\build-installer.ps1 -Version '${{ steps.ver.outputs.numeric }}' -SourceExe build\release\lucidtype.exe -Sign $signOne -MakeNsis $makensis
+          & packaging\windows\build-installer.ps1 -Version '${{ steps.ver.outputs.version }}' -SourceExe build\release\lucidtype.exe -Sign $signOne -MakeNsis $makensis
           Copy-Item build\lucidtype-setup.exe build\release\lucidtype-setup.exe
 
       # Proof on the files themselves, not the log: the two downloads, and the
