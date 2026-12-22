@@ -89,7 +89,7 @@ func openHistory() {
 	var top fyne.CanvasObject
 	if currentConfig().HistoryOff {
 		top = container.NewHBox(widget.NewLabel("The history is turned off; nothing new is saved."),
-			widget.NewButton("Turn it on in Settings", func() { failureOpenTabFn("General") }))
+			widget.NewButton("Turn it on in Settings", func() { failureOpenTabFn("History") }))
 	}
 	split := container.NewHSplit(list, details)
 	split.Offset = 0.45

@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -47,12 +48,15 @@ type aiPicker struct {
 	codexAsked      bool
 	codexListed     bool
 	onLayoutChange  func()
+	win             func() fyne.Window
 
 	// Claude model dropdown. There is ONE Claude model for both Cleanup and
 	// Rewrite (one open Claude serves both), so the two tabs' dropdowns are
 	// kept in step by linkClaudeModelSelects.
 	claudeModel     *widget.Select
 	claudeModelRows []formRow
+	// The optional Claude token, also one for both tabs.
+	claudeToken *widget.Entry
 
 	// The setup note for the CLI-based AIs.
 	cliBox     *fyne.Container
@@ -65,6 +69,9 @@ type aiPickerInit struct {
 	owuiURL, owuiKey, owuiModel string
 	codexModel                  string
 	claudeModel                 string
+	claudeToken                 string
+	// win is the window the setup steps open over.
+	win func() fyne.Window
 }
 
 func backendLabels() []string {
@@ -89,7 +96,7 @@ func backendIndex(id string) int {
 // lines (endpoint / model / key / think), which show only for that AI.
 // onLayoutChange runs after each switch (the tab re-measures itself).
 func newAIPicker(onLayoutChange func(), init aiPickerInit, endpointRows []formRow) *aiPicker {
-	p := &aiPicker{endpointRows: endpointRows, savedCodexModel: init.codexModel, onLayoutChange: onLayoutChange}
+	p := &aiPicker{endpointRows: endpointRows, savedCodexModel: init.codexModel, onLayoutChange: onLayoutChange, win: init.win}
 
 	p.owuiURL = newEntry(init.owuiURL)
 	p.owuiURL.SetPlaceHolder("http://your-server:3000")
@@ -109,7 +116,7 @@ func newAIPicker(onLayoutChange func(), init aiPickerInit, endpointRows []formRo
 	p.codexModel = widget.NewSelect([]string{codexDefaultModelLabel}, nil)
 	p.codexModel.SetSelectedIndex(0)
 	p.codexModelRow = row("Model:", p.codexModel)
-	p.codexHintRow = rightRow(narrowHint("(These are the models your installed Codex allows.)"))
+	p.codexHintRow = rightRow(narrowHint("(The models your installed Codex allows.)"))
 	p.codexSavedHint = widget.NewLabel("")
 	p.codexSavedHintRow = rightRow(p.codexSavedHint)
 	if models, ok := codexModelsCached(); ok {
@@ -126,7 +133,14 @@ func newAIPicker(onLayoutChange func(), init aiPickerInit, endpointRows []formRo
 	p.claudeModel.SetSelectedIndex(claudeModelIndex(init.claudeModel))
 	p.claudeModelRows = []formRow{
 		row("Model:", p.claudeModel),
-		rightRow(narrowHint("(Cleanup and Rewrite share this one Claude model. Haiku answers about as fast as a local AI. Sonnet takes about a third of a second longer and made fewer mistakes in testing.)")),
+		rightRow(narrowHint("(Shared by Cleanup and Rewrite. Haiku is fastest; Sonnet makes fewer mistakes.)")),
+	}
+	p.claudeToken = newPasswordEntry(init.claudeToken)
+	if p.win != nil { // Settings only; first-run setup doesn't ask for one
+		p.claudeModelRows = append(p.claudeModelRows,
+			row("Claude token:", p.claudeToken),
+			rightRow(narrowHint("(Optional. Blank uses Claude Code's own sign-in.)")),
+		)
 	}
 
 	p.cliBox = container.NewStack()
@@ -161,6 +175,21 @@ func (p *aiPicker) rows() []formRow {
 	out = append(out, p.codexModelRow, p.codexHintRow, p.codexSavedHintRow)
 	out = append(out, p.claudeModelRows...)
 	return append(out, p.cliNoteRow)
+}
+
+// showSetup opens the install and sign-in steps for one of the CLI-based AIs.
+func (p *aiPicker) showSetup(backend string) {
+	c := cliSetupContent(backend)
+	if c == nil || p.win() == nil {
+		return
+	}
+	box := container.NewVBox(c)
+	if backend == backendClaude {
+		box.Add(widget.NewLabel(wrapText("To use a token instead, run \"claude setup-token\" in the same window and paste what it prints into Claude token.", narrowHintWidth)))
+	}
+	d := dialog.NewCustom("How to set up", "Close", container.NewVScroll(box), p.win())
+	d.Resize(fyne.NewSize(640, 480))
+	d.Show()
 }
 
 // selected returns the backend ID currently picked.
@@ -200,8 +229,12 @@ func (p *aiPicker) refresh() {
 		r.setVisible(b == backendClaude)
 	}
 	p.cliBox.RemoveAll()
-	if c := cliSetupContent(b); c != nil {
-		p.cliBox.Add(c)
+	if _, ok := cliSetupSteps(b); ok {
+		if p.win == nil { // first-run setup: the steps stay on the page
+			p.cliBox.Add(cliSetupContent(b))
+		} else {
+			p.cliBox.Add(container.NewHBox(widget.NewButton("How to set up…", func() { p.showSetup(b) })))
+		}
 	}
 	p.cliNoteRow.setVisible(len(p.cliBox.Objects) > 0)
 }
@@ -292,4 +325,14 @@ func linkClaudeModelSelects(a, b *aiPicker) {
 	}
 	mirror(a, b)
 	mirror(b, a)
+	// SetText only when different, so the two don't call each other forever.
+	mirrorToken := func(from, to *aiPicker) {
+		from.claudeToken.OnChanged = func(s string) {
+			if to.claudeToken.Text != s {
+				to.claudeToken.SetText(s)
+			}
+		}
+	}
+	mirrorToken(a, b)
+	mirrorToken(b, a)
 }

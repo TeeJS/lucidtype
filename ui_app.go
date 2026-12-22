@@ -31,7 +31,7 @@ import (
 // converts whatever we give it to each OS's icon format, and Go can decode
 // PNG everywhere (it has no .ico decoder). The idle icon (purple L) shows when
 // waiting; the recording icon (red L) replaces it while a dictation is
-// recording, but only when Settings → General → "Change tray-icon color while
+// recording, but only when Settings → Audio → "Change tray-icon color while
 // recording" (NotifyColorChange) is on.
 
 //go:embed icon.png
