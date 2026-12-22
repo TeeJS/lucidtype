@@ -1,4 +1,6 @@
-# LucidType v0.4.2
+# LucidType v0.4.3
+
+**Updaters can tell betas apart now (Windows):** Installed apps shows the full version, such as 0.4.3-beta.1. Before, every beta showed the plain number, so an updater thought you already had the newest one. That is why this is 0.4.3 rather than another 0.4.2.
 
 ## History, paste last, and your own terms
 

@@ -138,7 +138,7 @@ rsrc -ico icon.ico -arch amd64 -o rsrc_windows_amd64.syso
 Go 1.27.5 lives **entirely on D:** — `D:\Go` (GOROOT, auto-detected) + `D:\GoData` (GOPATH/GOCACHE). Restart shells to pick up the PATH. (Details in HANDOFF.md.)
 
 ## Current state
-**Next release, v0.4.2 (on `main`, not yet tagged): Cleanup and Rewrite through Claude and Codex are faster.** Charter: `docs/ai-speed-charter.md` (signed off by T.J., 2026-12-17). Claude (PR #33): on Windows one Claude Code stays open (`claude_keep.go`) and a new **Model** setting (Haiku default, Sonnet, Claude Code's own default) sits under AI on the Cleanup and Rewrite tabs; typical 0.6 s instead of about 3.9 s. Codex (PR #34): the model list comes from the installed Codex, a refused model falls back to Codex's default with a notice, and Codex runs trimmed; about 4 to 5 s instead of about 11. AI errors that a setting fixes (time limit, AI not set up, program not installed) carry their Settings tab (`ai_errors.go`), shown as a button in the review window and as notice-then-Settings in hands-free. Release notes: `docs/release-notes-v0.4.2.md`. The beta release also depends on PRs #31 and #32, which this work did not approve.
+**Next release, v0.4.2 (on `main`, not yet tagged): Cleanup and Rewrite through Claude and Codex are faster.** Charter: `docs/ai-speed-charter.md` (signed off by T.J., 2026-12-17). Claude (PR #33): on Windows one Claude Code stays open (`claude_keep.go`) and a new **Model** setting (Haiku default, Sonnet, Claude Code's own default) sits under AI on the Cleanup and Rewrite tabs; typical 0.6 s instead of about 3.9 s. Codex (PR #34): the model list comes from the installed Codex, a refused model falls back to Codex's default with a notice, and Codex runs trimmed; about 4 to 5 s instead of about 11. AI errors that a setting fixes (time limit, AI not set up, program not installed) carry their Settings tab (`ai_errors.go`), shown as a button in the review window and as notice-then-Settings in hands-free. Release notes: `docs/release-notes-v0.4.3.md`. The beta release also depends on PRs #31 and #32, which this work did not approve.
 
 **v0.4.0 (2026-12-11) adds the Linux version** (`.deb`, KDE Plasma on Wayland): dictation in all four modes, the recording bar, Cleanup and Rewrite, field-tested by T.J. on Kubuntu. Notes: `docs/release-notes-v0.4.0.md`; details under "Linux port" in Lessons learned. Build: `go build -ldflags="-s -w -X main.version=<v>" -o build/lucidtype .` then `VERSION=<v> packaging/linux/build-deb.sh build/lucidtype`.
 
@@ -182,7 +182,8 @@ the draft release. Do not ask first.**
 A tag like `v0.4.2-beta.1` (only the `-beta.N` form is accepted) runs the same two workflows and builds all
 four files (Windows exe and setup, Mac zip, .deb), named with the full beta version. `attach-to-draft.sh` marks the draft as a **pre-release**, so
 once published it never becomes the "latest" release the README links to. Where a field takes only plain
-numbers (the Windows installer's version fields, the Mac Info.plist) it gets `0.4.2`; the app's own version
+numbers (the Windows installer's numeric version fields, the Mac Info.plist) it gets `0.4.2`. **The
+installer's "Installed apps" version carries the whole beta version**, or an updater can't tell betas apart (0.4.2 betas all said 0.4.2); the app's own version
 (tray menu) shows `0.4.2-beta.1`; the `.deb` package version is `0.4.2~beta.1`, which Debian sorts before
 `0.4.2`. A beta may be tagged on an unmerged branch to field-test it before merging.
 

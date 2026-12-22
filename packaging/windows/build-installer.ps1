@@ -8,7 +8,7 @@
 #   Release build (signs the uninstaller and the setup):
 #     packaging\windows\build-installer.ps1 -Version 0.4.1 -Sign { param($file) <your signing command> $file }
 #
-# -Version    the release version, without the "v".
+# -Version    the release version, without the "v" (a beta: 0.4.3-beta.1).
 # -SourceExe  the lucidtype.exe to pack. Default: lucidtype.exe in the repo root.
 #             Sign it BEFORE running this script; it is packed as it is.
 # -Sign       a script block that signs ONE file and throws (or leaves a
@@ -34,7 +34,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 0.4.1 (got '$Version')." }
+if ($Version -notmatch '^\d+\.\d+\.\d+(-beta\.\d+)?$') { throw "Version must look like 0.4.1 or 0.4.1-beta.2 (got '$Version')." }
+# Windows' numeric version fields take plain numbers only. "Installed apps"
+# gets the whole version, so an updater can tell one beta from the next.
+$numeric = $Version -replace '-.*$', ''
 
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = (Resolve-Path (Join-Path $here '..\..')).Path
@@ -68,7 +71,7 @@ foreach ($f in @($stub, $uninstaller, $setup)) {
 
 # Runs makensis with the defines both passes share, plus any extra ones.
 function Invoke-MakeNsis([string[]]$Extra) {
-    $nsisArgs = @('/V2', "/DVERSION=$Version", "/DROOT=$root", "/DBUILD_DIR=$buildDir") + $Extra + @($script)
+    $nsisArgs = @('/V2', "/DVERSION=$numeric", "/DDISPLAY_VERSION=$Version", "/DROOT=$root", "/DBUILD_DIR=$buildDir") + $Extra + @($script)
     & $MakeNsis @nsisArgs
     if ($LASTEXITCODE -ne 0) { throw "makensis failed with exit code $LASTEXITCODE" }
 }

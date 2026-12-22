@@ -38,6 +38,10 @@ Unicode true
 !ifndef VERSION
   !error "Pass /DVERSION=x.y.z (use packaging\windows\build-installer.ps1)"
 !endif
+; The version "Installed apps" shows, including "-beta.N".
+!ifndef DISPLAY_VERSION
+  !define DISPLAY_VERSION "${VERSION}"
+!endif
 !ifndef ROOT
   !error "Pass /DROOT=<repo root> (use packaging\windows\build-installer.ps1)"
 !endif
@@ -157,7 +161,7 @@ FunctionEnd
     ; 32-bit branch of the registry.
     SetRegView 64
     WriteRegStr   HKLM "${UNINST_KEY}" "DisplayName"          "LucidType"
-    WriteRegStr   HKLM "${UNINST_KEY}" "DisplayVersion"       "${VERSION}"
+    WriteRegStr   HKLM "${UNINST_KEY}" "DisplayVersion"       "${DISPLAY_VERSION}"
     WriteRegStr   HKLM "${UNINST_KEY}" "Publisher"            "Thomas Schmitz"
     WriteRegStr   HKLM "${UNINST_KEY}" "DisplayIcon"          "$INSTDIR\lucidtype.exe"
     WriteRegStr   HKLM "${UNINST_KEY}" "InstallLocation"      "$INSTDIR"
