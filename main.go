@@ -106,6 +106,7 @@ func main() {
 	syncKeptClaude(cfg)
 	startWarmMic()
 	pruneHistory()
+	keepLogTrimmed()
 	runUI()
 	stopKeptClaude()
 	stopSpeechEngine()
@@ -133,13 +134,13 @@ func setupLogging() {
 		return
 	}
 	logPath := filepath.Join(dir, "debug.log")
-	// os.O_APPEND so each run adds to the existing file instead of overwriting.
-	// 0644 = rw for owner, r for group/other (Windows largely ignores this but
-	// it's good Unix hygiene and Go's os package wants the mode argument).
-	f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	// Appended to, so a run adds to the file; old lines are trimmed by age
+	// (logfile.go).
+	f, err := openLogFile(logPath)
 	if err != nil {
 		return
 	}
+	theLog = f
 	log.SetOutput(f)
 	// LstdFlags = date + seconds. Lmicroseconds gives us sub-second precision,
 	// useful when reasoning about hotkey timing later.
@@ -160,6 +161,9 @@ func applyConfigChange(next Config) {
 	newHotkey := HotkeyDisplay(next.HotkeyModifiers, next.HotkeyKey)
 	appConfig.Store(&next)
 	speechEngineChanged(old, next) // start/stop/restart Apple speech (Mac only)
+	if old.LogKeepDays != next.LogKeepDays {
+		go trimLog() // not on Fyne's thread: the file can be large
+	}
 	syncKeptClaude(next)           // start/stop/replace the kept-open Claude to match
 	log.Printf("config updated: endpoint=%s language=%s hotkey=%s silenceMs=%d notify(color=%v beep=%v)",
 		next.Endpoint(), next.Language, newHotkey, next.SilenceDurationMs,

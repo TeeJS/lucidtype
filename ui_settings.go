@@ -421,6 +421,8 @@ func buildSettingsWindow() fyne.Window {
 	pasteHK.onLayout = relayout
 	linkHotkeyFields(map[*hotkeyField]string{dictHK: "Dictate", cleanHK: "Cleanup", rwHK: "Rewrite", pasteHK: "Paste last"})
 
+	logDaysEdit := newEntry(strconv.Itoa(current.LogKeepDays))
+
 	// Names and terms have their own tab (ui_terms.go).
 	terms := newTermsEditor(current.Terms, w, relayout)
 
@@ -430,6 +432,11 @@ func buildSettingsWindow() fyne.Window {
 			container.NewHBox(widget.NewButton("Open history", openHistory)),
 			form(row("Paste last hotkey:", pasteHK.box)),
 			hint("(Keeps the words only, never the audio, on this PC. This includes text you select for Cleanup or Rewrite, as it was and as it came out. The hotkey pastes the newest entry again. Everything applies when you press Save.)"),
+		),
+		widget.NewSeparator(),
+		group("Log",
+			form(row("Days to keep:", logDaysEdit)),
+			hint("(LucidType's log is for finding out what went wrong, and includes the words you dictate. Lines older than this are deleted.)"),
 		),
 		widget.NewSeparator(),
 		group("Claude sign-in (optional)",
@@ -503,6 +510,12 @@ func buildSettingsWindow() fyne.Window {
 		next.HistoryOff = !keepHistory.Checked
 		next.PasteLastHotkeyModifiers, next.PasteLastHotkeyKey = pasteHK.Modifiers(), pasteHK.Key()
 		next.Terms = terms.terms()
+		days, err := strconv.Atoi(strings.TrimSpace(logDaysEdit.Text))
+		if err != nil || days < 1 {
+			showError("Invalid number of days", "The log's days to keep must be a number, 1 or more.")
+			return
+		}
+		next.LogKeepDays = days
 		next.NotifyColorChange = notifyColor.Checked
 		next.NotifyBeep = notifyBeep.Checked
 		next.RestoreClipboard = restoreClipboard.Checked
@@ -689,7 +702,7 @@ func buildSettingsWindow() fyne.Window {
 		cleanAI.owuiURL, cleanAI.owuiKey, cleanAI.owuiModel,
 		rwEndpointEdit, rwModelEdit, rwApiKeyEdit, rwTimeoutEdit,
 		rwAI.owuiURL, rwAI.owuiKey, rwAI.owuiModel,
-		claudeTokenEdit,
+		claudeTokenEdit, logDaysEdit,
 	} {
 		e.OnSubmitted = func(string) { save() }
 	}

@@ -166,6 +166,9 @@ type Config struct {
 	// Phrased as "off" so a config without it keeps the history.
 	HistoryOff bool `json:"history_off,omitempty"`
 
+	// LogKeepDays is how many days of debug.log are kept (logfile.go).
+	LogKeepDays int `json:"log_keep_days"`
+
 	// PasteLastHotkeyModifiers / PasteLastHotkeyKey: the chord that pastes the
 	// last dictation again. Default Ctrl+Alt+V.
 	PasteLastHotkeyModifiers []string `json:"paste_last_hotkey_modifiers"`
@@ -413,6 +416,8 @@ func DefaultConfig() Config {
 		PillFinish:        pillFinishCleanup,
 		PillStyle:         "professional",
 
+		LogKeepDays: defaultLogKeepDays,
+
 		PasteLastHotkeyModifiers: []string{"Ctrl", "Alt"},
 		PasteLastHotkeyKey:       "V",
 
@@ -550,6 +555,9 @@ func LoadConfig() (Config, string, bool) {
 	}
 
 	cfg.HistoryOff = fromFile.HistoryOff
+	if fromFile.LogKeepDays > 0 {
+		cfg.LogKeepDays = fromFile.LogKeepDays
+	}
 	if len(fromFile.PasteLastHotkeyModifiers) > 0 {
 		cfg.PasteLastHotkeyModifiers = fromFile.PasteLastHotkeyModifiers
 	}
