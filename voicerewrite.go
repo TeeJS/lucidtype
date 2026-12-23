@@ -82,7 +82,12 @@ func cutStop(text, stop, rewrite string) (string, bool) {
 	if !said {
 		return text, false
 	}
-	command := strings.TrimLeft(text[len(body):], " ,.!?")
+	// The command keeps its own start of sentence, or it wouldn't be found.
+	all := phraseCommand(rewrite).FindAllStringSubmatchIndex(text, -1)
+	command := text[all[len(all)-1][4]:]
+	if before != "" && !strings.ContainsAny(before[len(before)-1:], ".!?") {
+		before += "."
+	}
 	return strings.TrimSpace(before + " " + command), true
 }
 

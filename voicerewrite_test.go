@@ -28,6 +28,7 @@ func TestCutStop(t *testing.T) {
 	}{
 		{"Ship it. Rewrite this politely. That's all.", "Ship it. Rewrite this politely.", true},
 		{"Ship it. That's all. Rewrite this politely.", "Ship it. Rewrite this politely.", true},
+		{"Ship it, that's all, rewrite this politely.", "Ship it. rewrite this politely.", true},
 		{"Ship it. Rewrite this politely.", "Ship it. Rewrite this politely.", false},
 	} {
 		got, said := cutStop(c.text, "that's all", "rewrite this")
