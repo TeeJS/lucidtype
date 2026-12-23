@@ -6,7 +6,7 @@
 
 Everything here is **off until you turn it on** in Settings, except the History search box.
 
-- **Without AI** (General tab): remove "um" and "uh"; type a spoken "comma", "new line" or "new paragraph".
+- **Without AI** (General tab): remove "um" and "uh"; type a spoken "comma", "new line" or "new paragraph". New in 0.4.3-beta.5: "dot" joins words and numbers ("album dot update" becomes album.update; "one nine two dot one six eight" becomes 192.168), and stays a word in phrases such as "a red dot". Now and then it may join a "dot" you meant as a word.
 - **Terminals** (General tab, Windows and Linux): paste with Ctrl+Shift+V.
 - **Press Enter after pasting** (General tab, Windows and Linux), so a chat message sends itself.
 - **Mute the PC's sound while recording** (Audio tab, Windows).

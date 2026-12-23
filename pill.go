@@ -628,6 +628,9 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	}
 
 	text := trimDictation(col.text())
+	if currentConfig().SpokenFormatting {
+		text = joinDots(text) // a pause can split "one nine two | dot …"
+	}
 	speechFailed := col.failed()
 	if text == "" {
 		// Silence, only a known Whisper hallucination, or nothing got

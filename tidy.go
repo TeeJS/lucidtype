@@ -131,7 +131,7 @@ func tidyTranscript(text string, cfg Config) string {
 		text = removeFillers(text)
 	}
 	if cfg.SpokenFormatting {
-		text = spokenFormatting(text)
+		text = joinDots(spokenFormatting(text))
 	}
 	return text
 }

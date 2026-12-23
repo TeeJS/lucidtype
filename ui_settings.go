@@ -278,7 +278,7 @@ func buildSettingsWindow() fyne.Window {
 	wordRows := []formRow{
 		row("Tidy up:", removeFillersCheck),
 		rightRow(spokenCheck),
-		rightRow(narrowHint("(Also \"new paragraph\". No AI needed.)")),
+		rightRow(narrowHint("(Also \"new paragraph\" and \"dot\". No AI needed.)")),
 	}
 	pasteShift := widget.NewCheck("Paste with Ctrl+Shift+V", nil)
 	pasteShift.SetChecked(current.PasteWithShift)
