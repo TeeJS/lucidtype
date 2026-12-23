@@ -177,6 +177,35 @@ type Config struct {
 	// Terms are names and terms imported from a CSV file (terms.go).
 	// TermsPrompt replaces the sentence they are listed under in the AI
 	// instructions; empty (the normal case) means terms_prompt.txt.
+	// RemoveFillers drops "um" and "uh"; SpokenFormatting turns spoken
+	// "comma", "new line" and "new paragraph" into what they name
+	// (tidy.go). Both work without AI and are off unless switched on.
+	RemoveFillers    bool `json:"remove_fillers,omitempty"`
+	SpokenFormatting bool `json:"spoken_formatting,omitempty"`
+
+	// PasteWithShift pastes with Ctrl+Shift+V, which terminals accept.
+	// PressEnterAfterPaste presses Enter after a dictation is pasted, so a
+	// chat message sends itself. MuteWhileRecording mutes the PC's sound
+	// while recording (Windows). StopPhrase, said at the end, finishes a
+	// hands-free dictation; empty = off. All off by default.
+	PasteWithShift       bool   `json:"paste_with_shift,omitempty"`
+	PressEnterAfterPaste bool   `json:"press_enter_after_paste,omitempty"`
+	MuteWhileRecording   bool   `json:"mute_while_recording,omitempty"`
+	StopPhrase           string `json:"stop_phrase,omitempty"`
+	// SendPhrase is like StopPhrase, and also presses Enter after pasting.
+	SendPhrase string `json:"send_phrase,omitempty"`
+
+	// RewritePhrase, said near the end of a hands-free dictation, sends what
+	// came before it to the Rewrite AI (voicerewrite.go); empty = off.
+	// VoiceRewrite is the earlier on/off switch, only read to carry it over. AppRules are
+	// extra AI instructions by app (apps.go). The two prompts are normally
+	// empty, meaning the shipped ones.
+	VoiceRewrite       bool      `json:"voice_rewrite,omitempty"`
+	RewritePhrase      string    `json:"rewrite_phrase,omitempty"`
+	VoiceRewritePrompt string    `json:"voice_rewrite_prompt,omitempty"`
+	AppRules           []AppRule `json:"app_rules,omitempty"`
+	AppPrompt          string    `json:"app_prompt,omitempty"`
+
 	Terms       []Term `json:"terms,omitempty"`
 	TermsPrompt string `json:"terms_prompt,omitempty"`
 
@@ -446,7 +475,7 @@ func DefaultConfig() Config {
 		RewritePromptConfident:    rp.Confident,
 		RewritePromptCustom:       "",
 
-		ClaudeModel:       claudeModelHaiku, // T.J.'s choice, 2026-12-17
+		ClaudeModel: claudeModelHaiku, // T.J.'s choice, 2026-12-17
 	}
 }
 
@@ -564,6 +593,19 @@ func LoadConfig() (Config, string, bool) {
 	if fromFile.PasteLastHotkeyKey != "" {
 		cfg.PasteLastHotkeyKey = fromFile.PasteLastHotkeyKey
 	}
+	cfg.RemoveFillers = fromFile.RemoveFillers
+	cfg.SpokenFormatting = fromFile.SpokenFormatting
+	cfg.PasteWithShift = fromFile.PasteWithShift
+	cfg.PressEnterAfterPaste = fromFile.PressEnterAfterPaste
+	cfg.MuteWhileRecording = fromFile.MuteWhileRecording
+	cfg.StopPhrase = strings.TrimSpace(fromFile.StopPhrase)
+	cfg.SendPhrase = strings.TrimSpace(fromFile.SendPhrase)
+	cfg.VoiceRewritePrompt = fromFile.VoiceRewritePrompt
+	cfg.RewritePhrase = strings.TrimSpace(fromFile.RewritePhrase)
+	if cfg.RewritePhrase == "" && fromFile.VoiceRewrite {
+		cfg.RewritePhrase = defaultRewritePhrase
+	}
+	cfg.AppRules, cfg.AppPrompt = fromFile.AppRules, fromFile.AppPrompt
 	cfg.Terms = fromFile.Terms
 	cfg.TermsPrompt = fromFile.TermsPrompt
 

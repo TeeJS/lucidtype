@@ -168,6 +168,9 @@ Windows only. One capture stream runs in standby holding the last 450 ms; a pres
 - `logfile.go`: debug.log keeps `log_keep_days` days (default 7), trimmed at start, daily and when the setting changes. It holds the dictated words; T.J. keeps them for troubleshooting.
 - T.J. tabled replacing Fyne's file picker ("I can live with it for now").
 
+## Optional extras (T.J. picked them from Hex's Labs, 2026-12-22)
+All off by default. `tidy.go` (um/uh removal, spoken comma / new line / new paragraph; its output can start or end with line breaks, so use `trimDictation` and `joinPieces`, never `TrimSpace`, on dictated text), `stopphrase.go`, `voicerewrite.go`, `apps.go` (Apps tab; matches the window title, which is never stored or logged), `sound_windows.go` (undoes only its own mute). Ctrl+Shift+V and press Enter are in `paster_<os>.go`. New prompts are data: `app_prompt.txt`, `voice_rewrite_prompt.txt`.
+
 ## Releasing: the Mac build (T.J.'s rule, 2026-12-11)
 
 Pushing a `v*` tag runs `.github/workflows/release-mac.yml`, which builds, signs and notarizes the Mac zip

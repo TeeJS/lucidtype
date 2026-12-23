@@ -32,6 +32,8 @@ Dictation also keeps recording for a moment after you stop, and adds a space aft
 
 **History, paste last and your own terms.** The tray menu's **History…** shows the last 7 days of what you dictated and cleaned up or rewrote (words only, never audio; turn it off on the History tab of Settings), and **Copy last** puts the newest one on the clipboard. The **Terms** tab of Settings lists your names and terms and how each often comes out wrong; add, edit or remove them there, or import a CSV. Those are corrected in every mode, and Cleanup and Rewrite are told the spellings.
 
+**Optional extras** (all off until you turn them on). Dictation tab, hands-free modes: a **stop phrase** that finishes the recording, a **send phrase** that finishes it and presses Enter (Windows and Linux), and a **rewrite phrase** of your choosing: say it near the end ("... rewrite this, politely") to restyle what you said. General tab: remove "um" and "uh", type spoken "comma", "new line", "new paragraph" and "dot" (192.168) without AI, paste with Ctrl+Shift+V for terminals, and press Enter after pasting. Audio tab: mute the PC's sound while recording (Windows). Apps tab (Windows): extra AI instructions for a particular app, picked by its window title. The History window has a search box.
+
 **Stray sounds aren't typed.** Speech servers sometimes turn a breath, click or cough into a stock phrase ("Thanks for watching!", "Mm-hmm", a lone "Yeah" or "Yes"). LucidType drops a piece that is nothing but one of those. A sentence that contains one ("Yes, send it.") is kept. A lone "yes" you really meant, said by itself between pauses, is dropped too, so type that one.
 
 ## What you need

@@ -143,7 +143,36 @@ func sendCtrlV() error {
 	if err != nil {
 		return err
 	}
+	if currentConfig().PasteWithShift {
+		return k.Chord(uinput.KeyLeftCtrl, uinput.KeyLeftShift, uinput.KeyV)
+	}
 	return k.Chord(uinput.KeyLeftCtrl, uinput.KeyV)
+}
+
+// canPasteWithShift and canPressEnter: the settings that need these keys.
+const (
+	canPasteWithShift = true
+	canPressEnter     = true
+)
+
+// sendBackspace deletes one character. The hotkey may still be held; on
+// Wayland LucidType can't lift its keys.
+func sendBackspace() error {
+	k, err := keyboard()
+	if err != nil {
+		return err
+	}
+	return k.Chord(uinput.KeyBackspace)
+}
+
+// sendEnter presses Enter once the hotkey's own keys are up again.
+func sendEnter() error {
+	k, err := keyboard()
+	if err != nil {
+		return err
+	}
+	waitHotkeysReleased(3 * time.Second)
+	return k.Chord(uinput.KeyEnter)
 }
 
 // sendCtrlVAfterRelease pastes after a short pause, so the hotkey's own

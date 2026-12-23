@@ -231,11 +231,34 @@ func buildSettingsWindow() fyne.Window {
 	// On a Mac the server lines hide while Apple speech is chosen.
 	engine := newSpeechEngineUI(current, []formRow{serverRow, portRow, checkRow, wyomingHintRow}, relayout)
 
+	stopPhraseEdit := newEntry(current.StopPhrase)
+	stopPhraseRow := row("Stop phrase:", stopPhraseEdit)
+	stopPhraseEdit.SetPlaceHolder("Say it to finish. Blank = off.")
+	sendPhraseEdit := newEntry(current.SendPhrase)
+	sendPhraseEdit.SetPlaceHolder("Say it to finish and press Enter. Blank = off.")
+	sendPhraseRow := row("Send phrase:", sendPhraseEdit)
+	rewritePhraseEdit := newEntry(current.RewritePhrase)
+	rewritePhraseEdit.SetPlaceHolder("Like: rewrite this. Blank = off.")
+	voiceRow := row("Rewrite phrase:", container.NewBorder(nil, nil, nil,
+		widget.NewButton("Rewrite AI", func() { selectSettingsTab("Rewrite") }), rewritePhraseEdit))
+	stopRows := func() {
+		on := modeRadio.Selected == modeLabels[2] || modeRadio.Selected == modeLabels[3]
+		stopPhraseRow.setVisible(on)
+		voiceRow.setVisible(on)
+		sendPhraseRow.setVisible(on && canPressEnter)
+	}
+	modeChanged := modeRadio.OnChanged
+	modeRadio.OnChanged = func(s string) {
+		stopRows()
+		modeChanged(s)
+	}
+	stopRows()
 	dictationRows := []formRow{
 		row("Mode:", modeRadio),
 		liveRow, dictStartRow, windowRow, pillRow, polishedRow,
 		finishRow, styleRow, styleHintRow,
 		row("Hotkey:", dictHK.box),
+		stopPhraseRow, sendPhraseRow, voiceRow,
 		row("Pause length (ms):", silenceEdit),
 		rightRow(narrowHint("(Shorter pastes sooner but is less accurate. 400 works well.)")),
 	}
@@ -247,6 +270,28 @@ func buildSettingsWindow() fyne.Window {
 		checkRow,
 		wyomingHintRow,
 	)
+	// Changes made to the words without AI (tidy.go), in every mode.
+	removeFillersCheck := widget.NewCheck("Remove \"um\" and \"uh\"", nil)
+	removeFillersCheck.SetChecked(current.RemoveFillers)
+	spokenCheck := widget.NewCheck("Type spoken \"comma\" and \"new line\"", nil)
+	spokenCheck.SetChecked(current.SpokenFormatting)
+	wordRows := []formRow{
+		row("Tidy up:", removeFillersCheck),
+		rightRow(spokenCheck),
+		rightRow(narrowHint("(Also \"new paragraph\" and \"dot\". No AI needed.)")),
+	}
+	pasteShift := widget.NewCheck("Paste with Ctrl+Shift+V", nil)
+	pasteShift.SetChecked(current.PasteWithShift)
+	pressEnter := widget.NewCheck("Press Enter after pasting", nil)
+	pressEnter.SetChecked(current.PressEnterAfterPaste)
+	if canPasteWithShift {
+		wordRows = append(wordRows, row("Terminals:", pasteShift),
+			rightRow(narrowHint("(For terminal windows. Other apps may paste as plain text.)")))
+	}
+	if canPressEnter {
+		wordRows = append(wordRows, row("Chat:", pressEnter),
+			rightRow(narrowHint("(Sends a chat message by itself.)")))
+	}
 	dictationTab := form(dictationRows...)
 	// ---------------- Audio tab ----------------
 	// Microphone chooser + live level bar (shared with the setup window).
@@ -291,6 +336,8 @@ func buildSettingsWindow() fyne.Window {
 	})
 	notifyColor := widget.NewCheck("Change tray-icon color while recording", nil)
 	notifyColor.SetChecked(current.NotifyColorChange)
+	muteSoundCheck := widget.NewCheck("Mute the PC's sound", nil)
+	muteSoundCheck.SetChecked(current.MuteWhileRecording)
 	notifyBeep := widget.NewCheck("Beep on record start/stop", nil)
 	notifyBeep.SetChecked(current.NotifyBeep)
 	audioRows := []formRow{
@@ -309,6 +356,9 @@ func buildSettingsWindow() fyne.Window {
 			rightRow(narrowHint("(Catches your first words. Windows shows the mic in use and may not sleep.)")))
 	}
 	audioRows = append(audioRows, row("While recording:", notifyBeep), rightRow(notifyColor))
+	if canMuteSound {
+		audioRows = append(audioRows, rightRow(muteSoundCheck))
+	}
 	audioTab := form(audioRows...)
 	// ---------------- Cleanup tab ----------------
 	cleanHK := newHotkeyField(hotkeyActionCleanup, current.CleanupHotkeyModifiers, current.CleanupHotkeyKey, settingsWinFn)
@@ -404,6 +454,9 @@ func buildSettingsWindow() fyne.Window {
 	// Names and terms have their own tab (ui_terms.go).
 	terms := newTermsEditor(current.Terms, w, relayout)
 
+	// Extra instructions by app (ui_apps.go), where the app can be told.
+	apps := newAppsEditor(current.AppRules, w, relayout)
+
 	// ---------------- General tab ----------------
 	restoreClipboard := widget.NewCheck("Restore previous clipboard after pasting", nil)
 	restoreClipboard.SetChecked(current.RestoreClipboard)
@@ -421,6 +474,7 @@ func buildSettingsWindow() fyne.Window {
 	if settingsLoc != nil {
 		generalRows = append(generalRows, row("Keep settings:", container.NewVBox(settingsLoc.objects()...)))
 	}
+	generalRows = append(generalRows, wordRows...)
 	generalTab := form(generalRows...)
 	// Each tab scrolls by itself, so a small window never clips a setting.
 	tab := func(title string, content fyne.CanvasObject) *container.TabItem {
@@ -428,7 +482,7 @@ func buildSettingsWindow() fyne.Window {
 		tabScrolls = append(tabScrolls, sc)
 		return container.NewTabItem(title, sc)
 	}
-	tabs := container.NewAppTabs(
+	tabItems := []*container.TabItem{
 		tab("Dictation", dictationTab),
 		tab("Audio", audioTab),
 		tab("Cleanup", cleanupTab),
@@ -436,7 +490,12 @@ func buildSettingsWindow() fyne.Window {
 		tab("Terms", terms.content()),
 		tab("History", historyTab),
 		tab("General", generalTab),
-	)
+	}
+	if canReadWindowTitle {
+		// After Terms: both are lists of the user's own.
+		tabItems = append(tabItems[:5], append([]*container.TabItem{tab("Apps", apps.content())}, tabItems[5:]...)...)
+	}
+	tabs := container.NewAppTabs(tabItems...)
 
 	// showError is the old MsgBox(…, IconError): a titled message with an
 	// error icon, over the Settings window.
@@ -461,6 +520,11 @@ func buildSettingsWindow() fyne.Window {
 		}
 		next.WhisperPort = p
 		next.Language = languageEdit.Text
+		next.RemoveFillers, next.SpokenFormatting = removeFillersCheck.Checked, spokenCheck.Checked
+		next.PasteWithShift, next.PressEnterAfterPaste = pasteShift.Checked, pressEnter.Checked
+		next.MuteWhileRecording = muteSoundCheck.Checked
+		next.StopPhrase = strings.TrimSpace(stopPhraseEdit.Text)
+		next.SendPhrase = strings.TrimSpace(sendPhraseEdit.Text)
 		engine.apply(&next)
 		next.MicDeviceID, next.MicDeviceName = mic.SelectedID(), mic.SelectedName()
 		next.MicVolumeManage = manageVolume.Checked
@@ -477,6 +541,8 @@ func buildSettingsWindow() fyne.Window {
 		next.HistoryOff = !keepHistory.Checked
 		next.PasteLastHotkeyModifiers, next.PasteLastHotkeyKey = pasteHK.Modifiers(), pasteHK.Key()
 		next.Terms = terms.terms()
+		next.VoiceRewrite, next.RewritePhrase = false, strings.TrimSpace(rewritePhraseEdit.Text)
+		next.AppRules = apps.rules()
 		days, err := strconv.Atoi(strings.TrimSpace(logDaysEdit.Text))
 		if err != nil || days < 1 {
 			showError("Invalid number of days", "The log's days to keep must be a number, 1 or more.")
@@ -525,7 +591,7 @@ func buildSettingsWindow() fyne.Window {
 		next.RewriteOwuiModel = strings.TrimSpace(rwAI.owuiModel.Text)
 		next.RewriteCodexModel = rwAI.codexModelValue()
 		next.ClaudeToken = strings.TrimSpace(cleanAI.claudeToken.Text) // both tabs show the same
-		next.ClaudeModel = cleanAI.selectedClaudeModel() // the Rewrite tab's dropdown always shows the same
+		next.ClaudeModel = cleanAI.selectedClaudeModel()               // the Rewrite tab's dropdown always shows the same
 		next.CleanerEndpoint = endpointEdit.Text
 		next.CleanerModel = modelEdit.Text
 		next.APIKey = apiKeyEdit.Text
@@ -621,12 +687,12 @@ func buildSettingsWindow() fyne.Window {
 				saveBtn.SetText("Save")
 				saveBtn.Enable()
 				if len(failed) == 0 {
-						if !slowShown {
-							w.Close() // the usual case: everything works
-							return
-						}
-						// The user may be editing again after the "still
-						// checking" note; confirm instead of closing.
+					if !slowShown {
+						w.Close() // the usual case: everything works
+						return
+					}
+					// The user may be editing again after the "still
+					// checking" note; confirm instead of closing.
 					saveNote.SetText(wrapText("Saved. "+hotkeyWorksNote(changedHotkeys), 60))
 					saveNote.Show()
 					return
@@ -669,7 +735,7 @@ func buildSettingsWindow() fyne.Window {
 		cleanAI.owuiURL, cleanAI.owuiKey, cleanAI.owuiModel,
 		rwEndpointEdit, rwModelEdit, rwApiKeyEdit, rwTimeoutEdit,
 		rwAI.owuiURL, rwAI.owuiKey, rwAI.owuiModel,
-		cleanAI.claudeToken, rwAI.claudeToken, logDaysEdit,
+		cleanAI.claudeToken, rwAI.claudeToken, logDaysEdit, stopPhraseEdit, sendPhraseEdit, rewritePhraseEdit,
 	} {
 		e.OnSubmitted = func(string) { save() }
 	}

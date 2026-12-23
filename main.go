@@ -108,6 +108,7 @@ func main() {
 	pruneHistory()
 	keepLogTrimmed()
 	runUI()
+	unmuteSound() // quitting in the middle of a recording
 	stopKeptClaude()
 	stopSpeechEngine()
 }
@@ -164,7 +165,7 @@ func applyConfigChange(next Config) {
 	if old.LogKeepDays != next.LogKeepDays {
 		go trimLog() // not on Fyne's thread: the file can be large
 	}
-	syncKeptClaude(next)           // start/stop/replace the kept-open Claude to match
+	syncKeptClaude(next) // start/stop/replace the kept-open Claude to match
 	log.Printf("config updated: endpoint=%s language=%s hotkey=%s silenceMs=%d notify(color=%v beep=%v)",
 		next.Endpoint(), next.Language, newHotkey, next.SilenceDurationMs,
 		next.NotifyColorChange, next.NotifyBeep)
@@ -341,7 +342,7 @@ func runContinuousDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		saveCapturedWAV(pcm)
 	}
 
-	text := strings.TrimSpace(sess.text())
+	text := trimDictation(sess.text())
 	sess.close()
 	rememberDictation(text)
 	if text == "" {
@@ -364,7 +365,7 @@ func runContinuousDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	}
 	resCh := make(chan reviewResult, 1)
 	go func() {
-		applied, edited := showReviewWindow(text, "cleanup", transformText, src)
+		applied, edited := showReviewWindow(text, "cleanup", transformFor(appTitle(src)), src)
 		resCh <- reviewResult{applied, edited}
 	}()
 
@@ -389,13 +390,18 @@ watch:
 		return
 	}
 	edited := strings.TrimSpace(res.edited)
+	if edited != "" {
+		lead, trail := edgeWhitespace(text) // line breaks asked for by voice
+		edited = lead + edited + trail
+	}
 	recordDictation(text, edited)
 	if edited == "" {
 		return
 	}
 	// Clipboard FIRST so the text survives even if the paste misfires, THEN
-	// restore focus and paste at the cursor. We don't restore the prior
-	// clipboard — leaving the dictation on it is the recoverable default.
+	// restore focus and paste at the cursor. The old clipboard comes back only
+	// if the user asked for that, and only after a paste that worked.
+	held := holdClipboard()
 	if err := writeClipboardText(withTrailingSpace(edited)); err != nil {
 		log.Printf("dictation: clipboard write failed: %v", err)
 	}
@@ -410,6 +416,9 @@ watch:
 	time.Sleep(100 * time.Millisecond) // let focus/caret settle before pasting
 	if err := sendCtrlVAfterRelease(); err != nil {
 		log.Printf("dictation: paste failed (text is on the clipboard): %v", err)
+	} else {
+		held.restoreAfterPaste()
+		pressEnterAfterPaste()
 	}
 	log.Printf("dictation: applied %d chars", len(edited))
 }
@@ -522,6 +531,26 @@ func registerPasteLastHotkey(stop <-chan struct{}, done chan<- struct{}) {
 		log.Print("paste last hotkey DOWN")
 		waitForRelease(hk, debounceWindow)
 		pasteLast()
+	}
+}
+
+// pressEnterAfterPaste presses Enter after a dictation, if the user asked for
+// that. Call it only after a paste that worked.
+func pressEnterAfterPaste() {
+	if !currentConfig().PressEnterAfterPaste || clipboardOnly() {
+		return
+	}
+	pressEnterNow()
+}
+
+// pressEnterNow presses Enter after a paste, whatever the setting says.
+func pressEnterNow() {
+	if clipboardOnly() {
+		return
+	}
+	time.Sleep(150 * time.Millisecond) // let the app take the paste first
+	if err := sendEnter(); err != nil {
+		log.Printf("press Enter failed: %v", err)
 	}
 }
 
@@ -649,17 +678,19 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 		//     the cause of the dropped, duplicated, and reordered text.
 		//   - In seq order by construction, so there is nothing to reassemble.
 		// Words still appear at each pause as you talk — just reliably now.
-		pasted := 0
+		pasted, failed := 0, false
 		// Clipboard-only mode (macOS, the user's choice; always false on
 		// Windows): no keystrokes. The clipboard collects the whole
 		// recording, and one notice at the end says "press Cmd+V".
 		clipOnly := clipboardOnly()
 		collected := ""
-		var heard []string // the whole recording, for the history
-		defer func() { recordDictation(strings.Join(heard, " "), "") }()
+		spaceAfter := false // our last paste ended in a space we added
+		var heard []string  // the whole recording, for the history
+		defer func() { recordDictation(joinPieces(heard), "") }()
 		for chunk := range rec.Chunks() {
 			text, ok, err := transcribeChunkErr(cfg, chunk)
 			if err != nil {
+				failed = true
 				tellSpeechFailed() // once a minute, not once per chunk
 			}
 			if !ok {
@@ -669,6 +700,17 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 			// A trailing space keeps the next piece, or the next dictation,
 			// from being glued onto this one.
 			text = withTrailingSpace(text)
+			// "comma" said after a pause belongs to the word already pasted,
+			// so take back the space that followed it.
+			if spaceAfter && strings.HasPrefix(text, ",") {
+				if clipOnly {
+					collected = strings.TrimSuffix(collected, " ")
+				} else if err := sendBackspace(); err != nil {
+					log.Printf("chunk %d: couldn't remove the space before a comma: %v", chunk.Seq, err)
+				}
+			}
+			ended := strings.HasSuffix(text, " ")
+			spaceAfter = false // until this piece has really arrived
 			if clipOnly {
 				if err := writeClipboardText(collected + text); err != nil {
 					log.Printf("chunk %d clipboard write failed: %v", chunk.Seq, err)
@@ -676,6 +718,7 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 					continue
 				}
 				collected += text
+				spaceAfter = ended
 				pasted++
 				continue
 			}
@@ -683,13 +726,17 @@ func startStreamingConsumer(rec *ChunkedRecorder) <-chan struct{} {
 				log.Printf("chunk %d paste failed: %v", chunk.Seq, err)
 				// "set clipboard" failed before anything was copied; any other
 				// failure left the text on the clipboard for a manual paste.
+				failed = true
 				tellPasteFailed(!strings.HasPrefix(err.Error(), "set clipboard"))
 				continue
 			}
+			spaceAfter = ended
 			pasted++
 		}
 		if clipOnly && pasted > 0 {
 			noticeClipboardReady()
+		} else if pasted > 0 && !failed {
+			pressEnterAfterPaste() // only when the whole recording arrived
 		}
 	}()
 
@@ -766,7 +813,8 @@ func transcribeChunkErr(cfg Config, chunk Chunk) (string, bool, error) {
 		log.Printf("chunk %d skipped (likely silence hallucination): %q", chunk.Seq, text)
 		return "", false, nil
 	}
-	return applyTerms(unglueCause(text), cfg.Terms), true, nil
+	text = tidyTranscript(applyTerms(unglueCause(text), cfg.Terms), cfg)
+	return text, text != "", nil // "" = nothing but "um"
 }
 
 // isLikelyHallucination lives in noisegate.go (ported from Bedrock Panel).

@@ -66,3 +66,13 @@ func TestHistoryOffKeepsOnlyTheLastInMemory(t *testing.T) {
 		t.Errorf("last = %q", s)
 	}
 }
+
+func TestSearchHistory(t *testing.T) {
+	es := []historyEntry{{Heard: "steel pipe"}, {Heard: "hi", Final: "Hello, Bob."}}
+	if got := searchHistory(es, " BOB "); len(got) != 1 || got[0].Heard != "hi" {
+		t.Errorf("searchHistory = %v", got)
+	}
+	if got := searchHistory(es, ""); len(got) != 2 {
+		t.Errorf("empty search = %v", got)
+	}
+}

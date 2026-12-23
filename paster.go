@@ -16,10 +16,8 @@
 //
 // The trade is that we have to touch the user's clipboard. By default we
 // leave the transcript on it (the reliable choice — see Paste for why).
-// Optionally (the RestoreClipboard config option) we save the prior clipboard
-// text first and put it back after pasting. Non-text clipboard contents
-// (images, files) aren't preserved either way — enumerating all clipboard
-// formats isn't worth the complexity for a dictation tool. Documented limitation.
+// Optionally (the RestoreClipboard config option) we hold what was there and
+// put it back after pasting; see clipboard_hold.go.
 //
 // The OS-specific halves (clipboard access, the synthetic Ctrl+V / Cmd+V,
 // and finding/refocusing the source app) live in paster_windows.go and
@@ -36,10 +34,10 @@ import (
 // Paste places text on the clipboard and sends Ctrl+V to whatever window has
 // keyboard focus. By default it then LEAVES the transcript on the clipboard;
 // only if the RestoreClipboard config option is on does it put the user's
-// prior clipboard text back afterward.
+// prior clipboard contents back afterward.
 //
 // Why default to not restoring: restoring means "write transcript → paste →
-// write the old text back," and on machines with clipboard-monitoring/DLP
+// write the old contents back," and on machines with clipboard-monitoring/DLP
 // software (or any slow clipboard handoff) that final write can race the
 // target app's paste — so the OLD clipboard lands instead of the transcript.
 // We confirmed exactly that on a corporate machine. Leaving the transcript on
@@ -57,17 +55,10 @@ func pasteWith(text string, send func() error) error {
 		return nil // nothing to paste
 	}
 
-	restore := currentConfig().RestoreClipboard
-
-	// Only snapshot the old clipboard if we actually intend to put it back.
-	var saved string
-	var savedOK bool
-	if restore {
-		saved, savedOK = readClipboardText()
-	}
+	held := holdClipboard() // holds nothing unless the setting is on
 
 	// Put our text on the clipboard.
-	if err := writeClipboardText(text); err != nil {
+	if err := writeClipboardText(platformEOL(text)); err != nil {
 		return fmt.Errorf("set clipboard: %w", err)
 	}
 
@@ -77,24 +68,11 @@ func pasteWith(text string, send func() error) error {
 		return fmt.Errorf("send Ctrl+V: %w", err)
 	}
 
-	if !restore {
-		// Reliable path: leave the transcript on the clipboard and return.
-		// We never change the clipboard out from under the target, so there's
-		// nothing for its paste to race against.
-		return nil
-	}
-
-	// Restore path: give the target a moment to consume the paste before we
-	// overwrite the clipboard with the saved text. This sleep is the race
-	// window the default path avoids entirely.
-	time.Sleep(80 * time.Millisecond)
-	if savedOK {
-		if err := writeClipboardText(saved); err != nil {
-			return fmt.Errorf("restore clipboard: %w", err)
-		}
-	} else {
-		_ = emptyClipboard()
-	}
+	// With the setting off this does nothing: we never change the clipboard
+	// out from under the target, so there's nothing for its paste to race
+	// against. If the keystroke failed we returned above, leaving the text on
+	// the clipboard for a manual paste.
+	held.restoreAfterPaste()
 	return nil
 }
 

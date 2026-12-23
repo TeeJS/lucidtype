@@ -56,10 +56,25 @@ var (
 	}
 )
 
+// searchHistory returns the entries containing query, ignoring case.
+func searchHistory(entries []historyEntry, query string) []historyEntry {
+	query = strings.ToLower(strings.TrimSpace(query))
+	if query == "" {
+		return entries
+	}
+	var out []historyEntry
+	for _, e := range entries {
+		if strings.Contains(strings.ToLower(e.Heard+"\n"+e.Final), query) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // recordDictation remembers one finished dictation. final may be empty or the
 // same as heard.
 func recordDictation(heard, final string) {
-	heard, final = strings.TrimSpace(heard), strings.TrimSpace(final)
+	heard, final = trimDictation(heard), trimDictation(final)
 	if final == heard {
 		final = ""
 	}

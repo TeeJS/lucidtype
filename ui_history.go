@@ -36,7 +36,7 @@ func openHistory() {
 	final := widget.NewMultiLineEntry()
 	final.Wrapping = fyne.TextWrapWord
 
-	selected := -1
+	all, selected := entries, -1
 	copyBtn := widget.NewButton("Copy", func() { go copyForUser(entries[selected].Text()) })
 	copyBtn.Importance = widget.HighImportance
 	copyHeardBtn := widget.NewButton("Copy original", func() { go copyForUser(entries[selected].Heard) })
@@ -66,6 +66,24 @@ func openHistory() {
 		redoBtn.Enable()
 	}
 
+	// Typing in the search box narrows the list to entries holding that text.
+	search := widget.NewEntry()
+	search.SetPlaceHolder("Search")
+	search.OnChanged = func(q string) {
+		entries = searchHistory(all, q)
+		selected = -1
+		list.UnselectAll()
+		heard.SetText("")
+		final.SetText("")
+		copyBtn.Disable()
+		copyHeardBtn.Disable()
+		redoBtn.Disable()
+		list.Refresh()
+		if len(entries) > 0 {
+			list.Select(0)
+		}
+	}
+
 	clearBtn := widget.NewButton("Clear history…", func() {
 		dialog.ShowConfirm("Clear history", "Delete the whole history? This can't be undone.", func(ok bool) {
 			if !ok {
@@ -91,7 +109,7 @@ func openHistory() {
 		top = container.NewHBox(widget.NewLabel("The history is turned off; nothing new is saved."),
 			widget.NewButton("Turn it on in Settings", func() { failureOpenTabFn("History") }))
 	}
-	split := container.NewHSplit(list, details)
+	split := container.NewHSplit(container.NewBorder(search, nil, nil, nil, list), details)
 	split.Offset = 0.45
 	w.SetContent(container.NewBorder(top, buttons, nil, nil, split))
 	w.SetOnClosed(func() {

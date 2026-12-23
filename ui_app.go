@@ -192,6 +192,9 @@ func startRecordingIndicator() {
 	if cfg.NotifyBeep {
 		beep(beepStartFreqHz, beepDurationMs)
 	}
+	if cfg.MuteWhileRecording {
+		muteSound() // after the beep, so the beep is heard
+	}
 }
 
 // stopRecordingIndicator is called when recording stops. It must always put
@@ -199,6 +202,7 @@ func startRecordingIndicator() {
 // errored, so the user isn't left looking at a stuck red icon.
 func stopRecordingIndicator() {
 	cfg := currentConfig()
+	unmuteSound() // before the beep; does nothing unless LucidType muted
 	if cfg.NotifyColorChange {
 		setTrayRecording(false)
 	}
