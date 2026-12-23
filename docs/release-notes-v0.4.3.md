@@ -2,6 +2,10 @@
 
 **Updaters can tell betas apart now (Windows):** Installed apps shows the full version, such as 0.4.3-beta.1. Before, every beta showed the plain number, so an updater thought you already had the newest one. That is why this is 0.4.3 rather than another 0.4.2.
 
+## Your clipboard comes back (new in 0.4.3-beta.6)
+
+**Fixed: Restore previous clipboard after pasting lost copied images.** On Windows it now puts back images, files and formatted text, in every mode including Cleanup, Rewrite and the LucidType window, and waits a little longer (0.4 s) before doing so. Mac and Linux still restore plain text only.
+
 ## Optional extras (new in 0.4.3-beta.2)
 
 Everything here is **off until you turn it on** in Settings, except the History search box.
