@@ -14,10 +14,29 @@ func TestCutVoiceRewrite(t *testing.T) {
 		{"Can you rewrite this by Friday?", "Can you rewrite this by Friday?", "", false},
 		{"Rewrite this, please.", "Rewrite this, please.", "", false},
 	} {
-		body, ask, ok := cutVoiceRewrite(c.text)
+		body, ask, ok := cutVoiceRewrite(c.text, "rewrite this")
 		if body != c.body || ask != c.ask || ok != c.ok {
 			t.Errorf("cutVoiceRewrite(%q) = %q, %q, %v", c.text, body, ask, ok)
 		}
+	}
+}
+
+func TestCutStop(t *testing.T) {
+	for _, c := range []struct {
+		text, want string
+		said       bool
+	}{
+		{"Ship it. Rewrite this politely. That's all.", "Ship it. Rewrite this politely.", true},
+		{"Ship it. That's all. Rewrite this politely.", "Ship it. Rewrite this politely.", true},
+		{"Ship it. Rewrite this politely.", "Ship it. Rewrite this politely.", false},
+	} {
+		got, said := cutStop(c.text, "that's all", "rewrite this")
+		if got != c.want || said != c.said {
+			t.Errorf("cutStop(%q) = %q, %v", c.text, got, said)
+		}
+	}
+	if _, ask, ok := cutVoiceRewrite("Ship it. Fix it up, shorter.", "fix it up"); !ok || ask != "shorter." {
+		t.Errorf("own phrase: %q, %v", ask, ok)
 	}
 }
 

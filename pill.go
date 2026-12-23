@@ -543,7 +543,7 @@ func startPillConsumer(rec *ChunkedRecorder, sess *pillSession) *pillCollector {
 				continue
 			}
 			if ok {
-				if text, stopped = cutStopPhrase(text, cfg.StopPhrase); stopped {
+				if text, stopped = cutStop(text, cfg.StopPhrase, cfg.RewritePhrase); stopped {
 					close(c.stopSaid)
 				}
 				c.mu.Lock()
@@ -636,9 +636,10 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	}
 	// "… rewrite this, more polite" wins over the bar's choice.
 	ask, spoken := "", false
-	if cfg.VoiceRewrite && !speechFailed {
+	said := text // everything, for when the AI can't do the rewrite
+	if !speechFailed {
 		var body string
-		if body, ask, spoken = cutVoiceRewrite(text); spoken {
+		if body, ask, spoken = cutVoiceRewrite(text, cfg.RewritePhrase); spoken {
 			text, finish = body, pillFinishStyle
 		}
 	}
@@ -678,7 +679,10 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 		res, err := r.out, r.err
 		if err != nil || strings.TrimSpace(res) == "" {
 			// A: the AI failed or timed out — paste what was said instead.
-			log.Printf("recording bar: %s failed, pasting raw text: %v", option, err)
+			log.Printf("recording bar: %s failed, pasting raw text: %v", strings.SplitN(option, ":", 2)[0], err)
+			if spoken {
+				text, out = said, said // nothing the user said is dropped
+			}
 			errText = "The AI step failed, so what you said was pasted as is."
 			if err != nil {
 				errText = "The AI step failed (" + err.Error() + "), so what you said was pasted as is."

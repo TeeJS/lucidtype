@@ -1,5 +1,6 @@
-// voicerewrite.go: "… rewrite this, more polite" at the end of a hands-free
-// dictation sends what came before it to the Rewrite AI with that request.
+// voicerewrite.go: saying the rewrite phrase at the end of a hands-free
+// dictation ("... rewrite this, more polite") sends what came before it to the
+// Rewrite AI with that request.
 package main
 
 import (
@@ -17,35 +18,72 @@ var defaultVoiceRewritePrompt string
 // voiceOption marks a transformText option that carries a spoken request.
 const voiceOption = "voice:"
 
-// voiceRequestWords is the longest request taken for one; past that,
-// "rewrite this" was part of what the user was saying.
+// defaultRewritePhrase is what the earlier on/off switch listened for.
+const defaultRewritePhrase = "rewrite this"
+
+// voiceRequestWords is the longest request taken for one; past that, the
+// phrase was part of what the user was saying.
 const voiceRequestWords = 20
 
-// rewriteThis is the command. It has to follow punctuation, so that "can you
-// rewrite this" stays ordinary text.
-var rewriteThis = regexp.MustCompile(`(?i)([.!?…,]["'”’)]*\s+)(rewrite this)\b`)
-
-// afterComma is what may follow "rewrite this" after only a comma, which is
-// weaker than a full stop: nothing, punctuation, or the start of a request.
-// "Before Friday, rewrite this section" is not one.
+// afterComma is what may follow the phrase after only a comma, which is weaker
+// than a full stop: nothing, punctuation, or the start of a request. "Before
+// Friday, rewrite this section" is not one.
 var afterComma = regexp.MustCompile(`(?i)^\s*($|[,.:;!?-]|(more|less|as|to|so|in|into|shorter|longer|simpler|politely|professionally|casually|formally)\b)`)
 
+// phraseCommand matches the phrase where it can be a command: after
+// punctuation, so that "can you rewrite this" stays ordinary text. nil when
+// there is no phrase.
+func phraseCommand(phrase string) *regexp.Regexp {
+	words := spokenWord.FindAllString(phrase, -1)
+	if len(words) == 0 {
+		return nil
+	}
+	for i, w := range words {
+		words[i] = strings.ReplaceAll(strings.ReplaceAll(w, "’", "'"), "'", "['’]")
+	}
+	return regexp.MustCompile(`(?i)([.!?…,]["'”’)]*\s+)(` + strings.Join(words, `[\s,-]+`) + `)([^\p{L}\p{N}]|$)`)
+}
+
 // cutVoiceRewrite splits text into what to rewrite and how. ask may be empty.
-func cutVoiceRewrite(text string) (body, ask string, ok bool) {
-	all := rewriteThis.FindAllStringSubmatchIndex(text, -1)
+func cutVoiceRewrite(text, phrase string) (body, ask string, ok bool) {
+	re := phraseCommand(phrase)
+	if re == nil {
+		return text, "", false
+	}
+	all := re.FindAllStringSubmatchIndex(text, -1)
 	if len(all) == 0 {
 		return text, "", false
 	}
 	m := all[len(all)-1]
-	if strings.HasPrefix(text[m[2]:], ",") && !afterComma.MatchString(text[m[5]:]) {
+	rest := text[m[5]:]
+	if strings.HasPrefix(text[m[2]:], ",") && !afterComma.MatchString(rest) {
 		return text, "", false
 	}
 	body = strings.TrimRight(strings.TrimSpace(text[:m[4]]), ",")
-	ask = strings.TrimSpace(strings.TrimLeft(text[m[5]:], " ,.:;-"))
+	ask = strings.TrimSpace(strings.TrimLeft(rest, " ,.:;-"))
 	if body == "" || len(strings.Fields(ask)) > voiceRequestWords {
 		return text, "", false
 	}
 	return body, ask, true
+}
+
+// cutStop takes the stop phrase out of a piece and reports whether it was
+// said. It normally ends the piece; it also counts just before the rewrite
+// command ("that's all. Rewrite this politely"), said without a long pause.
+func cutStop(text, stop, rewrite string) (string, bool) {
+	if rest, said := cutStopPhrase(text, stop); said {
+		return rest, true
+	}
+	body, _, ok := cutVoiceRewrite(text, rewrite)
+	if !ok {
+		return text, false
+	}
+	before, said := cutStopPhrase(body, stop)
+	if !said {
+		return text, false
+	}
+	command := strings.TrimLeft(text[len(body):], " ,.!?")
+	return strings.TrimSpace(before + " " + command), true
 }
 
 // voicePrompt is the AI instruction for a spoken request.

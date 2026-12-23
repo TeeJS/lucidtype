@@ -8,6 +8,9 @@ import (
 
 var spokenWord = regexp.MustCompile(`[\p{L}\p{N}'’]+`)
 
+// plainQuote writes a curly apostrophe as a straight one.
+func plainQuote(s string) string { return strings.ReplaceAll(s, "’", "'") }
+
 // cutStopPhrase reports whether text ends with phrase, ignoring case and
 // punctuation, and returns the text without it. An empty phrase never matches.
 func cutStopPhrase(text, phrase string) (string, bool) {
@@ -19,7 +22,7 @@ func cutStopPhrase(text, phrase string) (string, bool) {
 	first := len(at) - len(want)
 	for i, w := range want {
 		loc := at[first+i]
-		if !strings.EqualFold(text[loc[0]:loc[1]], w) {
+		if !strings.EqualFold(plainQuote(text[loc[0]:loc[1]]), plainQuote(w)) {
 			return text, false
 		}
 	}

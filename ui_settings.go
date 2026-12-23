@@ -234,10 +234,10 @@ func buildSettingsWindow() fyne.Window {
 	stopPhraseEdit := newEntry(current.StopPhrase)
 	stopPhraseRow := row("Stop phrase:", stopPhraseEdit)
 	stopPhraseEdit.SetPlaceHolder("Say it to finish. Blank = off.")
-	voiceCheck := widget.NewCheck("Obey \"… rewrite this, politely\"", nil)
-	voiceCheck.SetChecked(current.VoiceRewrite)
-	voiceRow := rightRow(container.NewHBox(voiceCheck,
-		widget.NewButton("Rewrite AI", func() { selectSettingsTab("Rewrite") })))
+	rewritePhraseEdit := newEntry(current.RewritePhrase)
+	rewritePhraseEdit.SetPlaceHolder("Like: rewrite this. Blank = off.")
+	voiceRow := row("Rewrite phrase:", container.NewBorder(nil, nil, nil,
+		widget.NewButton("Rewrite AI", func() { selectSettingsTab("Rewrite") }), rewritePhraseEdit))
 	stopRows := func() {
 		on := modeRadio.Selected == modeLabels[2] || modeRadio.Selected == modeLabels[3]
 		stopPhraseRow.setVisible(on)
@@ -536,7 +536,7 @@ func buildSettingsWindow() fyne.Window {
 		next.HistoryOff = !keepHistory.Checked
 		next.PasteLastHotkeyModifiers, next.PasteLastHotkeyKey = pasteHK.Modifiers(), pasteHK.Key()
 		next.Terms = terms.terms()
-		next.VoiceRewrite = voiceCheck.Checked
+		next.VoiceRewrite, next.RewritePhrase = false, strings.TrimSpace(rewritePhraseEdit.Text)
 		next.AppRules = apps.rules()
 		days, err := strconv.Atoi(strings.TrimSpace(logDaysEdit.Text))
 		if err != nil || days < 1 {
@@ -730,7 +730,7 @@ func buildSettingsWindow() fyne.Window {
 		cleanAI.owuiURL, cleanAI.owuiKey, cleanAI.owuiModel,
 		rwEndpointEdit, rwModelEdit, rwApiKeyEdit, rwTimeoutEdit,
 		rwAI.owuiURL, rwAI.owuiKey, rwAI.owuiModel,
-		cleanAI.claudeToken, rwAI.claudeToken, logDaysEdit, stopPhraseEdit,
+		cleanAI.claudeToken, rwAI.claudeToken, logDaysEdit, stopPhraseEdit, rewritePhraseEdit,
 	} {
 		e.OnSubmitted = func(string) { save() }
 	}
