@@ -2,6 +2,19 @@
 
 **Updaters can tell betas apart now (Windows):** Installed apps shows the full version, such as 0.4.3-beta.1. Before, every beta showed the plain number, so an updater thought you already had the newest one. That is why this is 0.4.3 rather than another 0.4.2.
 
+## Optional extras (new in 0.4.3-beta.2)
+
+Everything here is **off until you turn it on** in Settings, except the History search box.
+
+- **Without AI** (General tab): remove "um" and "uh"; type a spoken "comma", "new line" or "new paragraph".
+- **Terminals** (General tab, Windows and Linux): paste with Ctrl+Shift+V.
+- **Press Enter after pasting** (General tab, Windows and Linux), so a chat message sends itself.
+- **Mute the PC's sound while recording** (Audio tab, Windows).
+- **Stop phrase** (Dictation tab, hands-free): say it, then pause, to finish.
+- **Spoken rewrite** (Dictation tab, hands-free): end with "rewrite this, politely" to restyle what you said.
+- **Different instructions per app** (new Apps tab, Windows), picked by the window title.
+- **Search** in the History window.
+
 ## History, paste last, and your own terms
 
 - **History:** the tray menu's **History…** shows the last 7 days of what you dictated, and of the text you ran through Cleanup or Rewrite, before and after. Copy an entry, or run it through the review window again. Only words are kept, never audio, and only on your computer. Turn it off, or find its hotkey, on the History tab of Settings.
