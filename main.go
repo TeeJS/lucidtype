@@ -399,8 +399,9 @@ watch:
 		return
 	}
 	// Clipboard FIRST so the text survives even if the paste misfires, THEN
-	// restore focus and paste at the cursor. We don't restore the prior
-	// clipboard — leaving the dictation on it is the recoverable default.
+	// restore focus and paste at the cursor. The old clipboard comes back only
+	// if the user asked for that, and only after a paste that worked.
+	held := holdClipboard()
 	if err := writeClipboardText(withTrailingSpace(edited)); err != nil {
 		log.Printf("dictation: clipboard write failed: %v", err)
 	}
@@ -416,6 +417,7 @@ watch:
 	if err := sendCtrlVAfterRelease(); err != nil {
 		log.Printf("dictation: paste failed (text is on the clipboard): %v", err)
 	} else {
+		held.restoreAfterPaste()
 		pressEnterAfterPaste()
 	}
 	log.Printf("dictation: applied %d chars", len(edited))

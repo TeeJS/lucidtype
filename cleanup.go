@@ -176,7 +176,11 @@ func runReviewFlow(startOption string) {
 	clipOnly := clipboardOnly()
 
 	// (1) stale-clipboard guard: record the sequence number, copy, confirm it changed.
+	// The clipboard is only borrowed: once the selection is read, what was
+	// there goes back (if the user asked), so it is usable while reviewing.
+	var held heldClipboard
 	if !clipOnly {
+		held = holdClipboard()
 		beforeSeq := getClipboardSequenceNumber()
 		if err := sendCtrlC(); err != nil {
 			log.Printf("review(%s): send Ctrl+C failed: %v", startOption, err)
@@ -190,6 +194,7 @@ func runReviewFlow(startOption string) {
 		}
 	}
 	original, ok := readClipboardTextWait(time.Second)
+	held.restore()
 	if !ok || strings.TrimSpace(original) == "" {
 		log.Printf("review(%s): no usable text on clipboard after copy; aborting", startOption)
 		return
@@ -222,6 +227,7 @@ func runReviewFlow(startOption string) {
 	recordDictation(original, edited)
 	restoreSourceApp(src)
 	time.Sleep(100 * time.Millisecond) // let focus/caret settle before pasting
+	held = holdClipboard() // again: it may have changed during the review
 	if err := writeClipboardText(edited); err != nil {
 		log.Printf("review(%s): write clipboard failed: %v", startOption, err)
 		cleanupFailBeep()
@@ -237,6 +243,7 @@ func runReviewFlow(startOption string) {
 		cleanupFailBeep()
 		return
 	}
+	held.restoreAfterPaste()
 	log.Printf("review(%s): applied %d chars", startOption, len(edited))
 }
 
