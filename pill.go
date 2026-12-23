@@ -550,7 +550,7 @@ func startPillConsumer(rec *ChunkedRecorder, sess *pillSession) *pillCollector {
 				continue
 			}
 			if ok {
-				if send := cfg.SendPhrase
+				send := cfg.SendPhrase
 				if !canPressEnter {
 					send = ""
 				}
