@@ -38,7 +38,7 @@ Everything here is **off until you turn it on** in Settings, except the History 
 
 - Recording continues for a moment after you stop, so the last word isn't clipped.
 - A space is added after everything dictation pastes, so your next sentence doesn't run into it.
-- Cleanup's standard prompt now adds question marks to questions worded as statements, and spells out "'cause", "gotta", "gonna", "wanna" and "kinda". **If you have edited your Cleanup prompt, it is left as you wrote it**; add the rules yourself if you want them. Raw mode doesn't use the AI, so it types what the speech server heard.
+- Cleanup's standard prompt now adds question marks to questions worded as statements, spells out "'cause", "gotta", "gonna", "wanna" and "kinda", and fixes misheard words that make no sense where they stand ("had hawk" becomes "ad hoc"). **If you have edited your Cleanup prompt, it is left as you wrote it**; add the rules yourself if you want them. Raw mode doesn't use the AI, so it types what the speech server heard.
 
 ## Faster Cleanup and Rewrite with Claude
 
