@@ -74,7 +74,9 @@ func digits(words []string) string {
 				if j < len(words) {
 					rest, _ := splitTail(words[j])
 					rest = strings.ToLower(rest)
-					if v, ok := teenWords[rest]; ok {
+					if a, b, ok := strings.Cut(rest, "-"); ok {
+						value, j = value+tensWords[a]+unitWords[b], j+1
+					} else if v, ok := teenWords[rest]; ok {
 						value, j = value+v, j+1
 					} else if v, ok := tensWords[rest]; ok {
 						value, j = value+v, j+1
