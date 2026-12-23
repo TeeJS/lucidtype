@@ -41,6 +41,24 @@ func TestCutStop(t *testing.T) {
 	}
 }
 
+func TestCutEndings(t *testing.T) {
+	for _, c := range []struct {
+		text, want    string
+		stopped, sent bool
+	}{
+		{"On my way. Send it.", "On my way.", true, true},
+		{"On my way. That's all. Send it.", "On my way.", true, true},
+		{"On my way. Send it. That's all.", "On my way.", true, true},
+		{"On my way. That's all.", "On my way.", true, false},
+		{"On my way.", "On my way.", false, false},
+	} {
+		got, stopped, sent := cutEndings(c.text, "that's all", "send it", "rewrite this")
+		if got != c.want || stopped != c.stopped || sent != c.sent {
+			t.Errorf("cutEndings(%q) = %q, %v, %v", c.text, got, stopped, sent)
+		}
+	}
+}
+
 func TestPromptForApp(t *testing.T) {
 	rules := []AppRule{{App: "teams", Instructions: "Be casual."}, {App: "outlook"}}
 	if got := promptForApp("P", "Also:", "Chat | Microsoft Teams", rules); got != "P\n\nAlso:\nBe casual." {

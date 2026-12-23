@@ -11,6 +11,7 @@ Everything here is **off until you turn it on** in Settings, except the History 
 - **Press Enter after pasting** (General tab, Windows and Linux), so a chat message sends itself.
 - **Mute the PC's sound while recording** (Audio tab, Windows).
 - **Stop phrase** (Dictation tab, hands-free): say it, then pause, to finish.
+- **Send phrase** (Dictation tab, hands-free, Windows and Linux; new in 0.4.3-beta.4): say it at the end, such as "send it", to finish, paste without the phrase and press Enter. Enter is not pressed if something went wrong, so you can check the text first.
 - **Rewrite phrase** (Dictation tab, hands-free): pick your own words, such as "rewrite this", and say them near the end ("... rewrite this, politely") to restyle what you said. Changed in 0.4.3-beta.3: the phrase is yours to choose; if the Rewrite AI fails, everything you said is pasted (before, the words after the phrase were lost); and the stop phrase also works just before the rewrite phrase, if you don't pause between them.
 - **Different instructions per app** (new Apps tab, Windows), picked by the window title.
 - **Search** in the History window.

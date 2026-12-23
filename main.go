@@ -538,6 +538,14 @@ func pressEnterAfterPaste() {
 	if !currentConfig().PressEnterAfterPaste || clipboardOnly() {
 		return
 	}
+	pressEnterNow()
+}
+
+// pressEnterNow presses Enter after a paste, whatever the setting says.
+func pressEnterNow() {
+	if clipboardOnly() {
+		return
+	}
 	time.Sleep(150 * time.Millisecond) // let the app take the paste first
 	if err := sendEnter(); err != nil {
 		log.Printf("press Enter failed: %v", err)

@@ -91,6 +91,20 @@ func cutStop(text, stop, rewrite string) (string, bool) {
 	return strings.TrimSpace(before + " " + command), true
 }
 
+// cutEndings takes the stop and send phrases off the end of a piece, in
+// whichever order they were said. The send phrase also stops the recording.
+func cutEndings(text, stop, send, rewrite string) (rest string, stopped, sent bool) {
+	for {
+		if r, ok := cutStop(text, send, rewrite); ok {
+			text, stopped, sent = r, true, true
+		} else if r, ok := cutStop(text, stop, rewrite); ok {
+			text, stopped = r, true
+		} else {
+			return text, stopped, sent
+		}
+	}
+}
+
 // voicePrompt is the AI instruction for a spoken request.
 func voicePrompt(prompt, ask string) string {
 	if strings.TrimSpace(prompt) == "" {

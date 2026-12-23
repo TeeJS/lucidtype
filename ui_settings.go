@@ -234,6 +234,9 @@ func buildSettingsWindow() fyne.Window {
 	stopPhraseEdit := newEntry(current.StopPhrase)
 	stopPhraseRow := row("Stop phrase:", stopPhraseEdit)
 	stopPhraseEdit.SetPlaceHolder("Say it to finish. Blank = off.")
+	sendPhraseEdit := newEntry(current.SendPhrase)
+	sendPhraseEdit.SetPlaceHolder("Say it to finish and press Enter. Blank = off.")
+	sendPhraseRow := row("Send phrase:", sendPhraseEdit)
 	rewritePhraseEdit := newEntry(current.RewritePhrase)
 	rewritePhraseEdit.SetPlaceHolder("Like: rewrite this. Blank = off.")
 	voiceRow := row("Rewrite phrase:", container.NewBorder(nil, nil, nil,
@@ -242,6 +245,7 @@ func buildSettingsWindow() fyne.Window {
 		on := modeRadio.Selected == modeLabels[2] || modeRadio.Selected == modeLabels[3]
 		stopPhraseRow.setVisible(on)
 		voiceRow.setVisible(on)
+		sendPhraseRow.setVisible(on && canPressEnter)
 	}
 	modeChanged := modeRadio.OnChanged
 	modeRadio.OnChanged = func(s string) {
@@ -254,7 +258,7 @@ func buildSettingsWindow() fyne.Window {
 		liveRow, dictStartRow, windowRow, pillRow, polishedRow,
 		finishRow, styleRow, styleHintRow,
 		row("Hotkey:", dictHK.box),
-		stopPhraseRow, voiceRow,
+		stopPhraseRow, sendPhraseRow, voiceRow,
 		row("Pause length (ms):", silenceEdit),
 		rightRow(narrowHint("(Shorter pastes sooner but is less accurate. 400 works well.)")),
 	}
@@ -520,6 +524,7 @@ func buildSettingsWindow() fyne.Window {
 		next.PasteWithShift, next.PressEnterAfterPaste = pasteShift.Checked, pressEnter.Checked
 		next.MuteWhileRecording = muteSoundCheck.Checked
 		next.StopPhrase = strings.TrimSpace(stopPhraseEdit.Text)
+		next.SendPhrase = strings.TrimSpace(sendPhraseEdit.Text)
 		engine.apply(&next)
 		next.MicDeviceID, next.MicDeviceName = mic.SelectedID(), mic.SelectedName()
 		next.MicVolumeManage = manageVolume.Checked
@@ -730,7 +735,7 @@ func buildSettingsWindow() fyne.Window {
 		cleanAI.owuiURL, cleanAI.owuiKey, cleanAI.owuiModel,
 		rwEndpointEdit, rwModelEdit, rwApiKeyEdit, rwTimeoutEdit,
 		rwAI.owuiURL, rwAI.owuiKey, rwAI.owuiModel,
-		cleanAI.claudeToken, rwAI.claudeToken, logDaysEdit, stopPhraseEdit, rewritePhraseEdit,
+		cleanAI.claudeToken, rwAI.claudeToken, logDaysEdit, stopPhraseEdit, sendPhraseEdit, rewritePhraseEdit,
 	} {
 		e.OnSubmitted = func(string) { save() }
 	}

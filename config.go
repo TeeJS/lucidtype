@@ -192,6 +192,8 @@ type Config struct {
 	PressEnterAfterPaste bool   `json:"press_enter_after_paste,omitempty"`
 	MuteWhileRecording   bool   `json:"mute_while_recording,omitempty"`
 	StopPhrase           string `json:"stop_phrase,omitempty"`
+	// SendPhrase is like StopPhrase, and also presses Enter after pasting.
+	SendPhrase string `json:"send_phrase,omitempty"`
 
 	// RewritePhrase, said near the end of a hands-free dictation, sends what
 	// came before it to the Rewrite AI (voicerewrite.go); empty = off.
@@ -597,6 +599,7 @@ func LoadConfig() (Config, string, bool) {
 	cfg.PressEnterAfterPaste = fromFile.PressEnterAfterPaste
 	cfg.MuteWhileRecording = fromFile.MuteWhileRecording
 	cfg.StopPhrase = strings.TrimSpace(fromFile.StopPhrase)
+	cfg.SendPhrase = strings.TrimSpace(fromFile.SendPhrase)
 	cfg.VoiceRewritePrompt = fromFile.VoiceRewritePrompt
 	cfg.RewritePhrase = strings.TrimSpace(fromFile.RewritePhrase)
 	if cfg.RewritePhrase == "" && fromFile.VoiceRewrite {

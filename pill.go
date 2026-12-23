@@ -494,6 +494,7 @@ type pillCollector struct {
 	mu           sync.Mutex
 	parts        []string
 	speechFailed bool
+	sendSaid     bool          // the send phrase was said: press Enter after pasting
 	notSetUp     bool          // no speech server in Settings
 	stopSaid     chan struct{} // closed when the stop phrase ends a piece
 	done         chan struct{}
@@ -509,6 +510,12 @@ func (c *pillCollector) failed() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.speechFailed
+}
+
+func (c *pillCollector) sent() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.sendSaid
 }
 
 // startPillConsumer transcribes chunks serially, in order, as they arrive.
@@ -543,7 +550,18 @@ func startPillConsumer(rec *ChunkedRecorder, sess *pillSession) *pillCollector {
 				continue
 			}
 			if ok {
-				if text, stopped = cutStop(text, cfg.StopPhrase, cfg.RewritePhrase); stopped {
+				if send := cfg.SendPhrase
+				if !canPressEnter {
+					send = ""
+				}
+				var sent bool
+				text, stopped, sent = cutEndings(text, cfg.StopPhrase, send, cfg.RewritePhrase)
+				if sent {
+					c.mu.Lock()
+					c.sendSaid = true
+					c.mu.Unlock()
+				}
+				if stopped {
 					close(c.stopSaid)
 				}
 				c.mu.Lock()
@@ -713,7 +731,11 @@ func runPillDictation(hk *platformHotkey, debounceWindow time.Duration) {
 	// A message that only half arrived, or that the AI didn't polish, is left
 	// for the user to check before it is sent.
 	if pastePillText(withTrailingSpace(out)) && errText == "" {
-		pressEnterAfterPaste()
+		if col.sent() {
+			pressEnterNow() // the send phrase, whatever the setting says
+		} else {
+			pressEnterAfterPaste()
+		}
 	}
 	recordDictation(text, out)
 	log.Printf("recording bar: pasted %d chars (%s)", len(out), finish)
